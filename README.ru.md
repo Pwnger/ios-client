@@ -21,7 +21,7 @@
 
 Устанавливать пока нечего: кода в этом репозитории ещё нет. Приложение будет на Swift поверх того же [ядра](https://github.com/Pwnger/core), что и остальные клиенты, через его привязки UniFFI. Задумано вместе с ним: экраны не попадают в снимки и запись, насколько позволяет iOS, а приложение подводит к настройке, которая исключает его из Siri.
 
-Готовые клиенты: [Android](https://github.com/Pwnger/android-client) и [Linux](https://github.com/Pwnger/linux-client).
+Готовые клиенты: [Android](https://github.com/Pwnger/android-client), [Linux](https://github.com/Pwnger/linux-client), [Windows](https://github.com/Pwnger/windows-client) и [macOS](https://github.com/Pwnger/macos-client).
 
 ## Лицензия
 
