@@ -166,7 +166,9 @@ struct CoreTests {
         #expect(two.core.handed.count == 2 && there() == 2)
         two.core.pages = []
         #expect(two.core.handed.isEmpty && there() == 0)
-        #expect(await two.core.ask { try $0.messages(chat: two.them, limit: 1) } != nil)
+        let chat = two.them
+        let still = await two.core.ask { try $0.messages(chat: chat, limit: 1).count }
+        #expect(still != nil)
     }
 
     @Test func whatIsTypedOutlivesTheLock() async throws {

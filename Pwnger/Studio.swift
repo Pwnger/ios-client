@@ -581,7 +581,10 @@ final class Studio {
             end.yield(gone ?? false)
         }
         // Whoever asks may leave the page meanwhile, and the work goes on.
-        return await Task { await ends.first { _ in true } ?? false }.value
+        return await Task {
+            for await gone in ends { return gone }
+            return false
+        }.value
     }
 
     func send(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) {
