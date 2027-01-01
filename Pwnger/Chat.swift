@@ -229,7 +229,7 @@ struct ChatPage: View {
             let sound = if case .voice = m.content { true } else { false }
             return core.go(.once(id, seq: m.seq, sound: sound))
         }
-        guard !m.once, let (blob, true) = m.content.file else { return }
+        guard !m.once, case (let blob, true)? = m.content.file else { return }
         switch m.content {
         case .photo: if core.settings.blur, !bare.contains(m.seq) { bare.insert(m.seq) } else { core.go(.photo(id, seq: m.seq, blob: blob)) }
         case .voice: if player.playing == blob { player.stop() } else { player.play(blob, letter: m.seq) { await core.ask { try $0.voice(blob: blob) } } }
@@ -240,7 +240,7 @@ struct ChatPage: View {
 
     /// Takes an attachment out of the database, for the phone to keep.
     private func save(_ m: Letter) {
-        guard !m.once, let (blob, true) = m.content.file else { return }
+        guard !m.once, case (let blob, true)? = m.content.file else { return }
         Task {
             switch m.content {
             case .photo: await core.save(photo: blob)
@@ -926,7 +926,7 @@ private struct Writer: View {
                     .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
                     Trigger(
                         sign: sends ? "arrow.up" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, tap: tap,
-                        hold: plain && !sends ? record : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
+                        hold: plain && !sends ? { record() } : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
                         .accessibilityIdentifier(sends ? "send" : "mic")
                         .disabled(busy)
                 }
