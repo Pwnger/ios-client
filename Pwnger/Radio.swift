@@ -386,17 +386,18 @@ struct NearbyPage: View {
 struct OnAir: ViewModifier {
     @Environment(Core.self) private var core
 
+    /// Nobody would know otherwise why no one is ever near.
+    private static func off(_ core: Core) {
+        core.say(said("nearby_refused"))
+        core.tell { try $0.setOffline(on: false) }
+    }
+
     func body(content: Self.Content) -> some View {
         // Begun anew after each absence: nothing is promised about what the system brings back.
         content.task(id: core.status?.offline == true && !core.gone) {
             guard core.status?.offline == true, !core.gone, let session = core.session else { return }
-            // Nobody would know otherwise why no one is ever near.
-            @MainActor @Sendable func off() {
-                core.say(said("nearby_refused"))
-                core.tell { try $0.setOffline(on: false) }
-            }
-            guard !Radio.refused else { return off() }
-            let radio = Radio(session) { Task { @MainActor in if core.session === session, core.status?.offline == true { off() } } }
+            guard !Radio.refused else { return Self.off(core) }
+            let radio = Radio(session) { [core] in Task { @MainActor in if core.session === session, core.status?.offline == true { Self.off(core) } } }
             while (try? await Task.sleep(for: .seconds(86_400))) != nil {}
             radio.stop()
         }

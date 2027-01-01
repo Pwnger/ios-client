@@ -196,10 +196,59 @@ final class Screens: XCTestCase {
         try part("lists") { try lists(with: friendly) }
         try part("stickers") { try stickers(with: friendly) }
         try part("search") { try look(in: friendly) }
+        try part("tongues") { try tongues(with: friendly) }
         try part("about", chat: false) { try about() }
         try part("stories", chat: false) { try stories(of: friendly) }
         try part("pages", chat: false) { try pages() }
         try part("file", chat: false) { try file(from: friendly) }
+    }
+
+    private func tongues(with chat: Int64) throws {
+        try friend.sendText(chat: chat, to: nil, words: Words(text: "Ahoj, jak se máš?", marks: []))
+        let first = try see(button("Alice: Ahoj"))
+        first.press(forDuration: 1)
+        // Nothing has been downloaded yet.
+        try tap("translate")
+        try see(app.buttons["tongue_own"]).tap()
+        let own = tongue == "ru" ? "ru" : "en"
+        if own == "ru" {
+            try see(app.buttons["tongue-ru"]).tap()
+            try tap("download")
+        } else {
+            try see(app.buttons["tongue-en"]).tap()
+            try tap("done")
+        }
+        try see(app.buttons[said("tongue_add")]).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("72-languages")
+        try type("čeština", into: app.searchFields.firstMatch)
+        try see(app.buttons["tongue-cs"]).tap()
+        try see(app.buttons[said("download")])
+        shot("73-download")
+        try tap("download")
+        try see(app.staticTexts["Čeština"])
+        RunLoop.current.run(until: .now + 3)
+        shot("74-translation")
+        back()
+        first.press(forDuration: 1)
+        try tap("translate")
+        let turned = tongue == "ru" ? "Привет, как дела?" : "Hi, how are you?"
+        try see(button(turned))
+
+        // From now on by themselves.
+        try see(app.buttons["top"]).tap()
+        try see(button(said("translate_from"))).tap()
+        try see(app.buttons["Čeština"]).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("75-chat-language")
+        back()
+        try friend.sendText(chat: chat, to: nil, words: Words(text: "Uvidíme se večer", marks: []))
+        try see(button(tongue == "ru" ? "Увидимся вечером" : "See you tonight"))
+        RunLoop.current.run(until: .now + 1)
+        shot("76-translated")
+        try see(button(turned)).press(forDuration: 1)
+        try tap("show_original")
+        try see(first)
     }
 
     private func about() throws {
