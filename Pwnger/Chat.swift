@@ -400,11 +400,16 @@ struct ChatPage: View {
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
-        guard here, let rows, rows.news(seen, before: read, low: low) else { return }
+        guard here, let rows else { return }
         let now = rows.filter { seen.contains($0.id) }.map(\.id)
+        guard rows.news(seen, before: read, low: low) else {
+            // What is being translated depends on it. In line: what is said last counts.
+            Task { _ = await core.inLine { [id] in try $0.onScreen(chat: id, shown: now) } }
+            return
+        }
         let (end, last) = (now.last ?? 0, max(read.max() ?? 0, now.max() ?? 0))
         Task {
-            guard await core.ask({ [id] in try $0.markRead(chat: id, seen: end, newest: last, shown: now) }) != nil else { return }
+            guard await core.inLine({ [id] in try $0.markRead(chat: id, seen: end, newest: last, shown: now) }) != nil else { return }
             // Without those that are gone: a chat may stay open for days.
             read = Set(rows.map(\.id)).intersection(read.union(now))
             low = end

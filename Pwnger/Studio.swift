@@ -294,10 +294,16 @@ final class Making: Identifiable {
     fileprivate(set) var sealed = false
     private let over = Over()
     private let stop: @Sendable () -> Void
+    /// Its turn has not come yet. Given up, it does not wait for it: the one before may hang in a cloud.
+    fileprivate var waits: (() -> Void)?
 
     fileprivate init(_ chat: Int64, anew: Bool = false, stop: @escaping @Sendable () -> Void = {}) { (self.chat, self.anew, self.stop) = (chat, anew, stop) }
 
-    func cancel() { if over.set() { stop() } }
+    func cancel() {
+        guard over.set() else { return }
+        stop()
+        waits?()
+    }
 
     fileprivate var flag: Over { over }
 }
@@ -628,9 +634,14 @@ final class Studio {
         guard core.session != nil else { return gift.done() }
         let new = Making(chat, stop: gift.stop)
         makings.append(new)
+        new.waits = { [weak self, weak new] in
+            gift.done()
+            self?.makings.removeAll { $0 === new }
+        }
         cart = Task { [before = cart, over = new.flag] in
             defer { gift.done() }
             await before?.value
+            new.waits = nil
             if !over.isSet {
                 _ = await core.ask { s in
                     guard let blob = try s.copy(gift, step: { done in

@@ -26,11 +26,11 @@ enum Given: Sendable {
         }
     }
 
-    /// About how many bytes go. A film on its own is weighed on its page.
-    fileprivate func weight(alone: Bool) -> Int64 {
+    /// About how many bytes go. A photo is always small, and a film on its own is weighed on its page.
+    fileprivate func weight(alone: Bool) -> Int64? {
         switch self {
-        case .photo: 0
-        case .film(let clip): alone ? 0 : Quality.size(Quality.medium.rate(clip), clip.ms)
+        case .photo: nil
+        case .film(let clip): alone ? nil : Quality.size(Quality.medium.rate(clip), clip.ms)
         case .file(let file): Gift(file).size ?? 0
         }
     }
@@ -41,26 +41,6 @@ struct Handed: Identifiable {
     let id = UUID()
     let chat: Int64
     let what: Given
-}
-
-extension Core {
-    /// Another program gives us a copy: the system has put it into a folder of ours, where it must not stay.
-    func offer(_ file: URL) {
-        // Nothing else of ours may be moved by an address that comes from outside.
-        guard file.deletingLastPathComponent().lastPathComponent.hasSuffix("Inbox"), let own = try? Self.adopt(file) else {
-            // Several come one by one, and all of them go or none.
-            refuse()
-            Task {
-                // The screen may still be on its way to us.
-                for _ in 0..<10 where covered { try? await Task.sleep(for: .milliseconds(300)) }
-                say(said("file_failed"))
-            }
-            return
-        }
-        offered.append(own)
-        // One such page is enough: an earlier one would still offer what has been turned down on this one.
-        if session != nil, pages.last != .share { pages = pages.filter { $0 != .share && !$0.isOnce } + [.share] }
-    }
 }
 
 extension Studio {
@@ -160,8 +140,8 @@ struct SharePage: View {
                 guard let one else { return core.say(said("file_failed")) }
                 given.append(one)
             }
-            let size = given.map { $0.weight(alone: given.count == 1) }.max() ?? 0
-            if size > largest() { return core.say(said("too_big")) }
+            let sizes = given.compactMap { $0.weight(alone: given.count == 1) }, size = sizes.max() ?? 0
+            guard await core.ask({ s in try sizes.forEach { try s.fits(chat: chat, size: $0) } }) != nil, still() else { return }
             if !sure {
                 guard let advised = await core.ask({ try $0.advised(chat: chat) }), still() else { return }
                 if size > advised {
@@ -177,6 +157,9 @@ struct SharePage: View {
             core.visit(chat)
             if given.count == 1 {
                 if case .file = given[0] {} else {
+                    // While one page is flying in, the system shows no other, and a former page of this chat may be leaving.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard core.session === before, case .chat(chat, _)? = core.pages.last else { return Core.takeBack(given[0].file) }
                     if let old = core.handed { Core.takeBack(old.what.file) }
                     return core.handed = Handed(chat: chat, what: given[0])
                 }

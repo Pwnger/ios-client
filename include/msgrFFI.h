@@ -535,6 +535,11 @@ RustBuffer uniffi_msgr_fn_method_session_file(uint64_t ptr, int64_t blob, RustCa
 int64_t uniffi_msgr_fn_method_session_file_size(uint64_t ptr, int64_t blob, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_FITS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_FITS
+void uniffi_msgr_fn_method_session_fits(uint64_t ptr, int64_t chat, int64_t size, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_FOLLOW
 int64_t uniffi_msgr_fn_method_session_follow(uint64_t ptr, RustBuffer link, RustCallStatus *_Nonnull out_status
@@ -708,6 +713,11 @@ int64_t uniffi_msgr_fn_method_session_new_file(uint64_t ptr, RustCallStatus *_No
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_NEWEST
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_NEWEST
 RustBuffer uniffi_msgr_fn_method_session_newest(uint64_t ptr, int64_t chat, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ON_SCREEN
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ON_SCREEN
+void uniffi_msgr_fn_method_session_on_screen(uint64_t ptr, int64_t chat, RustBuffer shown, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_OPEN_ONCE
@@ -1921,6 +1931,12 @@ uint16_t uniffi_msgr_checksum_method_session_file_size(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_FITS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_FITS
+uint16_t uniffi_msgr_checksum_method_session_fits(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_FOLLOW
 uint16_t uniffi_msgr_checksum_method_session_follow(void
@@ -2128,6 +2144,12 @@ uint16_t uniffi_msgr_checksum_method_session_new_file(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_NEWEST
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_NEWEST
 uint16_t uniffi_msgr_checksum_method_session_newest(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_ON_SCREEN
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_ON_SCREEN
+uint16_t uniffi_msgr_checksum_method_session_on_screen(void
     
 );
 #endif

@@ -1376,6 +1376,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
     
     func fileSize(blob: Int64) throws  -> Int64
     
+    /**
+     * Whether a file of this size can go to this chat: asked before the first of several goes.
+     */
+    func fits(chat: Int64, size: Int64) throws 
+    
     func follow(link: String) throws  -> Int64
     
     /**
@@ -1520,6 +1525,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
      * The last letter of the other side to come, wherever in the chat it stands.
      */
     func newest(chat: Int64) throws  -> Letter?
+    
+    /**
+     * The letters on the screen have changed, and nothing among them is new to read: what is being translated depends on it.
+     */
+    func onScreen(chat: Int64, shown: [Int64]) throws 
     
     /**
      * Opens an attachment for one viewing. After this it cannot be opened again, and `drop_file` ends
@@ -2306,6 +2316,19 @@ open func fileSize(blob: Int64)throws  -> Int64  {
 })
 }
     
+    /**
+     * Whether a file of this size can go to this chat: asked before the first of several goes.
+     */
+open func fits(chat: Int64, size: Int64)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_fits(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(chat),
+        FfiConverterInt64.lower(size),uniffiCallStatus
+    )
+}
+}
+    
 open func follow(link: String)throws  -> Int64  {
     return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeTrouble_lift) {
         uniffiCallStatus in
@@ -2720,6 +2743,19 @@ open func newest(chat: Int64)throws  -> Letter?  {
         FfiConverterInt64.lower(chat),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * The letters on the screen have changed, and nothing among them is new to read: what is being translated depends on it.
+     */
+open func onScreen(chat: Int64, shown: [Int64])throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_on_screen(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(chat),
+        FfiConverterSequenceInt64.lower(shown),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -9656,6 +9692,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_file_size() != 42790) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_msgr_checksum_method_session_fits() != 6728) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_msgr_checksum_method_session_follow() != 25857) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9759,6 +9798,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_newest() != 43699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_on_screen() != 1781) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_open_once() != 46434) {

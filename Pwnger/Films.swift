@@ -344,7 +344,7 @@ extension Core {
         guard let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
         defer { Self.takeBack(file) }
         do {
-            try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
             say(said("saved_open"))
         } catch {
             say(said("file_failed"))
@@ -503,8 +503,6 @@ struct Choosing: ViewModifier {
     @State private var chosen: Chosen?
     @State private var wrapped: Wrapped?
     @State private var clip: Clip?
-    /// What another program has given to this chat.
-    @State private var given: Handed?
 
     func body(content: Self.Content) -> some View {
         content
@@ -525,21 +523,17 @@ struct Choosing: ViewModifier {
                 }
                 (busy, picked) = (false, nil)
             }
-            // Taken over at once: what is given to another chat meanwhile is not ours.
+            // Taken over at once, and only once: the page comes back from under others.
             .onChange(of: core.handed?.id, initial: true) {
                 guard let now = core.handed, now.chat == chat else { return }
-                (given, core.handed) = (now, nil)
-            }
-            .task(id: given?.id) {
-                guard let now = given else { return }
-                // While one page is flying in, the system shows no other.
-                try? await Task.sleep(for: .milliseconds(600))
-                if Task.isCancelled { return Core.takeBack(now.what.file) }
+                core.handed = nil
                 switch now.what {
                 case .film(let film): clip = film
                 case .photo(let file):
-                    await take { opened(file) }
-                    Core.takeBack(file)
+                    Task {
+                        await take { opened(file) }
+                        Core.takeBack(file)
+                    }
                 case .file: break
                 }
             }

@@ -260,7 +260,7 @@ final class Screens: XCTestCase {
         // From now on by themselves, and the language has been found by itself too.
         try see(app.buttons["top"]).tap()
         let name = tongue == "ru" ? "Чешский" : "Czech"
-        try see(app.switches[said("translate_new")].firstMatch).switches.firstMatch.tap()
+        try see(app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", said("translate_new"))).firstMatch).switches.firstMatch.tap()
         try see(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)
         RunLoop.current.run(until: .now + 1)
         shot("75-chat-language")
@@ -595,9 +595,9 @@ final class Screens: XCTestCase {
         try see(app.buttons["OpenStreetMap"])
         RunLoop.current.run(until: .now + 1)
         shot("69-maps")
-        let cancel = app.buttons[said("cancel")].firstMatch
-        if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
-        try see(app.buttons["attach"])
+        // Beside the question: the system shows no button that would close it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["OpenStreetMap"].waitForNonExistence(timeout: 5))
     }
 
     private func stories(of chat: Int64) throws {

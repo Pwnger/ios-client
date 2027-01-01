@@ -436,9 +436,17 @@ struct CoreTests {
         #expect(there(unwanted) && unwanted.lastPathComponent == "Unwanted.bin" && !there(inbox.appending(path: "Unwanted.bin")))
         var gift = Gift(name: "Unwanted.bin", size: Int64(raw.count)) { try $0(unwanted) }
         gift.done = { Core.takeBack(unwanted) }
+        // Even behind one that a cloud does not give.
+        let cloud = DispatchSemaphore(value: 0)
+        studio.send(Gift(name: "Cloud.bin", size: 1) { _ in
+            cloud.wait()
+            throw Unread()
+        }, two.them, to: nil)
         studio.send(gift, two.them, to: nil)
         studio.makings.last?.cancel()
-        try await until("all is done") { studio.makings.isEmpty && !there(unwanted) ? true : nil }
+        #expect(!studio.makings.isEmpty && !there(unwanted))
+        cloud.signal()
+        try await until("all is done") { studio.makings.isEmpty ? true : nil }
         #expect(two.core.notice == said("file_failed"))
         let ours = await two.ours().filter { $0.content.file != nil }
         #expect(ours.map(\.content.gist) == ["Report.bin"])
@@ -465,6 +473,23 @@ struct CoreTests {
         #expect(there(new))
         two.core.pages = []
         #expect(two.core.offered.isEmpty && !there(new))
+
+        // Of several that come together all are taken, or none.
+        func sent(_ name: String) throws -> URL {
+            let box = two.folder.appending(path: "Inbox")
+            try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
+            try raw.write(to: box.appending(path: name))
+            return box.appending(path: name)
+        }
+        two.core.offer(unwanted)
+        #expect(two.core.pages.isEmpty)
+        two.core.offer(try sent("one.bin"))
+        let one = try #require(two.core.offered.first)
+        #expect(two.core.pages == [.share] && there(one))
+        two.core.offer(two.folder.appending(path: "Inbox/nothing.bin"))
+        let late = try sent("two.bin")
+        two.core.offer(late)
+        #expect(two.core.pages.isEmpty && two.core.offered.isEmpty && !there(one) && !there(late))
     }
 
     @Test func aVoiceIsAnOrdinaryFile() {

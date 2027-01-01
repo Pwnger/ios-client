@@ -217,7 +217,7 @@ struct PortraitPage: View {
         Dark {
             if let image { Zoomed(image: image).ignoresSafeArea() } else { ProgressView() }
         }
-        .safeAreaBar(edge: .bottom) { Since(photo: photo).padding(16) }
+        .safeAreaBar(edge: .bottom) { Since(photo: photo).foregroundStyle(.white).padding(16) }
         .task {
             image = await core.picture(photo.blob)
             // Another one has been set meanwhile, or none.
@@ -333,7 +333,7 @@ extension Core {
         guard let file = await ask({ try $0.file(blob: blob) }) else { return }
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
         do {
-            try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: nil) }
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: nil) }
             say(said("saved_open"))
         } catch {
             say(said("file_failed"))

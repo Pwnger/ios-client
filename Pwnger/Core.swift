@@ -215,6 +215,8 @@ final class Core {
     var arrived: String?
     /// Files of another program that wait for a chat, and what is on its way to one.
     var offered: [URL] = []
+    /// When one of them could not be taken over.
+    @ObservationIgnored private var broken: ContinuousClock.Instant?
     var handed: Handed?
     /// Our own link that was copied last: we do not offer people their own invitation.
     @ObservationIgnored var copied: String?
@@ -891,6 +893,31 @@ final class Core {
         guard pages.last != page else { return }
         // A link from another app comes over it: a one-time letter does not wait underneath.
         pages = pages.filter { !$0.isOnce } + [page]
+    }
+
+    /// Another program gives us a copy: the system has put it into a folder of ours, where it must not stay.
+    func offer(_ file: URL) {
+        // Nothing else of ours may be moved by an address that comes from outside.
+        guard file.deletingLastPathComponent().lastPathComponent.hasSuffix("Inbox") else { return }
+        // Several come one right after the other, and all of them go or none.
+        if let broken, .now - broken < .seconds(1) {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        guard let own = try? Self.adopt(file) else {
+            broken = .now
+            refuse()
+            leave(.share)
+            Task { [before = session] in
+                // Behind the curtain nobody would see it.
+                while closed, session === before { try? await Task.sleep(for: .milliseconds(300)) }
+                say(said("file_failed"))
+            }
+            return
+        }
+        offered.append(own)
+        // One such page is enough: an earlier one would still offer what has been turned down on this one.
+        if session != nil, pages.last != .share { pages = pages.filter { $0 != .share && !$0.isOnce } + [.share] }
     }
 
     /// The person has turned away from what another program has given.
