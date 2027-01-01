@@ -2,9 +2,7 @@ import SwiftUI
 
 struct Line: Identifiable, Equatable { let id: Int64; var tall: Double }
 
-enum Way: String, CaseIterable { case now, noedge, late, latenoedge, roles }
-
-struct Case: Hashable { let way: Way; let more: Double }
+struct Case: Hashable { let again: Bool; let seed: Int; let count: Int }
 
 @main struct Lab: App {
     var body: some Scene { WindowGroup { Root() } }
@@ -18,10 +16,10 @@ struct Root: View {
         }
         .task {
             try? await Task.sleep(for: .seconds(2))
-            for way in Way.allCases {
-                for more in [0.0, 240, 400, 900] {
-                    path = [Case(way: way, more: more)]
-                    try? await Task.sleep(for: .seconds(6.6))
+            for again in [false, true] {
+                for seed in 1...4 {
+                    path = [Case(again: again, seed: seed, count: seed == 1 ? 9 : 60)]
+                    try? await Task.sleep(for: .seconds(13))
                     path = []
                     try? await Task.sleep(for: .seconds(0.8))
                 }
@@ -34,38 +32,51 @@ struct Root: View {
 struct Page: View {
     let how: Case
     @State private var rows: [Line]?
-    @State private var place: ScrollPosition
+    @State private var place = ScrollPosition(idType: Int64.self, edge: .bottom)
     @State private var seen: ScrollGeometry?
+    @State private var shown: [Int64] = []
     @State private var bar = 48.0
     @State private var atEnd = true
 
-    init(how: Case) {
-        self.how = how
-        let edge = how.way != .noedge && how.way != .latenoedge
-        _place = State(initialValue: edge ? ScrollPosition(idType: Int64.self, edge: .bottom) : ScrollPosition(idType: Int64.self))
+    var body: some View {
+        ZStack { if rows != nil { list } else { Color.clear } }
+            .background(Color.gray.opacity(0.1))
+            .safeAreaBar(edge: .top) { Color.clear.frame(height: 0) }
+            .safeAreaBar(edge: .bottom) { Text("Message").frame(maxWidth: .infinity).frame(height: bar).background(.yellow.opacity(0.5)).padding(.horizontal, 12).padding(.bottom, 8) }
+            .navigationTitle("\(how.seed) \(atEnd ? "end" : "-")").toolbarTitleDisplayMode(.inline)
+            .task {
+                try? await Task.sleep(for: .milliseconds(60))
+                var n = UInt64(how.seed) &* 7919
+                let talls = (0..<how.count).map { _ in n = n &* 6364136223846793005 &+ 1442695040888963407; return [36.0, 36, 61, 61, 82, 90, 120, 180, 300, 420][Int((n >> 33) % 10)] }
+                rows = talls.enumerated().map { Line(id: Int64($0), tall: $1) }
+                let last = how.count - 1
+                try? await Task.sleep(for: .seconds(1)); say("open")
+                withAnimation(.spring) { rows?[last - 1].tall += 60 }
+                try? await Task.sleep(for: .seconds(1)); say("grown")
+                withAnimation(.spring) { bar = 348 }
+                try? await Task.sleep(for: .seconds(1)); say("panel")
+                withAnimation(.spring) { rows?.append(Line(id: 900, tall: 61)) }
+                down()
+                try? await Task.sleep(for: .seconds(1)); say("said over the panel")
+                withAnimation(.spring) { bar = 48 }
+                try? await Task.sleep(for: .seconds(1)); say("closed")
+                withAnimation(.spring) { rows?.append(Line(id: 901, tall: 300)) }
+                down()
+                try? await Task.sleep(for: .seconds(1)); say("more")
+                for i in 0..<4 { withAnimation(.spring) { rows?.append(Line(id: 902 + Int64(i), tall: 82)) }; down(); try? await Task.sleep(for: .milliseconds(120)) }
+                try? await Task.sleep(for: .seconds(1)); say("four at once")
+                withAnimation(.smooth) { place.scrollTo(id: Int64(3), anchor: .center) }
+                try? await Task.sleep(for: .seconds(1)); say("to the fourth")
+                withAnimation(.spring) { rows?.append(Line(id: 950, tall: 82)) }
+                try? await Task.sleep(for: .seconds(1)); say("one comes meanwhile")
+                down()
+                try? await Task.sleep(for: .seconds(1.3)); say("down again")
+            }
     }
 
-    var body: some View {
-        ZStack {
-            Color.gray.opacity(0.1)
-            if rows != nil || how.way != .late && how.way != .latenoedge { list }
-        }
-        .navigationTitle("\(how.way.rawValue) \(Int(how.more)) \(atEnd ? "end" : "-")").toolbarTitleDisplayMode(.inline)
-        .task {
-            try? await Task.sleep(for: .milliseconds(60))
-            rows = (0..<8).map { Line(id: $0, tall: [36, 90, 82, 36, 36, 100, 61, 61][Int($0)]) } + [Line(id: 8, tall: how.more)]
-            try? await Task.sleep(for: .seconds(1)); say("open")
-            withAnimation(.spring) { rows?[7].tall += 60 }
-            try? await Task.sleep(for: .seconds(1)); say("grown")
-            withAnimation(.spring) { bar = 348 }
-            try? await Task.sleep(for: .seconds(1)); say("panel")
-            withAnimation(.spring) { bar = 48 }
-            try? await Task.sleep(for: .seconds(1)); say("closed")
-            withAnimation(.spring) { rows?.append(Line(id: 9, tall: 61)) }
-            withAnimation(.smooth) { place.scrollTo(edge: .bottom) }
-            try? await Task.sleep(for: .seconds(1)); say("more")
-            withAnimation(.smooth) { place.scrollTo(id: Int64(0), anchor: .center) }
-            try? await Task.sleep(for: .seconds(0.8)); say("up")
+    private func down() {
+        withAnimation(.smooth, completionCriteria: .logicallyComplete) { place.scrollTo(edge: .bottom) } completion: {
+            if how.again, !atEnd, place.edge == .bottom { place.scrollTo(edge: .bottom) }
         }
     }
 
@@ -73,7 +84,8 @@ struct Page: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(rows ?? []) { row in
-                    RoundedRectangle(cornerRadius: 12).fill(row.id % 2 == 0 ? Color.mint : .orange).frame(height: max(0, row.tall - 3)).padding(.bottom, 3)
+                    RoundedRectangle(cornerRadius: 12).fill(row.id % 2 == 0 ? Color.mint : .orange).overlay { Text("\(row.id)") }
+                        .frame(height: max(0, row.tall - 3)).padding(.bottom, 3)
                         .padding(.horizontal, 12)
                         .transition(.scale(scale: 0.4, anchor: .bottomTrailing).combined(with: .opacity))
                 }
@@ -81,27 +93,18 @@ struct Page: View {
             .scrollTargetLayout()
             .padding(.vertical, 8)
         }
-        .modifier(Anchored(roles: how.way == .roles))
+        .defaultScrollAnchor(.bottom)
         .scrollPosition($place, anchor: .bottom)
-        .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.05) { _ in }
+        .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.05) { shown = $0 }
         .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in seen = now }
         .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
-        .safeAreaBar(edge: .top) { Color.clear.frame(height: 0) }
-        .safeAreaBar(edge: .bottom) { Text("Message").frame(maxWidth: .infinity).frame(height: bar).background(.yellow.opacity(0.5)).padding(.horizontal, 12).padding(.bottom, 8) }
     }
 
     private func say(_ when: String) {
-        guard let g = seen else { return print("LAB \(how.way) \(how.more) \(when) nothing") }
+        guard let g = seen else { return print("LAB \(how) \(when) nothing") }
         let n = { (x: Double) in String(Int(x.rounded())) }
         let whole = g.containerSize.height + g.contentInsets.top + g.contentInsets.bottom
         let right = max(g.contentSize.height + g.contentInsets.bottom - whole, -g.contentInsets.top)
-        print("LAB \(how.way) \(n(how.more)) \(when): off by \(n(g.contentOffset.y - right)) x \(n(g.contentOffset.x)) content \(n(g.contentSize.height)) in \(n(g.contentInsets.top))+\(n(g.contentInsets.bottom)) \(atEnd ? "end" : "-")")
-    }
-}
-
-struct Anchored: ViewModifier {
-    let roles: Bool
-    func body(content: Self.Content) -> some View {
-        if roles { content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .alignment) } else { content.defaultScrollAnchor(.bottom) }
+        print("LAB \(how.again ? "again" : "once ") \(how.seed) \(when): off by \(n(g.contentOffset.y - right)) content \(n(g.contentSize.height)) \(atEnd ? "end" : "-") shown \(shown.min() ?? -1)...\(shown.max() ?? -1) of \(rows?.last?.id ?? -1)")
     }
 }
