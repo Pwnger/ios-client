@@ -543,8 +543,11 @@ struct Choosing: ViewModifier {
             // While one page is leaving, the system shows no other.
             .fullScreenCover(isPresented: $looking, onDismiss: {
                 guard let raw = shot else { return }
-                shot = nil
-                Task { await take { opened(raw) } }
+                (shot, busy) = (nil, true)
+                Task {
+                    await take { opened(raw) }
+                    busy = false
+                }
             }) {
                 Camera { raw in (shot, looking) = (raw, false) }.ignoresSafeArea()
             }

@@ -1168,14 +1168,7 @@ private struct Writer: View {
         .onChange(of: plain || take?.locked == false) { _, now in if !now { here = false } }
         // Shown again after another page, it knows better than the database what has been typed.
         .task { if !ready { await load() } }
-        .task {
-            // What is shared into the chat waits until this is known.
-            while !Task.isCancelled {
-                await core.studio.look(talk.id)
-                if core.studio.knows(talk.id) { return }
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
+        .task { await core.studio.look(talk.id) }
         .onChange(of: words) { _, now in if ready { core.keepDraft(talk.id, now) } }
         .sheet(isPresented: $listing) {
             ListPage(chat: talk.id) { list in

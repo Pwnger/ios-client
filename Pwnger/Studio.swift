@@ -467,13 +467,21 @@ final class Studio {
     /// The page or the screen is left: the recording waits in its chat.
     func rest() { take?.end(.keep) }
 
-    /// Reads what waits in the chat.
+    /// Reads what waits in the chat. Until that succeeds nobody knows it: a new recording would take the place of the one that
+    /// waits, and what is shared into the chat has to wait too.
     func look(_ chat: Int64) async {
-        guard let now = await core.inLine({ try $0.unsent(chat: chat) }) else { return }
-        known.insert(chat)
-        guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
-        let circle = if case .circle = shape { true } else { false }
-        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
+        let open = core.session
+        while let session = core.session, session === open {
+            if let now = await core.inLine({ try $0.unsent(chat: chat) }) {
+                known.insert(chat)
+                guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
+                let circle = if case .circle = shape { true } else { false }
+                if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
+                return
+            }
+            known.remove(chat)
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+        }
     }
 
     func mark(_ chat: Int64, once: Bool) {
