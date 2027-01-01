@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreImage
+import Synchronization
 import Testing
 
 @testable import Pwnger
@@ -142,12 +143,12 @@ struct FilmTests {
         defer { unsetenv("PWNGER_CAMERA") }
         let s = try #require(core.session)
         let (blob, filmer) = (try s.newFile(), Filmer())
-        var ms: Int64 = 0
-        async let done = filmer.run({ try s.writeFile(blob: blob, at: $0, data: $1) }, { ms = $0 })
+        let lasts = Mutex<Int64>(0)
+        async let done = filmer.run({ try s.writeFile(blob: blob, at: $0, data: $1) }, { ms in lasts.withLock { $0 = ms } })
         _ = try await until("the cameras are there") { filmer.paired ? true : nil }
         #expect(filmer.flips && filmer.front && !filmer.both)
         filmer.pair()
-        _ = try await until("it films") { ms > 1600 ? true : nil }
+        _ = try await until("it films") { lasts.withLock { $0 } > 1600 ? true : nil }
         filmer.stop()
         let end = await done
         let filmed = try #require(end)
