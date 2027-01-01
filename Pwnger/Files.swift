@@ -72,6 +72,7 @@ struct Offer: ViewModifier {
             } message: { gift in
                 Text("\(gift.name)\n\n\(said("heavy_about", weight(gift.size ?? 0), weight(advised)))")
             }
+            .lies(above: asking)
             .onChange(of: asking) {
                 guard !asking, !heavy.isEmpty else { return }
                 heavy.removeFirst()

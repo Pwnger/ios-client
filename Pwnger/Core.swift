@@ -189,10 +189,10 @@ final class Core {
             // Under another page it waits. Left for good, nothing of it stays open on the disk.
             if oldValue.contains(.share), !pages.contains(.share) { refuse() }
             // The same with a photo or a film for a chat that has been left before it could be shown.
-            if let now = handed, !pages.contains(where: { if case .chat(now.chat, _) = $0 { true } else { false } }) {
-                handed = nil
-                Self.takeBack(now.what.file)
-            }
+            let stays = { (one: Handed) in self.pages.contains { if case .chat(one.chat, _) = $0 { true } else { false } } }
+            guard !handed.allSatisfy(stays) else { return }
+            handed.filter { !stays($0) }.forEach { Self.takeBack($0.what.file) }
+            handed = handed.filter(stays)
         }
     }
     /// A language that somebody has written in and that is not here, or the general package: the person is asked about it.
@@ -218,11 +218,11 @@ final class Core {
     var fresh: String?
     /// A link opened in another app.
     var arrived: String?
-    /// Files of another program that wait for a chat, and what is on its way to one.
+    /// Files of another program that wait for a chat, and what is on its way to one: the first is looked at first.
     var offered: [URL] = []
     /// When one of them could not be taken over.
     @ObservationIgnored private var broken: ContinuousClock.Instant?
-    var handed: Handed?
+    var handed: [Handed] = []
     /// Our own link that was copied last: we do not offer people their own invitation.
     @ObservationIgnored var copied: String?
     /// The state of the clipboard after we have put something there.
@@ -849,7 +849,7 @@ final class Core {
         guard let old = session else { return }
         studio.close()
         takeBackCopied()
-        (offered, handed) = ([], nil)
+        (offered, handed) = ([], [])
         Self.setAside()
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)

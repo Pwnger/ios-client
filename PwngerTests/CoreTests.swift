@@ -150,15 +150,23 @@ struct CoreTests {
 
     @Test func aFilmFromElsewhereGoesWithItsChat() async throws {
         let two = try await Two.met()
-        let file = two.folder.appending(path: "photo.jpg")
-        try Data([1]).write(to: file)
+        // Each in a folder of its own, as `adopt` puts them.
+        let files = try ["one", "two"].map { name in
+            let folder = two.folder.appending(path: name, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "photo.jpg")
+            try Data([1]).write(to: file)
+            return file
+        }
+        func there() -> Int { files.count { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } }
         two.core.visit(two.them)
-        two.core.handed = Handed(chat: two.them, what: .photo(file))
-        // Another page over the chat leaves it waiting, the way back to the list takes it away.
+        two.core.handed = files.map { Handed(chat: two.them, what: .photo($0)) }
+        // Another page over the chat leaves them waiting, the way back to the list takes them away.
         two.core.go(.settings)
-        #expect(two.core.handed != nil)
+        #expect(two.core.handed.count == 2 && there() == 2)
         two.core.pages = []
-        #expect(two.core.handed == nil)
+        #expect(two.core.handed.isEmpty && there() == 0)
+        #expect(await two.core.ask { try $0.messages(chat: two.them, limit: 1) } != nil)
     }
 
     @Test func whatIsTypedOutlivesTheLock() async throws {

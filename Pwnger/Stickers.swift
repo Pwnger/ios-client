@@ -259,7 +259,7 @@ struct Shelf: View {
         .scrollPosition($place, anchor: .top)
         .safeAreaBar(edge: .bottom) { below }
         .task(id: core.sets) { if let now = await core.ask({ try $0.stickerSets() }) { withAnimation(.glide) { sets = now } } }
-        .lies(above: opened != nil || adding)
+        .lies(above: opened != nil || adding || removing != nil)
         .sheet(item: $opened) { PackPage(place: $0.place) }
         .fileImporter(isPresented: $adding, allowedContentTypes: [.data]) { if let file = try? $0.get() { opened = Shown(place: .file(file)) } }
         .sure(said("sticker_remove_sure"), said("pack_remove_about"), said("remove"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {

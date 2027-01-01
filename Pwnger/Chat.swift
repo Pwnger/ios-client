@@ -349,9 +349,10 @@ struct ChatPage: View {
         guard let old = rows else { return rows = new }
         // So many have come at once that what is being read would fall out of the page: a longer one is read first.
         if !atEnd, new.count >= Int(limit), let top = visible.min(), let first = new.first, top < first.id { return limit *= 2 }
-        // Only what comes while we watch moves. Our own letter is always gone to, another one only from the end of the chat.
+        // Only what comes while we watch moves. Our own letter is always gone to, another one only from the end of the chat. Whoever
+        // pins an old letter goes on looking at it.
         let end = old.last?.id ?? 0
-        let ours = new.contains { $0.letter.outgoing && $0.id > end }
+        let ours = new.contains { if case .pinned = $0.letter.content { false } else { $0.letter.outgoing && $0.id > end } }
         // Those that come in a bunch find us still on the way down.
         let follows = aim == nil && (ours || atEnd || place.edge == .bottom)
         withAnimation(.leap) { rows = new }
@@ -407,7 +408,7 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && !asks && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && !asks && core.lacks == nil && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
     }
 
     /// A question lies over the letters.
@@ -499,6 +500,7 @@ private struct Pin: View {
         .padding(.horizontal, 12)
         .transition(.move(edge: .top).combined(with: .opacity))
         .sure(said("unpin_sure"), said("unpin_about"), said("unpin_letter"), $asked, then: off)
+        .lies(above: asked)
     }
 }
 

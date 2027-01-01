@@ -157,8 +157,7 @@ struct SharePage: View {
             core.visit(chat)
             if given.count == 1 {
                 if case .file = given[0] {} else {
-                    if let old = core.handed { Core.takeBack(old.what.file) }
-                    return core.handed = Handed(chat: chat, what: given[0])
+                    return core.handed.append(Handed(chat: chat, what: given[0]))
                 }
             }
             core.studio.send(given, chat)

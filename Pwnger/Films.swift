@@ -524,17 +524,18 @@ struct Choosing: ViewModifier {
                 (busy, picked) = (false, nil)
             }
             // Only once, and as soon as nothing else lies over the chat: while one page is flying in, the system shows no other.
-            .task(id: Awaited(id: core.handed?.id, page: core.pages.last, circle: core.studio.reviews[chat]?.circle == true)) {
-                // A circle that waits here is in the same player: first the person decides about it.
-                guard core.handed?.chat == chat, case .chat(chat, _)? = core.pages.last, core.studio.reviews[chat]?.circle != true else { return }
-                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, let now = core.handed, now.chat == chat else { return }
-                core.handed = nil
-                switch now.what {
+            .task(id: awaited) {
+                guard awaited.id != nil, awaited.free, case .chat(chat, _)? = core.pages.last else { return }
+                // Anything that begins meanwhile breaks it off.
+                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, let at = core.handed.firstIndex(where: { $0.chat == chat }) else { return }
+                switch core.handed.remove(at: at).what {
                 case .film(let film): clip = film
                 case .photo(let file):
+                    busy = true
                     Task {
                         await take { opened(file) }
                         Core.takeBack(file)
+                        busy = false
                     }
                 case .file: break
                 }
@@ -557,7 +558,14 @@ struct Choosing: ViewModifier {
     private struct Awaited: Equatable {
         let id: UUID?
         let page: Page?
-        let circle: Bool
+        let free: Bool
+    }
+
+    private var awaited: Awaited {
+        // A circle that waits here or is being filmed is in the same player: first the person decides about it.
+        let circle = !core.studio.knows(chat) || core.studio.take != nil || core.studio.reviews[chat]?.circle == true
+        let mine = busy || choosing || looking || picked != nil || chosen != nil || wrapped != nil || clip != nil || over.wrappedValue
+        return Awaited(id: core.handed.first { $0.chat == chat }?.id, page: core.pages.last, free: !circle && !mine)
     }
 
     /// The first time the system asks whether we may.

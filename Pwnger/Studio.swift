@@ -347,7 +347,8 @@ final class Studio {
     private(set) var reviews: [Int64: Review] = [:]
     private(set) var makings: [Making] = []
     /// The chats about which we know whether something waits there.
-    @ObservationIgnored private var known: Set<Int64> = []
+    private var known: Set<Int64> = []
+    func knows(_ chat: Int64) -> Bool { known.contains(chat) }
     /// The file before: they go one after another, in the order they were chosen.
     @ObservationIgnored private var cart: Task<Void, Never>?
 
@@ -547,8 +548,9 @@ final class Studio {
         guard core.session != nil else { return false }
         let new = Making(chat, anew: true, stop: stop)
         makings.append(new)
-        // Given up, it leaves the screen at once, though its turn may still be far.
-        new.waits = { [weak self, weak new] in self?.makings.removeAll { $0 === new } }
+        // Given up, it is over at once, though its turn may still be far.
+        let (ends, end) = AsyncStream.makeStream(of: Bool.self)
+        new.waits = { end.yield(false) }
         defer { makings.removeAll { $0 === new } }
         var readers = known
         if chat == ours(), readers == nil {
@@ -557,24 +559,29 @@ final class Studio {
             readers = now
         }
         let (over, press) = (new.flag, press)
-        return await core.slowly { [readers] s in
-            guard !over.isSet else { return false }
-            do {
-                return try work(s, readers) { order in
-                    try s.make(order, press) { done in
-                        Task { @MainActor in new.part = done }
-                        return !over.isSet
+        Task { [readers] in
+            let gone = await core.slowly { s in
+                guard !over.isSet else { return false }
+                do {
+                    return try work(s, readers) { order in
+                        try s.make(order, press) { done in
+                            Task { @MainActor in new.part = done }
+                            return !over.isSet
+                        }
+                    } _: {
+                        try over.seal()
+                        Task { @MainActor in new.sealed = true }
                     }
-                } _: {
-                    try over.seal()
-                    Task { @MainActor in new.sealed = true }
+                } catch {
+                    // Given up, it may fail just because of that.
+                    if over.isSet { return false }
+                    throw error
                 }
-            } catch {
-                // Given up, it may fail just because of that.
-                if over.isSet { return false }
-                throw error
             }
-        } ?? false
+            end.yield(gone ?? false)
+        }
+        // Whoever asks may leave the page meanwhile, and the work goes on.
+        return await Task { await ends.first { _ in true } ?? false }.value
     }
 
     func send(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) {
