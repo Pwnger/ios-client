@@ -21,6 +21,7 @@ struct ChatPage: View {
     /// The letter whose actions are open, the one about to be deleted and the one that is pointed at.
     @State private var chosen: Int64?
     @State private var deleting: Letter?
+    @State private var reacting: Letter?
     @State private var lit: Int64?
     /// Letters whose hidden words have been uncovered, and long ones shown in full.
     @State private var bare: Set<Int64> = []
@@ -105,6 +106,9 @@ struct ChatPage: View {
             // The address may be long, so it comes last.
             Text([said("site_about"), name(of: site).map { said("site_name", $0) }, site.absoluteString].compactMap(\.self).joined(separator: "\n\n"))
         }
+        .sheet(item: $reacting) { m in
+            Board(marked: Set(m.reactions.filter(\.mine).map(\.emoji))) { core.react(id, m, $0) }
+        }
         .sure(said("delete_here"), said(deletion(talk)), said("delete"), Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
             if let m = deleting { core.tell { [id] in try $0.removeLetter(chat: id, seq: m.seq) } }
         }
@@ -168,6 +172,7 @@ struct ChatPage: View {
                     switch deed {
                     case .reply: reply = m
                     case .delete: deleting = m
+                    case .react: reacting = m
                     case .uncover: bare.insert(m.seq)
                     case .whole: withAnimation(.glide) { _ = whole.insert(m.seq) }
                     case .original: if let quote = m.quote { Task { await aim(quote.seq) } }
@@ -286,7 +291,7 @@ private struct Pin: View {
 }
 
 /// What a person does with a letter.
-private enum Deed { case reply, delete, uncover, whole, original }
+private enum Deed { case reply, delete, react, uncover, whole, original }
 
 private struct Bubble: View {
     let row: Row
@@ -560,7 +565,7 @@ private struct Deeds: View {
             if talk.reacts {
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
-                        ForEach(Array(usualReactions().enumerated()), id: \.element) { i, emoji in
+                        ForEach(Array(usual.enumerated()), id: \.element) { i, emoji in
                             Button {
                                 core.react(talk.id, letter, emoji)
                                 close()
@@ -571,6 +576,14 @@ private struct Deeds: View {
                             .buttonStyle(.plain)
                             .modifier(Pops(order: i))
                         }
+                        Button(said("more_reactions"), systemImage: "plus") {
+                            close()
+                            act(.react)
+                        }
+                        .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .foregroundStyle(Ink.faint)
+                        .frame(width: 46, height: 46)
                     }
                     .padding(.horizontal, 8)
                 }
@@ -591,6 +604,12 @@ private struct Deeds: View {
         }
         .frame(width: 280)
         .padding(.vertical, 4)
+    }
+
+    /// Our own one first: it is taken off here too, though it may be none of the usual.
+    private var usual: [String] {
+        let mine = letter.reactions.first(where: \.mine)?.emoji
+        return (mine.map { [$0] } ?? []) + usualReactions().filter { $0 != mine }
     }
 
     private func deed(_ name: String, _ icon: String, _ tint: Color = .primary, _ work: @escaping () -> Void) -> some View {

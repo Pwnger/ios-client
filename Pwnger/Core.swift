@@ -17,6 +17,7 @@ enum Page: Hashable {
     case settings
     case profile
     case password
+    case duress
     case words
 
     /// The chat this page is about: it goes away together with it.
@@ -38,17 +39,14 @@ final class Settings {
 
     /// How many minutes away from the screen until the password is asked, 0 — at once, -1 — never.
     var askAfter: Int { didSet { file.set(askAfter, forKey: "askAfter") } }
-    /// Photos are blurred until tapped.
-    var blur: Bool { didSet { file.set(blur, forKey: "blur") } }
     /// Nothing is shown while the screen is being recorded or sent to another one.
     var noShots: Bool { didSet { file.set(noShots, forKey: "noShots") } }
     /// The profile that was opened last.
     var profile: Int { didSet { file.set(profile, forKey: "profile") } }
 
     init() {
-        file.register(defaults: ["askAfter": -1, "blur": true, "noShots": true, "profile": 1])
+        file.register(defaults: ["askAfter": -1, "noShots": true, "profile": 1])
         askAfter = file.integer(forKey: "askAfter")
-        blur = file.bool(forKey: "blur")
         noShots = file.bool(forKey: "noShots")
         profile = file.integer(forKey: "profile")
     }
@@ -177,7 +175,8 @@ final class Core {
     func create(_ password: String, words: String?) async -> String? {
         let me = me
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // What lies in it takes over the protection: while the phone is locked, a file that was open goes on, a closed one stays closed.
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
             // Only the encrypted copy that the person makes leaves this phone.
             var kept = URLResourceValues()
             kept.isExcludedFromBackup = true

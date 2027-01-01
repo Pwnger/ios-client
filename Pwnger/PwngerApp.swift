@@ -195,6 +195,7 @@ private struct Inside: View {
                 case .settings: SettingsPage()
                 case .profile: ProfilePage()
                 case .password: PasswordPage()
+                case .duress: DuressPage()
                 case .words: WordsPage()
                 }
             }

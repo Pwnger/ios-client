@@ -375,40 +375,6 @@
         }
       }
     },
-    "blur" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blur photos and videos"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Размывать фото и видео"
-          }
-        }
-      }
-    },
-    "blur_about" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A photo in a chat opens when you tap it"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Фото в чате откроется по нажатию"
-          }
-        }
-      }
-    },
     "broken_about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1663,6 +1629,159 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Распустить группу?"
+          }
+        }
+      }
+    },
+    "duress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duress password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль под принуждением"
+          }
+        }
+      }
+    },
+    "duress_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If someone forces you to open the app, give this password instead of the real one. The messages, contacts and identity on this phone are erased for good, and a new empty identity opens as if you had simply logged in. It works wherever the app asks for the password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если вас заставят открыть приложение, назовите этот пароль вместо настоящего. Сообщения, контакты и личность на этом телефоне будут стёрты навсегда, и откроется новая пустая личность, как при обычном входе. Он действует везде, где приложение спрашивает пароль."
+          }
+        }
+      }
+    },
+    "duress_again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duress password again"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль под принуждением ещё раз"
+          }
+        }
+      }
+    },
+    "duress_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключен"
+          }
+        }
+      }
+    },
+    "duress_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: erases this profile instead of opening it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включён: вместо входа стирает этот профиль"
+          }
+        }
+      }
+    },
+    "duress_remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the duress password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать пароль под принуждением"
+          }
+        }
+      }
+    },
+    "duress_removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The duress password is removed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль под принуждением убран"
+          }
+        }
+      }
+    },
+    "duress_set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The duress password is set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль под принуждением задан"
+          }
+        }
+      }
+    },
+    "duress_warning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The 24 words bring back only the identity, contacts and messages only an earlier backup. Choose a password you will not type by mistake."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 слова вернут только личность, контакты и сообщения — лишь прежняя резервная копия. Выберите пароль, который не наберёте по ошибке."
           }
         }
       }
@@ -3235,6 +3354,23 @@
         }
       }
     },
+    "more_reactions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More reactions"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие реакции"
+          }
+        }
+      }
+    },
     "name_later" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3796,6 +3932,23 @@
         }
       }
     },
+    "often_used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Often used"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часто используемые"
+          }
+        }
+      }
+    },
     "old_password" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4302,6 +4455,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Писать здесь может только владелец канала"
+          }
+        }
+      }
+    },
+    "real_password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Real password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настоящий пароль"
+          }
+        }
+      }
+    },
+    "real_password_needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the real password first"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала введите настоящий пароль"
           }
         }
       }

@@ -192,6 +192,7 @@ struct SettingsPage: View {
     @Environment(Core.self) private var core
     @Environment(\.openURL) private var open
     @State private var leaving = false
+    @State private var duress = false
 
     var body: some View {
         @Bindable var settings = core.settings
@@ -209,8 +210,8 @@ struct SettingsPage: View {
                 Text(said("locking_about"))
             }
             Section(said("protection")) {
-                toggle($settings.noShots, "no_recording", "no_recording_about", "record.circle")
-                toggle($settings.blur, "blur", "blur_about", "eye.slash")
+                Toggle(isOn: $settings.noShots) { about("no_recording", said("no_recording_about"), "record.circle") }
+                Button { core.go(.duress) } label: { about("duress", said(duress ? "duress_on" : "duress_off"), "exclamationmark.shield") }
             }
             Section(said("seen_by_others")) { line(.profile, "profile", "person.crop.circle") }
             Section(said("identity")) {
@@ -223,18 +224,18 @@ struct SettingsPage: View {
         }
         .page(said("settings"))
         .sheet(isPresented: $leaving) { Farewell() }
+        // Again after every return to this page.
+        .onAppear { Task { duress = await core.ask { try $0.hasDuress() } ?? false } }
     }
 
-    private func toggle(_ on: Binding<Bool>, _ title: String, _ about: String, _ icon: String) -> some View {
-        Toggle(isOn: on) {
-            Label {
-                VStack(alignment: .leading) {
-                    Text(said(title))
-                    Text(said(about)).font(.caption).foregroundStyle(Ink.faint)
-                }
-            } icon: {
-                Image(systemName: icon)
+    private func about(_ title: String, _ more: String, _ icon: String) -> some View {
+        Label {
+            VStack(alignment: .leading) {
+                Text(said(title)).foregroundStyle(Color.primary)
+                Text(more).font(.caption).foregroundStyle(Ink.faint)
             }
+        } icon: {
+            Image(systemName: icon)
         }
     }
 
@@ -372,6 +373,52 @@ struct PasswordPage: View {
             // The page may be left before the answer comes, and the person still has to know which password is right now.
             core.say(said("password_changed"))
             if core.pages.last == .password { core.pages.removeLast() }
+        }
+    }
+}
+
+/// A password that opens an empty database and erases this one.
+struct DuressPage: View {
+    @Environment(Core.self) private var core
+    @State private var real = ""
+    @State private var new = ""
+    @State private var again = ""
+    @State private var trouble = ""
+    @State private var on = false
+    @State private var busy = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Text(said("duress_about")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading)
+                Warning(said("duress_warning"))
+                Secret(said("real_password"), $real)
+                Secret(said("duress"), $new)
+                Secret(said("duress_again"), $again, done: save)
+                if !trouble.isEmpty { Wrong(trouble) }
+                Main(said("save"), busy: busy, enabled: !real.isEmpty && !new.isEmpty, action: save)
+                if on { Quiet(said("duress_remove")) { if real.isEmpty { trouble = said("real_password_needed") } else { set(nil) } } }
+            }
+            .padding(24)
+        }
+        .page(said("duress"))
+        .task { on = await core.ask { try $0.hasDuress() } ?? false }
+    }
+
+    private func save() {
+        trouble = problem(new, again).map { said($0) } ?? ""
+        if trouble.isEmpty { set(new) }
+    }
+
+    private func set(_ password: String?) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            trouble = await core.ask(real) { try $0.setDuress(password: $1, duress: password) } ?? ""
+            busy = false
+            guard trouble.isEmpty else { return }
+            core.say(said(password == nil ? "duress_removed" : "duress_set"))
+            if core.pages.last == .duress { core.pages.removeLast() }
         }
     }
 }
