@@ -40,7 +40,6 @@ nonisolated private final class Feeder: NSObject, AVAssetResourceLoaderDelegate,
         } catch {
             return asked.finishLoading(with: error)
         }
-        nonisolated(unsafe) let (asked, data) = (asked, data)
         queue.async { self.feed(asked, data, to: end) }
     }
 }

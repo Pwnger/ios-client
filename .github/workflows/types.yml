@@ -12,8 +12,11 @@ jobs:
           persist-credentials: false
       - run: |
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-path); P=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer
-          FLAGS="-swift-version 6 -sdk $SDK -target arm64-apple-ios26.0-simulator -I include -warnings-as-errors -D DEBUG"
+          FLAGS="-swift-version 6 -sdk $SDK -target arm64-apple-ios26.0-simulator -I include -warnings-as-errors -D DEBUG -whole-module-optimization"
           bad=0
           xcrun swiftc -typecheck $FLAGS -module-name Pwnger Pwnger/*.swift Bridge/msgr.swift || bad=1
           xcrun swiftc -typecheck $FLAGS -module-name PwngerUITests -F $P/Library/Frameworks -I $P/usr/lib PwngerUITests/*.swift Bridge/msgr.swift || bad=1
+          mkdir -p made; T=$(dirname $(dirname $(xcrun -f swiftc)))/lib/swift/host/plugins/testing
+          [ $bad = 0 ] && { xcrun swiftc -emit-module -enable-testing $FLAGS -module-name Pwnger -emit-module-path made/Pwnger.swiftmodule Pwnger/*.swift Bridge/msgr.swift || bad=1; }
+          [ $bad = 0 ] && { xcrun swiftc -typecheck $FLAGS -module-name PwngerTests -I made -F $P/Library/Frameworks -I $P/usr/lib -plugin-path $T PwngerTests/*.swift || bad=1; }
           exit $bad
