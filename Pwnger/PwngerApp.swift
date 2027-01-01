@@ -6,7 +6,8 @@ struct PwngerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Root().environment(delegate.core).environment(delegate.player).environment(delegate.cinema).tint(Ink.primary)
+            // The writing tools would read the 24 words and the passwords that are shown.
+            Root().environment(delegate.core).environment(delegate.player).environment(delegate.cinema).tint(Ink.primary).writingToolsBehavior(.disabled)
         }
     }
 }
@@ -109,7 +110,7 @@ private final class Shade: NSObject {
         what(core)
         guard let scene = scene as? UIWindowScene else { return }
         if window?.windowScene !== scene {
-            let host = UIHostingController(rootView: Curtain().environment(core).tint(Ink.primary))
+            let host = UIHostingController(rootView: Curtain().environment(core).tint(Ink.primary).writingToolsBehavior(.disabled))
             host.view.backgroundColor = .clear
             let new = Veiling(windowScene: scene)
             new.core = core
@@ -152,23 +153,30 @@ struct Curtain: View {
         ZStack {
             if core.closed {
                 Ink.ground.ignoresSafeArea()
-                VStack(spacing: 20) {
-                    Emblem(mood: busy ? .seeking : .resting).frame(width: 168)
-                    // The one who records would see the password too.
-                    if core.covered {
-                    } else if core.taken {
-                        Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
-                    } else if core.hidden {
-                        if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, action: unlatch) }
-                        if core.latched, !typing { Quiet(said("by_password")) { typing = true } } else {
-                            Secret(said("password"), $password, $at, done: open)
-                            Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
+                // With the keyboard open on its side the phone has no room for all of it.
+                ScrollView {
+                    VStack(spacing: 20) {
+                        Emblem(mood: busy ? .seeking : .resting).frame(width: 168)
+                        // The one who records would see the password too.
+                        if core.covered {
+                        } else if core.taken {
+                            Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
+                        } else if core.hidden {
+                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, action: unlatch) }
+                            if core.latched, !typing { Quiet(said("by_password")) { typing = true } } else {
+                                Secret(said("password"), $password, $at, done: open)
+                                Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
+                            }
+                            if !trouble.isEmpty { Wrong(trouble) }
                         }
-                        if !trouble.isEmpty { Wrong(trouble) }
                     }
+                    .frame(maxWidth: 420)
+                    .padding(24)
+                    .containerRelativeFrame(.horizontal)
                 }
-                .frame(maxWidth: 420)
-                .padding(24)
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                .defaultScrollAnchor(.center)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

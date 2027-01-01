@@ -114,7 +114,7 @@ struct StartPage: View {
                 Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
                 Papers()
             }
-            if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
+            if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } }.disabled(core.entering) }
         }
         // A large copy takes minutes.
         .awake(core.entering)
@@ -216,12 +216,14 @@ struct FreshWords: View {
 /// The words in two columns, each with its number. They come up one after another.
 struct Worded: View {
     let words: String
+    @ScaledMetric(relativeTo: .body) private var column = 136.0
+    @ScaledMetric(relativeTo: .caption) private var number = 22.0
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: column), spacing: 8)], spacing: 8) {
             ForEach(Array(words.split(separator: " ").enumerated()), id: \.offset) { i, word in
                 HStack {
-                    Text("\(i + 1)").foregroundStyle(Ink.faint).font(.caption.monospacedDigit()).frame(width: 22, alignment: .trailing)
+                    Text("\(i + 1)").foregroundStyle(Ink.faint).font(.caption.monospacedDigit()).frame(minWidth: number, alignment: .trailing)
                     Text(word).font(.body.weight(.semibold))
                     Spacer(minLength: 0)
                 }

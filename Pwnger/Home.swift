@@ -57,14 +57,16 @@ struct HomePage: View {
             ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { create }
         }
-        .task { await core.watch(Core.tales) { Dictionary(grouping: try $0.stories(), by: \.contact).mapValues { $0.map(\.seen) } } then: { now in withAnimation(.leap) { tales = now } } }
-        .task { await core.watch(Core.tales) { try $0.ownStories() } then: { now in withAnimation(.glide) { own = now } } }
+        // Hiding a chat changes who has seen them, too.
+        .task(id: core.concealed) { await core.watch(Core.tales) { Dictionary(grouping: try $0.stories(), by: \.contact).mapValues { $0.map(\.seen) } } then: { now in withAnimation(.leap) { tales = now } } }
+        .task(id: core.concealed) { await core.watch(Core.tales) { try $0.ownStories() } then: { now in withAnimation(.glide) { own = now } } }
         .sheet(item: $hiding) { Hiding(chat: $0.id) }
         .erasing($deleting)
         .task(id: words) { await search() }
         .onChange(of: [core.concealed, core.departures]) {
             (typed, opened, found, deleting) = ("", nil, nil, nil)
         }
+        .onChange(of: core.concealed) { (tales, own) = ([:], []) }
     }
 
     private func list(_ talks: [Talk]) -> some View {

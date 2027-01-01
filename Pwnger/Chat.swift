@@ -407,6 +407,7 @@ extension Core {
     /// Words of a letter go to the clipboard of this phone only, and not for long.
     func copy(_ text: String) {
         UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)])
+        lent = UIPasteboard.general.changeCount
         say(said("copied"))
     }
 }

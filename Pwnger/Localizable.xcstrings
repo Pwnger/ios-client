@@ -534,13 +534,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There is no push server of somebody else: the phone itself stays connected and waits for messages, even with the screen off."
+            "value" : "There is no push server of somebody else: while the app is open, the phone itself stays connected and waits for messages."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чужого сервера уведомлений нет: телефон сам держит связь и ждёт письма, даже с погашенным экраном."
+            "value" : "Чужого сервера уведомлений нет: пока приложение открыто, телефон сам держит связь и ждёт письма."
           }
         }
       }
@@ -568,13 +568,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Tor network cannot be reached. Bridges may help"
+            "value" : "The Tor network cannot be reached. This network may be blocking it: try another one"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "До сети Tor не достучаться. Могут помочь мосты"
+            "value" : "До сети Tor не достучаться. Возможно, её блокируют здесь: попробуйте другую сеть"
           }
         }
       }
@@ -1556,13 +1556,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The first Tor relay or a bridge sees your internet address. The app looks for one outside these countries, but the lists of addresses are sometimes wrong. A bridge you have added yourself is used wherever it is."
+            "value" : "The first Tor relay sees your internet address. The app looks for one outside these countries, but the lists of addresses are sometimes wrong."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваш адрес в интернете видит первый узел Tor или мост. Приложение ищет его за пределами этих стран, но списки адресов иногда ошибаются. Мост, который вы добавили сами, используется, где бы он ни был."
+            "value" : "Ваш адрес в интернете видит первый узел Tor. Приложение ищет его за пределами этих стран, но списки адресов иногда ошибаются."
           }
         }
       }
@@ -1590,13 +1590,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Now and then the app sends empty data, so it is harder for your provider to see when messages come and go. Drains the battery faster, most of all on mobile internet. Through bridges it is always on"
+            "value" : "Now and then the app sends empty data, so it is harder for your provider to see when messages come and go. Drains the battery faster, most of all on mobile internet"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Приложение время от времени шлёт пустые данные, и провайдеру труднее заметить, когда идут сообщения. Батарея садится быстрее, больше всего на мобильном интернете. Через мосты включён всегда"
+            "value" : "Приложение время от времени шлёт пустые данные, и провайдеру труднее заметить, когда идут сообщения. Батарея садится быстрее, больше всего на мобильном интернете"
           }
         }
       }
@@ -5045,13 +5045,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bridges, mailbox and countries"
+            "value" : "Mailbox and countries"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мосты, ящик и страны"
+            "value" : "Ящик и страны"
           }
         }
       }
@@ -7459,13 +7459,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notifications, lock, protection, backup"
+            "value" : "Lock, protection, backup"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уведомления, блокировка, защита, резервная копия"
+            "value" : "Блокировка, защита, резервная копия"
           }
         }
       }
