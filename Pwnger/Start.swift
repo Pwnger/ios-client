@@ -19,6 +19,7 @@ struct StartPage: View {
     @State private var shake = 0
     @State private var asked = false
     @State private var erasing = false
+    @FocusState private var at: Int?
 
     private var now: Way { way ?? (core.exists ? .unlock : .create) }
 
@@ -27,7 +28,7 @@ struct StartPage: View {
         let first = now == .create
         VStack(spacing: 0) {
             // The last quarter is the password and then the words.
-            if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: core.me.step > 0 && !core.entering ? back : nil) }
+            if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: (core.me.step > 0 || core.exists) && !core.entering ? back : nil) }
             ZStack {
                 if first, core.me.step < Me.passwordStep {
                     Welcome(me: $core.me) { change(.restore) }
@@ -76,15 +77,15 @@ struct StartPage: View {
                             .keyboardType(.asciiCapable)
                             .boxed()
                     }
-                    Secret(said("password"), $password, done: now == .unlock ? submit : nil)
-                    if now != .unlock { Secret(said("password_again"), $again, done: submit) }
+                    Secret(said("password"), $password, $at, 0, done: now == .unlock ? submit : nil)
+                    if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
                     if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
                     Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
                     if now == .restore {
                         Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
                         Papers()
                     }
-                    if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { change(nil) } } }
+                    if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
                 }
                 // A wrong password is visible without reading: the field shakes its head.
                 .keyframeAnimator(initialValue: 0.0, trigger: shake) { $0.offset(x: $1) } keyframes: { _ in
@@ -109,7 +110,14 @@ struct StartPage: View {
         way = to
     }
 
+    /// A new identity from its first page, also where an old one is kept.
+    private func begin() {
+        core.me.step = 0
+        change(.create)
+    }
+
     private func back() {
+        guard core.me.step > 0 else { return change(nil) }
         trouble = ""
         core.me.step -= 1
     }

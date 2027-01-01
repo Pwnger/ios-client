@@ -144,6 +144,15 @@ final class Screens: XCTestCase {
         veiled.swipeLeft()
         see(app.buttons[said("no_reply")])
         shot("13-reply")
+        tap("no_reply")
+        // Hidden from the first letter to the last: a tap on it uncovers it.
+        try friend.sendText(
+            chat: invitation.contact, to: nil,
+            words: Words(text: "31415926535", marks: [Mark(start: 0, end: 11, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
+        let whole = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alice: ' AND NOT label CONTAINS %@", String(secret.prefix(8)))).element(boundBy: 1)
+        see(whole).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        see(button("31415926535"))
+        try photos(with: invitation.contact)
 
         // Who it is.
         see(app.buttons["top"]).tap()
@@ -183,6 +192,90 @@ final class Screens: XCTestCase {
         see(button("Alice")).tap()
         RunLoop.current.run(until: .now + 1)
         shot("22-chat-dark")
+    }
+
+    /// An evening over hills.
+    private func picture() -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1200), format: { $0.scale = 1; return $0 }(UIGraphicsImageRendererFormat())).jpegData(withCompressionQuality: 0.9) { canvas in
+            let colors = [UIColor(red: 0.16, green: 0.2, blue: 0.42, alpha: 1), .systemPink, .systemOrange].map(\.cgColor)
+            let sky = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: [0, 0.6, 1])!
+            canvas.cgContext.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: 900), options: .drawsAfterEndLocation)
+            UIColor(red: 1, green: 0.9, blue: 0.7, alpha: 1).setFill()
+            canvas.cgContext.fillEllipse(in: CGRect(x: 1050, y: 520, width: 200, height: 200))
+            for (n, top) in [700.0, 840, 980].enumerated() {
+                let hill = UIBezierPath()
+                hill.move(to: CGPoint(x: 0, y: 1200))
+                for x in stride(from: 0.0, through: 1600, by: 20) { hill.addLine(to: CGPoint(x: x, y: top + 70 * sin(x / 210 + Double(n) * 2))) }
+                hill.addLine(to: CGPoint(x: 1600, y: 1200))
+                UIColor(red: 0.16 - 0.05 * Double(n), green: 0.2 - 0.06 * Double(n), blue: 0.3 - 0.08 * Double(n), alpha: 1).setFill()
+                hill.fill()
+            }
+        }
+    }
+
+    private func photos(with chat: Int64) throws {
+        let photo = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alice: \(said("photo"))"))
+        try friend.sendPhoto(chat: chat, to: nil, file: picture(), once: false)
+        see(photo.firstMatch)
+        RunLoop.current.run(until: .now + 1)
+        shot("23-photo-in-chat")
+        photo.firstMatch.tap()
+        see(app.buttons[said("to_phone")])
+        RunLoop.current.run(until: .now + 1)
+        shot("24-photo")
+        app.doubleTap()
+        RunLoop.current.run(until: .now + 1)
+        tap("to_phone")
+        // The phone asks whether we may, and "no" comes first.
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        see(question).buttons.element(boundBy: 1).tap()
+        see(app.staticTexts[said("saved_open")])
+        back()
+
+        try friend.sendPhoto(chat: chat, to: nil, file: picture(), once: true)
+        _ = try until("the photo for one viewing") { photo.count == 2 ? true : nil }
+        RunLoop.current.run(until: .now + 1)
+        shot("25-once-in-chat")
+        photo.element(boundBy: 1).tap()
+        see(app.staticTexts[said("once_closing")])
+        RunLoop.current.run(until: .now + 1)
+        shot("26-once")
+        back()
+        see(app.buttons["attach"])
+
+        // The one that was saved a moment ago is the last one in the gallery.
+        app.buttons["attach"].tap()
+        tap("gallery")
+        let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'photo' OR label BEGINSWITH[c] 'фото'"))
+        see(all.firstMatch)
+        RunLoop.current.run(until: .now + 2)
+        shot("27-gallery")
+        all.element(boundBy: all.count - 1).tap()
+        see(named("send-photo"))
+        tap("draw")
+        let board = see(app.images[said("photo")].exists ? app.images[said("photo")] : named(said("photo")))
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 0.05, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        see(app.buttons[said("undo")])
+        shot("28-draw")
+        tap("turn")
+        tap("crop")
+        RunLoop.current.run(until: .now + 1)
+        let frame = see(named(said("crop_frame")))
+        frame.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).press(forDuration: 0.05, thenDragTo: frame.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)))
+        shot("29-crop")
+        tap("close")
+        tap("cancel")
+        tap("once")
+        see(app.staticTexts[said("once_about")])
+        shot("30-once-chosen")
+        named("send-photo").tap()
+        _ = try until("our photo") {
+            let last = try friend.messages(chat: chat, limit: 1).last
+            return if let last, last.once, case .photo(_, let width, let height, true) = last.content, width < height { last } else { nil }
+        }
+        see(app.buttons["attach"])
+        RunLoop.current.run(until: .now + 1)
+        shot("31-photo-sent")
     }
 
     /// Whatever is pressed like a button and says this among other things.

@@ -14,6 +14,7 @@ struct ChatPage: View {
     @State private var visible: Set<Int64> = []
     @State private var bodies: Set<Int64> = []
     @State private var atEnd = true
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var read: Set<Int64> = []
     @State private var low: Int64?
     @State private var timer: Int32 = 0
@@ -61,8 +62,8 @@ struct ChatPage: View {
                     await core.watch(id) { [id] in try $0.isHere(chat: id, seq: seq) } then: { here in if !here, reply?.seq == seq { reply = nil } }
                 }
                 // Invited once more: that has a badge of its own.
-                .onChange(of: talk.standing) { (read, low) = ([], nil) }
-                .onChange(of: Watching(seen: seen, rows: rows, standing: talk.standing, here: here), initial: true) { report() }
+                .onChange(of: talk.membership) { (read, low) = ([], nil) }
+                .onChange(of: Watching(seen: seen, rows: rows, membership: talk.membership, here: here), initial: true) { report() }
         }
     }
 
@@ -94,7 +95,10 @@ struct ChatPage: View {
         .overlay { if rows?.isEmpty == true { Quietness(talk: talk).transition(.opacity) } }
         .overlay(alignment: .bottomTrailing) {
             if !atEnd {
-                Button(said("to_latest"), systemImage: "chevron.down") { withAnimation(.glide) { place.scrollTo(edge: .bottom) } }
+                Button(said("to_latest"), systemImage: "chevron.down") {
+                    aim = nil
+                    down()
+                }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
@@ -199,6 +203,7 @@ struct ChatPage: View {
                     case .uncover: bare.insert(m.seq)
                     case .whole: withAnimation(.glide) { _ = whole.insert(m.seq) }
                     case .original: aim = m.quote?.seq
+                    case .open: open(m)
                     }
                 }
                 .padding(.top, row.first ? 10 : 3)
@@ -206,23 +211,37 @@ struct ChatPage: View {
         }
     }
 
+    /// What a tap on a photo does, for those who do not see it.
+    private func open(_ m: Letter) {
+        if Sealed.open(m) { return core.go(.once(id, seq: m.seq)) }
+        guard !m.once, case .photo(let blob, _, _, true) = m.content else { return }
+        if core.settings.blur, !bare.contains(m.seq) { bare.insert(m.seq) } else { core.go(.photo(id, seq: m.seq, blob: blob)) }
+    }
+
     private func take(_ letters: [Letter]) {
         let new = Row.all(letters)
         guard let old = rows else { return rows = new }
         // So many have come at once that what is being read would fall out of the page: a longer one is read first.
-        if !atEnd, new.count >= Int(limit), !visible.isEmpty, visible.isDisjoint(with: new.map(\.id)) { return limit *= 2 }
+        if !atEnd, new.count >= Int(limit), let top = visible.min(), let first = new.first, top < first.id { return limit *= 2 }
         // Only what comes while we watch moves. Our own letter is always gone to, another one only from the end of the chat.
         let end = old.last?.id ?? 0
         let ours = new.contains { $0.letter.outgoing && $0.id > end }
-        let follows = aim == nil && (ours || atEnd)
+        // Those that come in a bunch find us still on the way down.
+        let follows = aim == nil && (ours || atEnd || place.edge == .bottom)
         withAnimation(.leap) { rows = new }
-        if follows, new.last?.id != old.last?.id { withAnimation(.glide) { place.scrollTo(edge: .bottom) } }
+        if follows, new.last?.id != old.last?.id { down() }
     }
+
+    private func down() { withAnimation(still ? nil : .glide) { place.scrollTo(edge: .bottom) } }
 
     /// Shows the letter we aim at, however far above it is. Another aim takes the place of this one.
     private func reach() async {
         guard let seq = aim else { return }
+        // After half a minute it is given up: the page could not be read.
+        var left = 300
         while rows?.contains(where: { $0.id == seq }) != true {
+            left -= 1
+            guard left > 0 else { return aim = nil }
             let depth = await core.ask { [id] in try $0.isHere(chat: id, seq: seq) ? $0.depth(chat: id, seq: seq) : 0 }
             guard !Task.isCancelled else { return }
             guard let depth, depth > 0 else {
@@ -233,9 +252,13 @@ struct ChatPage: View {
             // It comes with the next reading, and that may take a while in a long chat.
             guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
         }
-        withAnimation(.glide) { place.scrollTo(id: seq, anchor: .center) }
         withAnimation(.easeIn(duration: 0.3)) { lit = seq }
-        guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
+        // Once more if it is not there yet: in a long chat the places are only guessed until they have been drawn.
+        for _ in 0..<3 {
+            withAnimation(still ? nil : .glide) { place.scrollTo(id: seq, anchor: .center) }
+            guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
+            if visible.contains(seq) { break }
+        }
         aim = nil
     }
 
@@ -244,12 +267,16 @@ struct ChatPage: View {
     private struct Watching: Equatable {
         let seen: Set<Int64>
         let rows: [Row]?
-        let standing: String
+        let membership: Standing?
         let here: Bool
     }
 
     private var seen: Set<Int64> { visible.intersection(bodies) }
-    private var here: Bool { !core.closed && aim == nil }
+    /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
+    private var here: Bool {
+        guard case .chat(id, _) = core.pages.last else { return false }
+        return !core.closed && aim == nil && reacting == nil && (atEnd || place.edge != .bottom)
+    }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
@@ -341,7 +368,7 @@ private struct Seen: ViewModifier {
 }
 
 /// What a person does with a letter.
-private enum Deed { case reply, delete, react, uncover, whole, original }
+private enum Deed { case reply, delete, react, uncover, whole, original, open }
 
 private struct Bubble: View {
     let row: Row
@@ -360,6 +387,8 @@ private struct Bubble: View {
     private static let edge = 56.0
 
     private var m: Letter { row.letter }
+    /// A photo fills its bubble up to the edges.
+    private var picture: Bool { if case .photo = m.content { !m.once } else { false } }
     private var ink: Color { m.outgoing ? Ink.onPrimarySoft : Color.primary }
 
     private var shape: UnevenRoundedRectangle {
@@ -395,19 +424,26 @@ private struct Bubble: View {
         .animation(.leap, value: m.reactions)
     }
 
+    /// As much of the words as is shown.
+    private var cut: Words? { if !whole, case .text(_, _, _, let short) = m.content { short } else { nil } }
+
     private var letter: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if row.first, !m.outgoing, let from = m.from { Text(from).font(.caption.weight(.semibold)).foregroundStyle(Ink.primary) }
-            if let tale = m.tale { Text(m.about(tale)).font(.caption).foregroundStyle(Ink.faint) }
+            SwiftUI.Group {
+                if row.first, !m.outgoing, let from = m.from { Text(from).font(.caption.weight(.semibold)).foregroundStyle(Ink.primary) }
+                if let tale = m.tale { Text(m.about(tale)).font(.caption).foregroundStyle(Ink.faint) }
+            }
+            .padding(.horizontal, picture ? 8 : 0)
             if let quote = m.quote {
                 Quoted(who: quote.outgoing ? said("you") : quote.from ?? talk.title, what: quote.content.gist).onTapGesture { act(.original) }
             } else if m.answers {
                 Quoted(who: "", what: said("no_original"))
             }
             content
+            if m.missed > 0 { Text(said("missed", m.missed)).font(.caption2).opacity(0.65).padding(.horizontal, picture ? 8 : 0) }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, picture ? 4 : 12)
+        .padding(.vertical, picture ? 4 : 8)
         .foregroundStyle(ink)
         .background(m.outgoing ? Ink.primarySoft : Ink.theirs, in: shape)
         .contentShape(shape)
@@ -418,12 +454,15 @@ private struct Bubble: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if opens { act(.open) } else { open = true } }
         .accessibilityActions {
-            Button(said("actions")) { open = true }
+            if opens { Button(said("actions")) { open = true } }
+            if let halt = attached ? Halt(m, talk.id) : nil { Button(said(halt.name)) { core.tell(halt.act) } }
             if talk.reacts { Button(said("reply")) { act(.reply) } }
-            if case .text(let words, let links, _, let short) = m.content {
-                if short != nil, !whole { Button(said("in_full")) { act(.whole) } }
-                ForEach(Lettering.shown(links, words, bare), id: \.start) { link in
+            if case .text(let words, let links, _, _) = m.content {
+                if cut != nil { Button(said("in_full")) { act(.whole) } }
+                let end = cut.map { Int32($0.text.utf16.count) } ?? .max
+                ForEach(Lettering.shown(links, words, bare).filter { $0.end <= end }, id: \.start) { link in
                     if let site = URL(string: link.address) { Button("\(said("open")): \(link.address)") { go(site) } }
                 }
             }
@@ -431,12 +470,25 @@ private struct Bubble: View {
         }
     }
 
+    /// There is something to look at.
+    private var opens: Bool { if Sealed.open(m) { true } else if !m.once, case .photo(_, _, _, true) = m.content { true } else { false } }
+
+    /// It has a file that is still on its way.
+    private var attached: Bool { if case .photo(_, _, _, let ready) = m.content { !ready || m.percent != nil } else { false } }
+
     private var veiled: Bool { if case .text(let words, _, _, _) = m.content { !bare && words.marks.contains(where: \.hidden) } else { false } }
 
     private var spoken: String {
         let who = m.outgoing ? said("you") : m.from ?? talk.title
-        let what = if bare, case .text(let words, _, _, _) = m.content { words.text } else { m.content.gist }
-        let quote = m.quote.map { "\(said("reply")), \($0.outgoing ? said("you") : $0.from ?? talk.title): \($0.content.gist). " } ?? ""
+        let what = if case .text(let words, _, let veiled, _) = m.content {
+            // Letter for letter as long as the words it stands for.
+            String(String.UnicodeScalarView((bare ? words.text : veiled).unicodeScalars.prefix(cut?.text.unicodeScalars.count ?? .max)))
+        } else {
+            m.content.gist
+        }
+        let lost = m.answers && m.quote == nil ? "\(said("reply")), \(said("no_original")). " : ""
+        let missed = m.missed > 0 ? "\(said("missed", m.missed)). " : ""
+        let quote = missed + lost + (m.quote.map { "\(said("reply")), \($0.outgoing ? said("you") : $0.from ?? talk.title): \($0.content.gist). " } ?? "")
         return "\(quote)\(who): \(what), \(time)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
     }
 
@@ -444,8 +496,7 @@ private struct Bubble: View {
 
     @ViewBuilder private var content: some View {
         switch m.content {
-        case .text(let words, let links, _, let short):
-            let cut = whole ? nil : short
+        case .text(let words, let links, _, _):
             ZStack(alignment: .bottomTrailing) {
                 Lettering(words: cut ?? words, links: links, bare: bare, foot: cut == nil ? foot + 8 : 0, ink: ink) { act(.uncover) }
                     .fixedSize(horizontal: false, vertical: true)
@@ -459,8 +510,17 @@ private struct Bubble: View {
                     footing
                 }
             }
+        case .photo where m.once:
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Sealed(letter: m, chat: talk.id)
+                footing
+            }
+            .onTapGesture { if opens { act(.open) } }
+        case .photo(let blob, let width, let height, let ready):
+            Picturing(letter: m, blob: blob, width: width, height: height, ready: ready, chat: talk.id, veiled: core.settings.blur && !bare) { act(.open) }
+                .overlay(alignment: .bottomTrailing) { footing.padding(.horizontal, 8).padding(.vertical, 4).foregroundStyle(.white).background(.black.opacity(0.45), in: .capsule).padding(8) }
         default:
-            // shortcut: only text is opened here so far, of the rest the line tells what it is; the next step shows them.
+            // shortcut: text and photos are opened here so far, of the rest the line tells what it is; the next step shows them.
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Label(m.content.gist, systemImage: m.content.sign).font(.subheadline)
                 footing
@@ -471,12 +531,11 @@ private struct Bubble: View {
     private var footing: some View {
         HStack(spacing: 4) {
             if m.lasts > 0 { Ring(letter: m) }
-            if m.missed > 0 { Text(said("missed", m.missed)) }
             Text(time)
             if m.outgoing { Ticks(fate: m.fate) }
         }
         .font(.caption2)
-        .foregroundStyle(ink.opacity(0.65))
+        .foregroundStyle(picture ? .white : ink.opacity(0.65))
         .fixedSize()
         .onGeometryChange(for: Double.self) { $0.size.width } action: { foot = $0 }
     }
@@ -689,6 +748,7 @@ private struct Deeds: View {
             if veiled { deed("show_hidden", "eye") { act(.uncover) } }
             // What is hidden has to be uncovered first.
             if !veiled, case .text(let words, _, _, _) = letter.content { deed("copy", "doc.on.doc") { core.copy(words.text) } }
+            if !letter.once, case .photo(let blob, _, _, true) = letter.content { deed("to_phone", "square.and.arrow.down") { Task { await core.save(photo: blob) } } }
             if letter.outgoing, letter.fate == .waiting {
                 deed("cancel_sending", "xmark.circle") { core.tell { [id = talk.id, seq = letter.seq] in try $0.cancelSending(chat: id, seq: seq) } }
             }
@@ -795,14 +855,19 @@ private struct Writer: View {
             HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     if let reply { replying(reply).transition(.move(edge: .bottom).combined(with: .opacity)) }
-                    TextField(said("message"), text: $text, axis: .vertical)
-                        .lineLimit(1...6)
-                        .focused($here)
-                        .disabled(!ready)
-                        .writingToolsBehavior(.disabled)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 13)
-                        .accessibilityIdentifier("entry")
+                    HStack(alignment: .bottom, spacing: 0) {
+                        TextField(said("message"), text: $text, axis: .vertical)
+                            .lineLimit(1...6)
+                            .focused($here)
+                            .disabled(!ready)
+                            .writingToolsBehavior(.disabled)
+                            .padding(.leading, 18)
+                            .padding(.trailing, text.isEmpty ? 0 : 18)
+                            .padding(.vertical, 13)
+                            .accessibilityIdentifier("entry")
+                        // With text typed there is no clip: a miss on it would lead away from the message.
+                        Attach(talk: talk, shown: text.isEmpty, send: photo)
+                    }
                 }
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
                 .glassEffectID("entry", in: space)
@@ -820,16 +885,18 @@ private struct Writer: View {
             }
         }
         .animation(.leap, value: text.isBlank)
+        .animation(.leap, value: text.isEmpty)
         .animation(.glide, value: reply?.seq)
         .onChange(of: reply?.seq) { _, now in if now != nil { here = true } }
-        .task { await load() }
+        // Shown again after another page, it knows better than the database what has been typed.
+        .task { if !ready { await load() } }
         .onChange(of: text) { _, now in if ready { core.keepDraft(talk.id, Words(text: now, marks: [])) } }
     }
 
     private func load() async {
         // Not read: writing now would land on top of it.
         while !Task.isCancelled {
-            if let draft = await core.draft(talk.id) {
+            if let draft = await core.draft(talk.id), !Task.isCancelled {
                 text = draft.text
                 // The change above is no typing.
                 await Task.yield()
@@ -848,6 +915,17 @@ private struct Writer: View {
         .padding(.leading, 12)
         .padding(.trailing, 16)
         .padding(.top, 10)
+    }
+
+    private func photo(_ file: Data, _ once: Bool) async -> Bool {
+        let to = reply?.seq
+        let done: Void? = await core.ask { [id = talk.id] s in
+            // The letter that is answered may be gone by now: no reason to lose the photo.
+            let to = try to.flatMap { try s.isHere(chat: id, seq: $0) ? $0 : nil }
+            try s.sendPhoto(chat: id, to: to, file: file, once: once)
+        }
+        if done != nil, reply?.seq == to { reply = nil }
+        return done != nil
     }
 
     private func send() {

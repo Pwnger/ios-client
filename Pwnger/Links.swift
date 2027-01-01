@@ -223,6 +223,7 @@ struct Finder: View {
 
     /// The first time the system asks whether we may.
     private func look() {
+        chosen = nil
         Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
     }
 
@@ -234,16 +235,16 @@ struct Finder: View {
             Label(said("camera_or_gallery"), systemImage: "qrcode.viewfinder")
         }
         .photosPicker(isPresented: $choosing, selection: $chosen, matching: .images)
-        .onChange(of: chosen) { _, now in
-            guard let now else { return }
+        // Together with the page: a cloud that answers late must not undo what was decided after it.
+        .task(id: chosen) {
+            guard let now = chosen else { return }
+            var request = DetectBarcodesRequest()
+            request.symbologies = [.qr]
+            let raw = try? await now.loadTransferable(type: Data.self)
+            let codes = if let raw { try? await request.perform(on: raw) } else { nil as [BarcodeObservation]? }
+            guard !Task.isCancelled else { return }
             chosen = nil
-            Task {
-                var request = DetectBarcodesRequest()
-                request.symbologies = [.qr]
-                let raw = try? await now.loadTransferable(type: Data.self)
-                let codes = if let raw { try? await request.perform(on: raw) } else { nil as [BarcodeObservation]? }
-                found(codes?.lazy.compactMap(\.payloadString).first ?? "", false)
-            }
+            found(codes?.lazy.compactMap(\.payloadString).first ?? "", false)
         }
         .fullScreenCover(isPresented: $looking) {
             NavigationStack {

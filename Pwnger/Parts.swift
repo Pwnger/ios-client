@@ -44,12 +44,14 @@ struct Quiet: View {
 struct Secret: View {
     let label: String
     @Binding var text: String
-    var done: (() -> Void)?
+    /// Which of the fields of its page it is: without an action of its own it leads to the next one.
+    let at: FocusState<Int?>.Binding
+    let place: Int
+    let done: (() -> Void)?
     @State private var shown = false
-    @FocusState private var here: Bool
 
-    init(_ label: String, _ text: Binding<String>, done: (() -> Void)? = nil) {
-        (self.label, _text, self.done) = (label, text, done)
+    init(_ label: String, _ text: Binding<String>, _ at: FocusState<Int?>.Binding, _ place: Int = 0, done: (() -> Void)? = nil) {
+        (self.label, _text, self.at, self.place, self.done) = (label, text, at, place, done)
     }
 
     var body: some View {
@@ -57,15 +59,15 @@ struct Secret: View {
             SwiftUI.Group {
                 if shown { TextField(label, text: $text) } else { SecureField(label, text: $text) }
             }
-            .focused($here)
+            .focused(at, equals: place)
             .textContentType(.oneTimeCode)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .submitLabel(done == nil ? .next : .go)
-            .onSubmit { done?() }
+            .onSubmit { if let done { done() } else { at.wrappedValue = place + 1 } }
             Button(said(shown ? "hide_password" : "show_password"), systemImage: shown ? "eye.slash" : "eye") {
                 shown.toggle()
-                here = true
+                at.wrappedValue = place
             }
             .labelStyle(.iconOnly)
             .contentTransition(.symbolEffect(.replace))
@@ -145,7 +147,7 @@ struct Wrong: View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
             .font(.subheadline)
             .foregroundStyle(Ink.error)
-            .onAppear { AccessibilityNotification.Announcement(text).post() }
+            .onChange(of: text, initial: true) { AccessibilityNotification.Announcement(text).post() }
     }
 }
 
@@ -171,6 +173,7 @@ struct Face: View {
     let size: Double
     @Environment(Core.self) private var core
     @State private var photo: Image?
+    @Environment(\.accessibilityReduceMotion) private var still
 
     private static let shapes: [Lobed] = [.cookie6, .cookie9, .clover, .cookie4, .sunny, .cookie12, .cookie7]
     private static let tones: [(UInt32, UInt32)] = [
@@ -183,7 +186,7 @@ struct Face: View {
         let online = talk.contact?.online == true
         ZStack {
             // The contact appeared: their mark turns around once.
-            shape.fill(Color(uiColor: UIColor(rgb: back))).rotationEffect(.degrees(online ? 360 : 0)).animation(.spring(duration: 1, bounce: 0.4), value: online)
+            shape.fill(Color(uiColor: UIColor(rgb: back))).rotationEffect(.degrees(online && !still ? 360 : 0)).animation(.spring(duration: 1, bounce: 0.4), value: online)
             if let photo {
                 photo.resizable().scaledToFill().frame(width: size, height: size).clipShape(shape)
             } else {
@@ -201,7 +204,9 @@ struct Face: View {
         .accessibilityHidden(true)
         .task(id: talk.contact?.photo?.blob) {
             guard let blob = talk.contact?.photo?.blob else { return photo = nil }
-            photo = await core.picture(blob, side: 256).map { Image(decorative: $0, scale: 1) }
+            let new = await core.picture(blob, side: 256)
+            // Another one has been set meanwhile, or none.
+            if !Task.isCancelled { photo = new.map { Image(decorative: $0, scale: 1) } }
         }
     }
 
@@ -215,17 +220,35 @@ struct Face: View {
 }
 
 extension Core {
-    /// A picture out of the database.
-    func picture(_ blob: Int64, side: Int32) async -> CGImage? {
-        await ask { s in
-            let p = try s.smallPhoto(blob: blob, side: side)
-            guard let data = CGDataProvider(data: p.rgba as CFData) else { return Plate(image: nil) }
+    /// A picture out of the database: whole, or with this side at most.
+    func picture(_ blob: Int64, side: Int32? = nil) async -> CGImage? {
+        let (name, before) = ("\(blob) \(side ?? 0)" as NSString, concealed)
+        // `as?` would say yes to anything here.
+        if let known = pictures.object(forKey: name) { return (known as! CGImage) }
+        let image = await ask { s in
+            var p = try side.map { try s.smallPhoto(blob: blob, side: $0) } ?? s.photo(blob: blob)
+            // Its points are wiped together with it.
+            let size = p.rgba.count
+            let points = UnsafeMutableRawBufferPointer.allocate(byteCount: max(size, 1), alignment: 16)
+            p.rgba.copyBytes(to: points)
+            p.rgba.resetBytes(in: 0..<size)
+            let data = CGDataProvider(dataInfo: nil, data: points.baseAddress!, size: size) { _, at, size in
+                memset_s(UnsafeMutableRawPointer(mutating: at), size, 0, size)
+                UnsafeMutableRawPointer(mutating: at).deallocate()
+            }
+            guard let data else {
+                points.deallocate()
+                return Plate(image: nil)
+            }
             let image = CGImage(
                 width: Int(p.width), height: Int(p.height), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Int(p.width) * 4,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                 provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
             return Plate(image: image)
         }?.image
+        // A whole one is big, or must not stay.
+        if let image, side != nil, before == concealed { pictures.setObject(image, forKey: name, cost: image.bytesPerRow * image.height) }
+        return image
     }
 }
 

@@ -8,6 +8,10 @@ enum Page: Hashable {
     case chat(Int64, at: Int64? = nil)
     /// Details about a contact, group or channel.
     case about(Int64)
+    /// A photo of a letter across the whole screen.
+    case photo(Int64, seq: Int64, blob: Int64)
+    /// A letter for one viewing.
+    case once(Int64, seq: Int64)
     case invite
     case open
     case newGroup
@@ -23,10 +27,12 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id): id
+        case .chat(let id, _), .about(let id), .photo(let id, _, _), .once(let id, _): id
         default: nil
         }
     }
+
+    var isOnce: Bool { if case .once = self { true } else { false } }
 
     /// Says nothing of any chat, so it stays when the hidden ones are hidden again.
     var outlives: Bool { self == .invite || self == .profile || self == .open }
@@ -41,6 +47,8 @@ final class Settings {
     var askAfter: Int { didSet { file.set(askAfter, forKey: "askAfter") } }
     /// Nothing is shown while the screen is being recorded or sent to another one.
     var noShots: Bool { didSet { file.set(noShots, forKey: "noShots") } }
+    /// A photo in a chat opens by a tap.
+    var blur: Bool { didSet { file.set(blur, forKey: "blur") } }
     /// The profile that was opened last.
     var profile: Int { didSet { file.set(profile, forKey: "profile") } }
 
@@ -48,6 +56,7 @@ final class Settings {
         file.register(defaults: ["askAfter": -1, "noShots": true, "profile": 1])
         askAfter = file.integer(forKey: "askAfter")
         noShots = file.bool(forKey: "noShots")
+        blur = file.bool(forKey: "blur")
         profile = file.integer(forKey: "profile")
     }
 }
@@ -100,6 +109,14 @@ private final class Ear: Listener {
     }
 }
 
+/// Whether the page of a one-time letter is still open. The core asks on its own thread, right before the letter is destroyed.
+private final class Sight: Watched {
+    private let here = Mutex(true)
+
+    func isShown() -> Bool { here.withLock { $0 } }
+    func end() { here.withLock { $0 = false } }
+}
+
 /// The open database and what the screens see of it. All heavy work runs off the main thread.
 @MainActor @Observable
 final class Core {
@@ -115,7 +132,12 @@ final class Core {
     /// `nil` means not read yet.
     private(set) var talks: [Talk]?
     /// Open screens, the last one is on top.
-    var pages: [Page] = [] { didSet { look() } }
+    var pages: [Page] = [] {
+        didSet {
+            look()
+            if let viewing, pages.last != viewing.page { endViewing() }
+        }
+    }
     /// The database is being opened.
     private(set) var entering = false
     /// The messages are hidden until opened with the password.
@@ -160,6 +182,14 @@ final class Core {
     /// The last reading of the chats failed, or something was taken out of it: the next one reads all of them.
     @ObservationIgnored private var missed = false
     @ObservationIgnored private var left: ContinuousClock.Instant?
+    /// The small pictures of the chats: a row that comes back to the screen does not wait for its photo.
+    @ObservationIgnored let pictures: NSCache<NSString, AnyObject> = {
+        let all = NSCache<NSString, AnyObject>()
+        all.totalCostLimit = 64 << 20
+        return all
+    }()
+    /// The letter for one viewing that is open now, or is being opened.
+    @ObservationIgnored private var viewing: (page: Page, sight: Sight, session: Session, blob: Int64?)?
 
     private let folder: URL
     /// The database may think for seconds, and the threads that Swift shares between all tasks must not wait for it.
@@ -222,11 +252,14 @@ final class Core {
         entering = true
         defer { entering = false }
         speak(language: said("language_tag"))
+        let before = departures
         switch await off(desk, work) {
         case .success(let (new, words)):
             me = Me(step: me.step)
             fresh = words
             start(new)
+            // The screen was left while the database was being opened: for how long, nobody has counted.
+            if before != departures, settings.askAfter >= 0 { hidden = true }
             return nil
         case .failure(let error):
             return text(of: error)
@@ -448,18 +481,22 @@ final class Core {
     func leave() {
         covered = true
         departures += 1
+        hush()
         guard session != nil, left == nil else { return }
         left = .now
         veil()
+        // It has been seen, or not opened yet.
+        pages.removeAll(where: \.isOnce)
         flush()
         if settings.askAfter == 0 { hidden = true }
         let over = Mutex(false)
         let stop: @MainActor () -> Void = { over.withLock { $0 = true } }
         let giveBack = grace(stop)
+        let end = ContinuousClock.now + .seconds(25)
         Task {
             // First what is written just now, then the letters that wait; nothing is asked for longer than they need.
             _ = await off(lane) {}
-            for _ in 0..<50 where !over.withLock({ $0 }) && left != nil {
+            while !over.withLock({ $0 }), left != nil, .now < end {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard await ask({ $0.isBusy() }) == true else { break }
             }
@@ -490,6 +527,7 @@ final class Core {
         guard shown || talks?.contains(where: \.hidden) == true else { return }
         concealed += 1
         missed = true
+        pictures.removeAllObjects()
         if shown { status?.waiting = 0 }
         talks = talks?.filter { !$0.hidden }.map(\.unnamed)
         pages.removeAll { !$0.outlives }
@@ -551,11 +589,13 @@ final class Core {
         status = nil
         talks = nil
         pages = []
+        pictures.removeAllObjects()
         fresh = nil
         left = nil
         looked = nil
         changes = [:]
         if !keepsCover { hidden = false }
+        hush()
         let giveBack = grace {}
         // In the line at once: what is asked of the files next, like erasing them, has to wait until they are closed.
         lane.async {
@@ -578,13 +618,57 @@ final class Core {
 
     func go(_ page: Page) {
         // A double tap does not open a screen twice.
-        if pages.last != page { pages.append(page) }
+        guard pages.last != page else { return }
+        // A link from another app comes over it: a one-time letter does not wait underneath.
+        pages = pages.filter { !$0.isOnce } + [page]
+    }
+
+    /// Under another page it goes silently: nobody must find it empty on the way back.
+    func leave(_ page: Page) { pages.removeAll { $0 == page } }
+
+    /// Opens the letter of this page, for the only time. The answer is its file, which nobody else can find any more.
+    func view(_ page: Page) async -> Int64? {
+        guard case .once(let chat, let seq) = page, pages.last == page, !closed, let s = session else { return nil }
+        let sight = Sight()
+        viewing = (page, sight, s, nil)
+        let blob = await ask { s -> Int64? in
+            do {
+                return try s.openOnce(chat: chat, seq: seq, page: sight)
+            } catch {
+                // Whoever leaves before its turn comes keeps it unopened, and there is nothing to tell them.
+                if sight.isShown() { throw error }
+                return nil
+            }
+        } ?? nil
+        guard let blob else { return nil }
+        guard sight.isShown() else {
+            lane.async { try? s.dropFile(blob: blob) }
+            return nil
+        }
+        viewing?.blob = blob
+        return blob
+    }
+
+    /// Closed, left or locked: the letter that was open is gone for good.
+    private func endViewing() {
+        guard let old = viewing else { return }
+        viewing = nil
+        old.sight.end()
+        if let blob = old.blob { lane.async { try? old.session.dropFile(blob: blob) } }
     }
 
     /// Back to the list, and with `chat` this chat above it.
     func visit(_ chat: Int64) { pages = [.chat(chat)] }
 
+    /// What was said may be about a chat that is hidden now.
+    private func hush() {
+        saying?.cancel()
+        notice = nil
+    }
+
     func say(_ text: String) {
+        // Whoever comes back is not told of what was done before.
+        guard !covered else { return }
         notice = text
         saying?.cancel()
         saying = Task { [weak self] in

@@ -25,7 +25,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
         core.grace = { stop in
             var task = UIBackgroundTaskIdentifier.invalid
             let giveBack: @MainActor () -> Void = {
-                application.endBackgroundTask(task)
+                if task != .invalid { application.endBackgroundTask(task) }
                 task = .invalid
             }
             task = application.beginBackgroundTask {
@@ -115,6 +115,7 @@ struct Curtain: View {
     @Environment(\.isSceneCaptured) private var captured
     @State private var password = ""
     @State private var trouble = ""
+    @FocusState private var at: Int?
     @State private var busy = false
 
     var body: some View {
@@ -128,7 +129,7 @@ struct Curtain: View {
                     } else if core.taken {
                         Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
                     } else if core.hidden {
-                        Secret(said("password"), $password, done: open)
+                        Secret(said("password"), $password, $at, done: open)
                         if !trouble.isEmpty { Wrong(trouble) }
                         Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
                     }
@@ -137,10 +138,15 @@ struct Curtain: View {
                 .padding(24)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // In this window it is above the sheets too.
+        .overlay(alignment: .top) { if !core.closed { Notice(text: core.notice) } }
         // It comes at once and goes softly.
         .animation(core.closed ? nil : .glide, value: core.closed)
         .onChange(of: core.covered) { (password, trouble) = ("", "") }
         .onChange(of: captured, initial: true) { core.captured = captured }
+        // A field under the curtain would still take what is typed.
+        .onChange(of: core.taken) { if core.taken { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
     }
 
     private func open() {
@@ -167,7 +173,6 @@ struct Root: View {
             }
         }
         .animation(.glide, value: core.session == nil)
-        .overlay(alignment: .top) { Notice(text: core.notice) }
         .onOpenURL { link in
             core.arrived = link.absoluteString
             if core.session != nil { core.go(.open) }
@@ -207,8 +212,10 @@ private struct Inside: View {
         NavigationStack(path: $core.pages) {
             HomePage(space: space).navigationDestination(for: Page.self) { page in
                 switch page {
-                case .chat(let id, let at): ChatPage(id: id, at: at)
+                case .chat(let id, let at): ChatPage(id: id, at: at).id(page)
                 case .about(let id): AboutPage(id: id)
+                case .photo(let chat, let seq, let blob): PhotoPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
+                case .once(let chat, let seq): OncePage(chat: chat, seq: seq)
                 case .invite: InvitePage()
                 case .open: OpenPage()
                 case .newGroup: NewGroupPage()
@@ -223,6 +230,7 @@ private struct Inside: View {
                 }
             }
         }
+        .environment(\.flights, space)
         .fullScreenCover(isPresented: Binding { core.fresh != nil } set: { if !$0 { core.fresh = nil } }) { FreshWords() }
         .task { if core.arrived != nil { core.go(.open) } }
     }

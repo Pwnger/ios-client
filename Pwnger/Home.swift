@@ -283,6 +283,7 @@ private struct Hiding: View {
     @State private var password = ""
     @State private var again = ""
     @State private var trouble = ""
+    @FocusState private var at: Int?
     @State private var busy = false
 
     var body: some View {
@@ -290,8 +291,8 @@ private struct Hiding: View {
             ScrollView {
                 VStack(spacing: 12) {
                     Text(said("hide_how")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading)
-                    Secret(said("hidden_password"), $password)
-                    Secret(said("password_again"), $again, done: hide)
+                    Secret(said("hidden_password"), $password, $at, 0)
+                    Secret(said("password_again"), $again, $at, 1, done: hide)
                     if !trouble.isEmpty { Wrong(trouble) }
                     Main(said("hide"), busy: busy, enabled: !password.isEmpty, action: hide).padding(.top, 8)
                 }
@@ -350,8 +351,10 @@ private struct Erasing: ViewModifier {
             .task(id: talk?.id) {
                 shared = nil
                 guard let id = talk?.contact?.id else { return }
-                let groups = await core.ask { try $0.sharedGroups(contact: id) } ?? []
-                if !Task.isCancelled { shared = (id, groups) }
+                let groups = await core.ask { try $0.sharedGroups(contact: id) }
+                guard !Task.isCancelled else { return }
+                // Without them the question would be half of the truth.
+                if let groups { shared = (id, groups) } else { talk = nil }
             }
     }
 }

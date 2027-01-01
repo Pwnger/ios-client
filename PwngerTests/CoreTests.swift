@@ -145,6 +145,32 @@ struct CoreTests {
         #expect(two.core.hidden && two.core.closed)
     }
 
+    /// The program is left while the database is still being opened, and it is open by the time the person is back.
+    @Test func leavingIsStrongerThanALoginThatHasBegun() async throws {
+        let two = try await Two.met()
+        two.core.settings.askAfter = 0
+        defer { two.core.settings.askAfter = -1 }
+        two.core.lock()
+        async let late = two.core.unlock(password)
+        while !two.core.entering { await Task.yield() }
+        two.core.leave()
+        two.core.comeBack()
+        #expect(await late == nil)
+        #expect(two.core.session != nil && two.core.hidden)
+    }
+
+    /// What was said before the screen was left is not told to whoever comes back.
+    @Test func aNoticeDoesNotOutliveTheScreen() throws {
+        let two = try Two()
+        two.core.say("hidden")
+        #expect(two.core.notice == "hidden")
+        two.core.leave()
+        #expect(two.core.notice == nil)
+        two.core.say("hidden")
+        two.core.comeBack()
+        #expect(two.core.notice == nil)
+    }
+
     /// Nothing is seen while the screen is being recorded, and the core does not take the chat for an open one.
     @Test func aRecordedScreenIsClosed() throws {
         let two = try Two()
@@ -154,6 +180,58 @@ struct CoreTests {
         two.core.settings.noShots = false
         defer { two.core.settings.noShots = true }
         #expect(!two.core.closed)
+    }
+
+    @Test func aOneTimePhotoIsSeenOnceAndOnlyOnItsPage() async throws {
+        let two = try await Two.met()
+        // The smallest picture there is: one white point.
+        let point = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="))
+        for _ in 0..<2 { try two.friend.sendPhoto(chat: two.us, to: nil, file: point, once: true) }
+        let both = try await until("the photos have come") { () -> [Letter]? in
+            let all = await two.ours().filter { if case .photo(_, _, _, true) = $0.content { $0.once } else { false } }
+            return all.count == 2 ? all : nil
+        }
+        let (one, other) = (Page.once(two.them, seq: both[0].seq), Page.once(two.them, seq: both[1].seq))
+        two.core.visit(two.them)
+        #expect(await two.core.view(one) == nil, "it is not opened without its page")
+        two.core.go(one)
+        let blob = try #require(await two.core.view(one))
+        #expect(await two.core.ask { try $0.photo(blob: blob).width } == 1)
+        // Another page over it, and it is gone for good.
+        two.core.go(.about(two.them))
+        #expect(two.core.pages == [.chat(two.them), .about(two.them)])
+        try await until("its file is erased") { await two.core.ask { (try? $0.photo(blob: blob)) == nil } == true ? true : nil }
+        two.core.go(one)
+        #expect(await two.core.view(one) == nil, "there is no second time")
+        two.core.leave(one)
+        // The program is left: the page does not wait for the person.
+        two.core.go(other)
+        #expect(await two.core.view(other) != nil)
+        two.core.leave()
+        two.core.comeBack()
+        #expect(!two.core.pages.contains(other))
+        try await until("the other one is spent") { await two.ours().first { $0.seq == both[1].seq }?.spent == false ? nil : true }
+    }
+
+    @Test func aSketchTurnsWithWhatIsDrawnOnIt() {
+        let sketch = Sketch(CGSize(width: 4000, height: 1000))
+        #expect(!sketch.touched && sketch.sent == CGSize(width: 2048, height: 512))
+        sketch.pull(left: true, top: true, by: CGSize(width: 0.5, height: 0.2))
+        sketch.lines = [.init(color: 0xFF0000, width: 0.01, points: [CGPoint(x: 1, y: 0)])]
+        sketch.turn()
+        #expect(sketch.size == CGSize(width: 1000, height: 4000))
+        // The right upper corner has become the right lower one.
+        #expect(sketch.lines[0].points == [CGPoint(x: 1, y: 1)])
+        #expect(abs(sketch.crop.minX) < 1e-9 && abs(sketch.crop.minY - 0.5) < 1e-9 && abs(sketch.crop.width - 0.8) < 1e-9)
+        for _ in 0..<3 { sketch.turn() }
+        #expect(abs(sketch.crop.minX - 0.5) < 1e-9 && abs(sketch.crop.minY - 0.2) < 1e-9)
+        // Neither past the edge nor to nothing.
+        sketch.shift(by: CGSize(width: 9, height: -9))
+        #expect(abs(sketch.crop.maxX - 1) < 1e-9 && sketch.crop.minY == 0)
+        sketch.pull(left: false, top: false, by: CGSize(width: -9, height: -9))
+        #expect(sketch.crop.width > 0.09 && sketch.crop.height > 0.09)
+        sketch.uncrop()
+        #expect(sketch.crop == Sketch.whole)
     }
 
     @Test func theSameLetterMayBeWrittenInTwoWays() {

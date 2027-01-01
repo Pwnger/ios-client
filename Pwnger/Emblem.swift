@@ -124,7 +124,7 @@ struct Beacon: View {
 }
 
 /// A part of a circle that is a wave.
-private struct Ripple: SwiftUI.Shape {
+struct Ripple: SwiftUI.Shape {
     var done: Double
     let phase: Double
 

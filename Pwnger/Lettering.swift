@@ -14,6 +14,7 @@ struct Lettering: View {
     let ink: Color
     let uncover: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(Core.self) private var core
 
     private var veiled: Bool { words.marks.contains(where: \.hidden) }
 
@@ -21,13 +22,17 @@ struct Lettering: View {
         // Made once and not for every frame.
         let text = pieces
         // Nothing moves without a reason: only what is hidden glimmers.
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !veiled || bare || still)) { time in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !veiled || bare || still || core.closed)) { time in
             text.textRenderer(Veil(bare: bare ? 1 : 0, time: time.date.timeIntervalSinceReferenceDate, ink: ink))
         }
-        .animation(.easeOut(duration: 0.5), value: bare)
+        .animation(still ? nil : .easeOut(duration: 0.5), value: bare)
         .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
             if veiled, !bare {
-                GeometryReader { room in Color.clear.contentShape(spots(layouts, room)).onTapGesture(perform: uncover) }
+                GeometryReader { room in
+                    let spots = spots(layouts, room)
+                    // The system takes a near miss for a hit, and here it must not.
+                    Color.clear.contentShape(spots).onTapGesture { if spots.contains($0) { uncover() } }
+                }
             }
         }
     }
@@ -49,16 +54,17 @@ struct Lettering: View {
         bare ? links : links.filter { link in !words.marks.contains { $0.hidden && $0.start < link.end && link.start < $0.end } }
     }
 
-    /// Joined one by one: only a text of its own can be marked as hidden.
+    /// Joined at once: one inside the other, hundreds of them would be too deep. Only a text of its own can be marked as hidden.
     private var pieces: Text {
         let whole = Self.styled(words, Self.shown(links, words, bare))
-        var text = Text(verbatim: "")
+        var all = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: 2)
         for run in whole.runs[\.veil] {
             let piece = Text(AttributedString(whole[run.1]))
-            text = run.0 == true ? Text("\(text)\(piece.customAttribute(Hidden()))") : Text("\(text)\(piece)")
+            all.appendInterpolation(run.0 == true ? piece.customAttribute(Hidden()) : piece)
         }
         // An empty picture as wide as the time: if the last line has no room for it, it makes a new one.
-        return foot > 0 ? Text("\(text)\(Text(Image(size: CGSize(width: foot, height: 1)) { _ in }))") : text
+        if foot > 0 { all.appendInterpolation(Text(Image(size: CGSize(width: foot, height: 1)) { _ in })) }
+        return Text(LocalizedStringKey(stringInterpolation: all))
     }
 
     /// Places come from the core in units of UTF-16.

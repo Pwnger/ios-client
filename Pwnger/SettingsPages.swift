@@ -49,8 +49,8 @@ struct LinkPage: View {
             }
         }
         .page(said("network"))
-        .task {
-            while !Task.isCancelled {
+        .task(id: core.closed) {
+            while !Task.isCancelled, !core.closed {
                 if let now = await core.ask({ Array($0.journal().reversed()) }), now != journal { journal = now }
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -99,7 +99,10 @@ struct NetworkPage: View {
                     Text(said("cover_about"))
                 }
                 Section {
-                    NavigationLink { Countries(chosen: now.avoidEntry) } label: {
+                    NavigationLink {
+                        // All the pages may go at once, and then this one has no second chance.
+                        Countries(chosen: now.avoidEntry).onDisappear(perform: save)
+                    } label: {
                         LabeledContent(said("avoid_entry"), value: now.avoidEntry.wrappedValue.isEmpty ? said("no_countries") : "\(now.avoidEntry.wrappedValue.count)")
                     }
                 } header: {
@@ -129,11 +132,10 @@ struct NetworkPage: View {
 
     private func save() {
         guard let new = net, new != kept else { return }
+        let old = kept
+        kept = new
         Task {
-            let done: Void? = await core.inLine { try $0.setNetwork(new: new) }
-            guard done != nil else { return }
-            kept = new
-            core.say(said("saved"))
+            if await core.inLine({ try $0.setNetwork(new: new) }) != nil { core.say(said("saved")) } else if kept == new { kept = old }
         }
     }
 }
@@ -197,6 +199,8 @@ struct SettingsPage: View {
     @Environment(\.openURL) private var open
     @State private var leaving = false
     @State private var duress = false
+    /// The hidden chats that are about to be deleted.
+    @State private var dropping: [Int64]?
 
     var body: some View {
         @Bindable var settings = core.settings
@@ -215,7 +219,9 @@ struct SettingsPage: View {
             }
             Section(said("protection")) {
                 Toggle(isOn: $settings.noShots) { about("no_recording", said("no_recording_about"), "record.circle") }
+                Toggle(isOn: $settings.blur) { about("blur", said("blur_about"), "eye.slash") }
                 Button { core.go(.duress) } label: { about("duress", said(duress ? "duress_on" : "duress_off"), "exclamationmark.shield") }
+                Button { Task { dropping = await core.ask { try $0.veiled() } } } label: { about("drop_hidden", said("drop_hidden_about"), "trash") }
             }
             Section(said("seen_by_others")) { line(.profile, "profile", "person.crop.circle") }
             Section(said("identity")) {
@@ -228,6 +234,13 @@ struct SettingsPage: View {
         }
         .page(said("settings"))
         .sheet(isPresented: $leaving) { Farewell() }
+        .sure(said("drop_hidden"), said("drop_hidden_sure"), said("delete"), Binding { dropping != nil } set: { if !$0 { dropping = nil } }) {
+            guard let chats = dropping else { return }
+            Task {
+                let done: Void? = await core.ask { try $0.dropHidden(chats: chats) }
+                if done != nil { core.say(said("drop_hidden_done")) }
+            }
+        }
         // Again after every return to this page.
         .onAppear { Task { duress = await core.ask { try $0.hasDuress() } ?? false } }
     }
@@ -254,6 +267,7 @@ private struct Farewell: View {
     @Environment(\.dismiss) private var dismiss
     @State private var password = ""
     @State private var trouble = ""
+    @FocusState private var at: Int?
     @State private var busy = false
 
     var body: some View {
@@ -262,15 +276,17 @@ private struct Farewell: View {
                 VStack(spacing: 12) {
                     Text(said("farewell_about")).frame(maxWidth: .infinity, alignment: .leading)
                     Warning(said("farewell_warning"))
-                    Secret(said("password"), $password, done: erase)
+                    Secret(said("password"), $password, $at, done: erase)
                     if !trouble.isEmpty { Wrong(trouble) }
                     Main(said("delete_for_good"), busy: busy, enabled: !password.isEmpty, action: erase).tint(Ink.error)
                 }
                 .padding(24)
             }
             .page(said("farewell"))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("cancel"), role: .cancel) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("cancel"), role: .cancel) { dismiss() }.disabled(busy) } }
         }
+        // Once the password is being checked there is no way back, and it must not look as if there were.
+        .interactiveDismissDisabled(busy)
     }
 
     private func erase() {
@@ -354,14 +370,15 @@ struct PasswordPage: View {
     @State private var new = ""
     @State private var again = ""
     @State private var trouble = ""
+    @FocusState private var at: Int?
     @State private var busy = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Secret(said("old_password"), $old)
-                Secret(said("new_password"), $new)
-                Secret(said("new_password_again"), $again, done: change)
+                Secret(said("old_password"), $old, $at, 0)
+                Secret(said("new_password"), $new, $at, 1)
+                Secret(said("new_password_again"), $again, $at, 2, done: change)
                 if !trouble.isEmpty { Wrong(trouble) }
                 Main(said("change"), busy: busy, enabled: !old.isEmpty, action: change)
             }
@@ -394,6 +411,7 @@ struct DuressPage: View {
     @State private var again = ""
     @State private var trouble = ""
     @State private var on = false
+    @FocusState private var at: Int?
     @State private var busy = false
 
     var body: some View {
@@ -401,9 +419,9 @@ struct DuressPage: View {
             VStack(spacing: 12) {
                 Text(said("duress_about")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading)
                 Warning(said("duress_warning"))
-                Secret(said("real_password"), $real)
-                Secret(said("duress"), $new)
-                Secret(said("duress_again"), $again, done: save)
+                Secret(said("real_password"), $real, $at, 0)
+                Secret(said("duress"), $new, $at, 1)
+                Secret(said("duress_again"), $again, $at, 2, done: save)
                 if !trouble.isEmpty { Wrong(trouble) }
                 Main(said("save"), busy: busy, enabled: !real.isEmpty && !new.isEmpty, action: save)
                 if on { Quiet(said("duress_remove")) { if real.isEmpty { trouble = said("real_password_needed") } else { set(nil) } } }
@@ -411,6 +429,8 @@ struct DuressPage: View {
             .padding(24)
         }
         .page(said("duress"))
+        // Left now, the settings would still tell what was before.
+        .navigationBarBackButtonHidden(busy)
         .task { on = await core.ask { try $0.hasDuress() } ?? false }
     }
 
@@ -439,6 +459,7 @@ struct WordsPage: View {
     @State private var password = ""
     @State private var words: String?
     @State private var trouble = ""
+    @FocusState private var at: Int?
     @State private var busy = false
 
     var body: some View {
@@ -448,7 +469,7 @@ struct WordsPage: View {
                 if let words {
                     Worded(words: words)
                 } else {
-                    Secret(said("password"), $password, done: show)
+                    Secret(said("password"), $password, $at, done: show)
                     if !trouble.isEmpty { Wrong(trouble) }
                     Main(said("show"), busy: busy, enabled: !password.isEmpty, action: show)
                 }

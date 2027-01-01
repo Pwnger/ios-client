@@ -37,14 +37,15 @@ private struct Hello: View {
     let next: () -> Void
     let restore: () -> Void
     @State private var here = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         Leaf {
             VStack(spacing: 16) {
                 Emblem()
                     .frame(width: 208)
-                    .rotationEffect(.degrees(here ? 0 : -160))
-                    .scaleEffect(here ? 1 : 0.01)
+                    .rotationEffect(.degrees(here || still ? 0 : -160))
+                    .scaleEffect(here || still ? 1 : 0.01)
                     .overlay(alignment: .topTrailing) {
                         Text(said("beta"))
                             .font(.subheadline.weight(.semibold))
@@ -137,17 +138,27 @@ private struct Truth: View {
     @State private var alone = true
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityVoiceOverEnabled) private var aloud
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var heading: some View { Text(said("expect")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).arrives(0) }
+    private var consent: some View { Text(said("agree")).font(.caption).foregroundStyle(Ink.faint).multilineTextAlignment(.center) }
 
     var body: some View {
+        // With the largest letters only the button stands still: there is no room for anything else.
+        let huge = type.isAccessibilitySize
         ScrollViewReader { list in
             VStack(spacing: 12) {
-                Text(said("expect")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).arrives(0)
-                screen.containerRelativeFrame(.vertical) { tall, _ in min(max(tall * 0.24, 96), 188) }.arrives(1)
+                if !huge {
+                    heading
+                    screen.containerRelativeFrame(.vertical) { tall, _ in min(max(tall * 0.24, 96), 188) }.arrives(1)
+                }
                 ScrollView {
                     VStack(spacing: 3) {
+                        if huge { heading }
                         ForEach(Fact.allCases) { fact in
                             row(fact).id(fact).arrives(2 + fact.rawValue)
                         }
+                        if huge { consent.padding(.top, 12) }
                     }
                     .padding(.horizontal, 24)
                 }
@@ -157,7 +168,7 @@ private struct Truth: View {
             .frame(maxWidth: 528)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: 4) {
-                    Text(said("agree")).font(.caption).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
+                    if !huge { consent }
                     Papers { alone = false }
                     Main(said("accept_and_go"), action: next)
                 }
@@ -165,9 +176,9 @@ private struct Truth: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 12)
             }
-            .onChange(of: at) { withAnimation(.glide) { list.scrollTo(at, anchor: .center) } }
+            .onChange(of: at) { withAnimation(still ? nil : .glide) { list.scrollTo(at, anchor: .center) } }
         }
-        .task(id: at) {
+        .task(id: "\(at) \(still) \(aloud)") {
             since = .now
             guard !still, !aloud else { return }
             try? await Task.sleep(for: .seconds(Film.seconds + 1.4))
@@ -188,7 +199,7 @@ private struct Truth: View {
     private func show(_ fact: Fact) {
         guard fact != at else { return }
         (before, turned) = (at, 0)
-        withAnimation(.leap) { (at, turned) = (fact, 1) }
+        withAnimation(still ? nil : .leap) { (at, turned) = (fact, 1) }
     }
 
     private func row(_ fact: Fact) -> some View {
@@ -244,6 +255,8 @@ struct Papers: View {
                 }
             }
         }
+        // In a row of a form a tap would press both.
+        .buttonStyle(.borderless)
         .sheet(item: $open) { Reading(paper: $0) }
     }
 }
@@ -321,7 +334,12 @@ struct Likeness: View {
         .accessibilityLabel(said("choose_photo"))
         .overlay(alignment: .topTrailing) {
             if photo != nil {
-                Button(said("remove_photo"), systemImage: "xmark") { change(nil) }
+                Button(said("remove_photo"), systemImage: "xmark") {
+                    // The one that is still on its way is not wanted either.
+                    chosen = nil
+                    busy = false
+                    change(nil)
+                }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
@@ -334,8 +352,8 @@ struct Likeness: View {
             guard let now = chosen else { return }
             busy = true
             let raw = try? await now.loadTransferable(type: Data.self)
-            busy = false
             guard !Task.isCancelled else { return }
+            busy = false
             if let small = raw.flatMap(square) { change(small) } else { core.say(said("damaged")) }
             chosen = nil
         }

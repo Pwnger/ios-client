@@ -7,6 +7,7 @@ struct Board: View {
     let choose: (String) -> Void
     @Environment(\.dismiss) private var close
     @State private var kinds: [Smiles] = []
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var typed = ""
     @State private var found: [String]?
     @State private var place = ScrollPosition(idType: String.self)
@@ -34,7 +35,7 @@ struct Board: View {
                 if found == nil {
                     HStack(spacing: 0) {
                         ForEach(kinds, id: \.name) { kind in
-                            Button { withAnimation(.glide) { place.scrollTo(id: kind.name, anchor: .top) } } label: {
+                            Button { withAnimation(still ? nil : .glide) { place.scrollTo(id: kind.name, anchor: .top) } } label: {
                                 Text(kind.sign).font(.title3).frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.plain)
@@ -56,7 +57,7 @@ struct Board: View {
         .task { [language = said("language_tag")] in kinds = await Task.detached { allSmiles(language: language) }.value }
         .task(id: typed) {
             guard !typed.isBlank else { return found = nil }
-            try? await Task.sleep(for: .milliseconds(150))
+            guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
             let now = await Task.detached { [typed] in findSmiles(words: typed) }.value
             if !Task.isCancelled { withAnimation(.glide) { found = now } }
         }

@@ -91,6 +91,9 @@ struct Talk: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Whether we are in the group. Its line may speak of something else.
+    var membership: Standing? { if case .crowd(let g) = kind { g.standing } else { nil } }
+
     /// What is wrong with the member list.
     var trouble: String? {
         guard case .crowd(let g) = kind else { return nil }
