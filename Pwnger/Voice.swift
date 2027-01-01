@@ -20,7 +20,10 @@ nonisolated final class Microphone: @unchecked Sendable {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         // Without a microphone the format is empty, and the engine would bring the program down.
-        guard format.sampleRate > 0, format.channelCount > 0, let mill = Mill(from: format) else { return nil }
+        guard format.sampleRate > 0, format.channelCount > 0, let mill = Mill(from: format) else {
+            Player.quiet()
+            return nil
+        }
         let (pieces, into) = AsyncStream<Data>.makeStream()
         input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: format) { @Sendable buffer, _ in
             if let piece = mill.grind(buffer) { into.yield(piece) }
@@ -98,6 +101,9 @@ final class Player: NSObject {
         center.addObserver(self, selector: #selector(moved), name: AVAudioSession.routeChangeNotification, object: nil)
     }
 
+    /// How many times a call or the headphones have broken something off.
+    private(set) var breaks = 0
+
     /// How much of it has been heard, from 0 to 1.
     var part: Double { sound.map { $0.duration > 0 ? $0.currentTime / $0.duration : 0 } ?? 0 }
 
@@ -157,12 +163,17 @@ final class Player: NSObject {
     }
 
     /// A call. The system tells it on whatever thread it likes.
-    @objc nonisolated private func broken(_ note: Notification) { Task { @MainActor in stop() } }
+    @objc nonisolated private func broken(_ note: Notification) { Task { @MainActor in cut() } }
+
+    private func cut() {
+        breaks += 1
+        stop()
+    }
 
     /// The headphones have gone: the rest is not for everyone around.
     @objc nonisolated private func moved(_ note: Notification) {
         guard note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
-        Task { @MainActor in stop() }
+        Task { @MainActor in cut() }
     }
 }
 
@@ -313,6 +324,7 @@ struct Recording: View {
     /// In a channel everything stays for all its readers.
     let mayVanish: Bool
     let stop: () -> Void
+    @Environment(Core.self) private var core
 
     var body: some View {
         HStack(spacing: 12) {
@@ -322,7 +334,7 @@ struct Recording: View {
                 Text(take.locked ? "" : said("lift_to_lock")).font(.subheadline).foregroundStyle(Ink.faint).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
             }
             if take.locked {
-                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { take.once = $0 } }
+                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { core.studio.mark(take, once: $0) } }
                 Button(said("stop"), systemImage: "stop.fill", action: stop).labelStyle(.iconOnly).font(.title3).foregroundStyle(Ink.error).frame(width: 40, height: 48).transition(.scale.combined(with: .opacity))
             }
         }
@@ -330,8 +342,7 @@ struct Recording: View {
         .padding(.trailing, take.locked ? 8 : 18)
         .frame(height: 48)
         .animation(.leap, value: take.locked)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .awake()
     }
 }
 
@@ -375,6 +386,8 @@ struct Reviewing: View {
         .padding(.leading, 8)
         .padding(.trailing, 8)
         .frame(minHeight: 48)
+        // It is being sent as it was decided.
+        .disabled(review.busy)
         .task(id: review.blob) { await review.load(core) }
     }
 }
@@ -533,7 +546,10 @@ private struct Touch: UIGestureRecognizerRepresentable {
             (finger.from, finger.what, finger.holds) = (touch.location(in: nil).y, what, false)
             finger.waiting = hold.map { hold in
                 Task {
-                    guard (try? await Task.sleep(for: .milliseconds(200))) != nil, hold() else { return }
+                    guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+                    // Whatever comes of it, that was no tap.
+                    finger.what = ""
+                    guard hold() else { return }
                     finger.holds = true
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 }
@@ -591,6 +607,7 @@ struct Listening: View {
         .animation(.leap, value: on)
         .task {
             player.stop()
+            let breaks = player.breaks
             // There is no second time: it stays closed while there is a call and nothing would be heard.
             guard await Player.ready() else {
                 core.say(said("no_sound"))
@@ -600,10 +617,15 @@ struct Listening: View {
                 let (sound, drawn) = await core.ask({ s in
                     let sound = try s.voice(blob: blob)
                     return (sound, Sound.waves(sound))
-                })
-            else { return core.leave(page) }
+                }), !Task.isCancelled, !core.closed
+            else {
+                // The music of another program may go on, if nothing of ours has begun meanwhile.
+                if player.playing == nil, core.studio.take == nil { Player.quiet() }
+                return core.leave(page)
+            }
             (bars, heard) = (drawn, (blob, sound))
-            play()
+            // Broken off before it began, it waits for the person.
+            if player.breaks == breaks { play() }
         }
         .onChange(of: player.ended) { if player.ended { core.leave(page) } }
         .onDisappear { player.stop() }

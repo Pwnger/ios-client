@@ -150,18 +150,25 @@ struct Locating: View {
         .animation(.glide, value: best)
         .animation(.glide, value: trouble)
         // Behind the lock nobody looks.
-        .task(id: core.covered) { if !core.covered { await look() } }
+        .task(id: core.away) { if !core.away { await look() } }
         // No news for a while: we may be somewhere else already.
-        .task(id: best) {
+        .task(id: Known(best: best, still: still)) {
             guard let now = best, !still, (try? await Task.sleep(for: .seconds(max(fresh + now.timestamp.timeIntervalSinceNow, 0)))) != nil else { return }
-            if !still { best = nil }
+            best = nil
         }
+    }
+
+    private struct Known: Equatable {
+        let best: CLLocation?
+        let still: Bool
     }
 
     private func look() async {
         // The system asks the person by itself as long as this is here.
         let asking = CLServiceSession(authorization: .whenInUse)
         defer { asking.invalidate() }
+        // Whoever comes back may have gone far.
+        (best, still) = (nil, false)
         do {
             for try await news in CLLocationUpdate.liveUpdates() {
                 trouble = news.authorizationDeniedGlobally ? "spot_off" : news.authorizationDenied || news.authorizationRestricted ? "no_spot" : nil

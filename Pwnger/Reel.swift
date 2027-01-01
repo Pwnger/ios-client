@@ -58,11 +58,12 @@ nonisolated final class Reel {
         room = Data()
     }
 
-    /// Ends the film. Without a picture there is none, and the answer is `nil`; else how long it is in milliseconds.
-    func close() throws -> Int64? {
+    /// Ends the film. Without a picture there is none, and the answer is `nil`; else how long it is in milliseconds. The last picture
+    /// stays until `known` if that is known: a recorded screen has a new one only when something changes.
+    func close(until known: Int64 = 0) throws -> Int64? {
         guard let look, let pictures = tracks[.picture], let last = pictures.last else { return nil }
         let end = at + Int64(room.count)
-        let lasts = last.start + (pictures.count > 1 ? last.start - pictures[pictures.count - 2].start : Side.picture.scale / 30)
+        let lasts = max(last.start + (pictures.count > 1 ? last.start - pictures[pictures.count - 2].start : Side.picture.scale / 30), known)
         let ms = lasts * 1000 / Side.picture.scale
         let unit = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].map { be($0) }.joined
         var all = [full("mvhd", 0, be(0), be(0), be(1000), be(ms), be(0x10000), be(0x100, 2), Data(count: 10), unit, Data(count: 24), be(3))]
@@ -76,7 +77,7 @@ nonisolated final class Reel {
             if !picture {
                 // Nothing for as long as it is late, and then from where it is meant to be heard.
                 let late = [be((from - skip) * 1000 / side.scale), be(0xFFFF_FFFF), be(0x10000)].joined
-                let heard = [be(shown), be(max(skip - from, 0)), be(0x10000)].joined
+                let heard = [be(max(whole - max(from, skip), 0) * 1000 / side.scale), be(max(skip - from, 0)), be(0x10000)].joined
                 parts.append(box("edts", full("elst", 0, be(from > skip ? 2 : 1), from > skip ? late : Data(), heard)))
             }
             let media = full("mdhd", 0, be(0), be(0), be(side.scale), be(whole - from), be(0x55C4, 2), be(0, 2))
@@ -167,8 +168,9 @@ struct Footage: Sendable {
         var found: [Reel.Side: (frames: [Packet], table: Data, skip: Int64)] = [:]
         for track in moov.boxes().filter({ $0.name == "trak" }).map(\.inside) {
             guard let media = track.inside("mdia"), let kind = media.inside("hdlr"), let table = media.inside("minf")?.inside("stbl"), let frames = Self.frames(table) else { return nil }
-            // The last edit is what is heard; one before it is silence.
-            let edit = track.inside("edts")?.inside("elst").map { $0.count >= 20 ? $0.number($0.count - 8) : 0 } ?? 0
+            // The last edit is what is heard; one before it is silence, and the sound begins later by as much.
+            let list = track.inside("edts")?.inside("elst") ?? Data()
+            let edit = list.count >= 32 ? -list.number(8) * Reel.Side.sound.scale / 1000 : list.count >= 20 ? list.number(12) : 0
             found[kind.name(8) == "vide" ? .picture : .sound] = (frames, table, edit)
         }
         guard let (frames, table, _) = found[.picture], let look = table.inside("stsd"), look.count > 94, let config = Data(look.dropFirst(16 + 78)).inside("avcC") else { return nil }
@@ -195,14 +197,14 @@ struct Footage: Sendable {
         return sizes.indices.map { Packet(place: places[$0], size: Int(sizes[$0]), start: starts[$0], key: keys?.contains(Int64($0 + 1)) ?? true) }
     }
 
-    /// The packets between two moments, counted from the first of them, and how much of their beginning is not meant to be heard. One
-    /// more stands before them: a decoder needs it to begin.
+    /// The packets between two moments, counted from the first of them, and how much of their beginning is not meant to be heard, or
+    /// below zero how late they begin. One more stands before them: a decoder needs it to begin.
     nonisolated func sound(_ part: ClosedRange<Int64>) -> (packets: [Packet], skip: Int64) {
         func tick(_ ms: Int64) -> Int64 { skip + ms * Reel.Side.sound.scale / 1000 }
         let (from, to) = (tick(part.lowerBound), tick(part.upperBound))
         let chosen = sound.filter { $0.start + 2 * Reel.packet > from && $0.start < to }
         guard let first = chosen.first?.start else { return ([], 0) }
-        return (chosen.map { Packet(place: $0.place, size: $0.size, start: $0.start - first) }, max(from - first, 0))
+        return (chosen.map { Packet(place: $0.place, size: $0.size, start: $0.start - first) }, from - first)
     }
 }
 

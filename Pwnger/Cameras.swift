@@ -64,15 +64,22 @@ final class Filmer: Filming {
     func run(_ write: @escaping @Sendable (Int64, Data) throws -> Void, _ step: @escaping @MainActor (Int64) -> Void) async -> Filmed? {
         guard !over else { return nil }
         let found = await rig.begin(write) { [weak self] drawn in Task { @MainActor in self?.show(drawn.picture) } }
-        guard let found else { return nil }
+        guard let found else {
+            // What it had switched on by then is let go.
+            _ = await rig.end()
+            return nil
+        }
         (front, flips, paired) = (found.front, found.flips, found.paired)
-        let asked = ContinuousClock.now
-        while !over, !rig.ended {
+        var (ms, moved) = (Int64(0), ContinuousClock.now)
+        while !over, !rig.ended, ms < Round.longest {
             try? await Task.sleep(for: .milliseconds(33))
-            let ms = rig.ms
-            // The camera is there and shows nothing: without a picture nothing else would end it.
-            if ms > 0 { step(ms) } else if ContinuousClock.now - asked > .seconds(10) { break }
-            if ms >= Round.longest { break }
+            if rig.ms != ms {
+                (ms, moved) = (rig.ms, .now)
+                step(ms)
+            } else if ContinuousClock.now - moved > .seconds(ms > 0 ? 5 : 10) {
+                // The camera shows nothing, or nothing more: nothing else would end it.
+                rig.halt()
+            }
         }
         over = true
         return await rig.end()
@@ -313,14 +320,17 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
 
     private func fail() {
         failed = true
-        over.store(true, ordering: .relaxed)
+        halt()
     }
+
+    /// Not by the person: what there is waits for a look.
+    func halt() { over.store(true, ordering: .relaxed) }
 
     /// `nil` — there is no film. What was filmed before something went wrong stays.
     func end() async -> Filmed? {
         await withCheckedContinuation { done in
             queue.async { [self] in
-                over.store(true, ordering: .relaxed)
+                let cut = over.exchange(true, ordering: .relaxed)
                 watching.forEach(NotificationCenter.default.removeObserver)
                 if let session {
                     session.stopRunning()
@@ -330,7 +340,7 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
                 guard began != nil, let film else { return done.resume(returning: nil) }
                 self.film = nil
                 do { try film.finish() } catch { failed = true }
-                done.resume(returning: (try? film.close(both: both)).map { Filmed(ms: $0, both: both, whole: !failed) })
+                done.resume(returning: (try? film.close(both: both)).map { Filmed(ms: $0, both: both, whole: !failed && !cut) })
             }
         }
     }

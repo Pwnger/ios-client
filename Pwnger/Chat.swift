@@ -41,6 +41,8 @@ struct ChatPage: View {
     /// Somebody's sticker that may become one of ours.
     @State private var keeping: Letter?
     @State private var seeking = false
+    /// Something that the entry has opened lies over the letters.
+    @State private var over = false
     @Environment(Player.self) private var player
     @Environment(Cinema.self) private var cinema
 
@@ -75,6 +77,12 @@ struct ChatPage: View {
                 }
                 // Invited once more: that has a badge of its own.
                 .onChange(of: talk.membership) { (read, low) = ([], nil) }
+                // Nobody writes here any more, and the button that would stop a recording is gone.
+                .onChange(of: talk.ready) {
+                    guard !talk.ready else { return }
+                    over = false
+                    if core.studio.take?.chat == id { core.studio.rest() }
+                }
                 .onChange(of: Watching(seen: seen, rows: rows, membership: talk.membership, here: here), initial: true) { report() }
         }
     }
@@ -130,12 +138,13 @@ struct ChatPage: View {
                 Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
             }
         }
-        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply) }
+        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply, over: $over) }
         .modifier(Saving(file: $lent))
         .modifier(Mapping(at: $mapped))
         // Nothing sounds on and nothing is recorded once the chat is out of sight.
         .onDisappear {
-            player.stop()
+            // But not what the next page has begun to play by then: a voice for one viewing would be lost.
+            if player.letter != nil || player.playing == core.studio.reviews[id]?.blob { player.stop() }
             if cinema.letter != nil { cinema.stop() }
             core.studio.rest()
         }
@@ -179,7 +188,9 @@ struct ChatPage: View {
         }
     }
 
+    /// A circle that is being made or looked through lies over the letters.
     private var staged: Bool {
+        guard core.talks?.first(where: { $0.id == id })?.ready == true else { return false }
         if let take = core.studio.take, take.chat == id { return take.film != nil }
         return core.studio.reviews[id].map { $0.circle && !$0.damaged } ?? false
     }
@@ -303,8 +314,11 @@ struct ChatPage: View {
             case .video, .circle: await core.save(film: blob)
             case .voice:
                 let time = Date(timeIntervalSince1970: Double(m.timeMs) / 1000).formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .current))
-                lent = await core.lend(blob, as: "\(said("voice")) \(time).wav", sound: true)
-            case .file(_, let name, _, _): lent = await core.lend(blob, as: name)
+                let new = await core.lend(blob, as: "\(said("voice")) \(time).wav", sound: true)
+                lent = Core.first(lent, new)
+            case .file(_, let name, _, _):
+                let new = await core.lend(blob, as: name)
+                lent = Core.first(lent, new)
             default: break
             }
         }
@@ -312,9 +326,9 @@ struct ChatPage: View {
 
     private func take(_ letters: [Letter]) {
         let new = Row.all(letters)
-        // Deleted, or its time is over: it must not sound on.
-        if let heard = player.letter, !letters.contains(where: { $0.seq == heard }) { player.stop() }
-        if let seen = cinema.letter, !letters.contains(where: { $0.seq == seen }) { cinema.stop() }
+        // Deleted, or its time is over: it must not sound on. What has only fallen out of this page goes on.
+        if let heard = player.letter, !letters.contains(where: { $0.seq == heard }) { Task { if await gone(heard), player.letter == heard { player.stop() } } }
+        if let seen = cinema.letter, !letters.contains(where: { $0.seq == seen }) { Task { if await gone(seen), cinema.letter == seen { cinema.stop() } } }
         guard let old = rows else { return rows = new }
         // So many have come at once that what is being read would fall out of the page: a longer one is read first.
         if !atEnd, new.count >= Int(limit), let top = visible.min(), let first = new.first, top < first.id { return limit *= 2 }
@@ -326,6 +340,8 @@ struct ChatPage: View {
         withAnimation(.leap) { rows = new }
         if follows, new.last?.id != old.last?.id { down() }
     }
+
+    private func gone(_ seq: Int64) async -> Bool { await core.ask { [id] in try $0.isHere(chat: id, seq: seq) } == false }
 
     private func down() { withAnimation(still ? nil : .glide) { place.scrollTo(edge: .bottom) } }
 
@@ -370,7 +386,7 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && reacting == nil && pack == nil && !over && !staged && (atEnd || place.edge != .bottom)
     }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
@@ -584,12 +600,13 @@ private struct Bubble: View {
         switch m.content {
         case .pack(_, _, _, let ready): ready
         case .ownSticker(_, _, _, _, let ready): ready && !m.outgoing
+        case .spot: !m.once || Sealed.open(m)
         default: Sealed.open(m) || !m.once && m.content.kept
         }
     }
 
     /// It has a file that is still on its way.
-    private var attached: Bool { m.content.file.map { !$0.ready || m.percent != nil } ?? false }
+    private var attached: Bool { m.content.here.map { !$0 || m.percent != nil } ?? false }
 
     private var veiled: Bool { if case .text(let words, _, _, _) = m.content { !bare && words.marks.contains(where: \.hidden) } else { false } }
 
@@ -604,7 +621,7 @@ private struct Bubble: View {
                 return people.isEmpty ? list.points[i] : "\(list.points[i]), \(said("ticked_by", people.map(\.called).joined(separator: ", ")))"
             }).joined(separator: ". ")
         } else {
-            m.content.gist
+            m.once ? "\(m.content.gist), \(said(Sealed.state(m)))" : m.content.gist
         }
         let lost = m.answers && m.quote == nil ? "\(said("reply")), \(said("no_original")). " : ""
         let missed = m.missed > 0 ? "\(said("missed", m.missed)). " : ""
@@ -984,10 +1001,11 @@ private struct Pull: UIGestureRecognizerRepresentable {
 private struct Bottom: View {
     let talk: Talk
     @Binding var reply: Letter?
+    @Binding var over: Bool
 
     var body: some View {
         SwiftUI.Group {
-            if case .crowd(let g) = talk.kind, g.standing == .invited { Invited(talk: talk) } else if talk.ready { Writer(talk: talk, reply: $reply) } else { Silence(talk: talk) }
+            if case .crowd(let g) = talk.kind, g.standing == .invited { Invited(talk: talk) } else if talk.ready { Writer(talk: talk, reply: $reply, over: $over) } else { Silence(talk: talk) }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
@@ -997,6 +1015,7 @@ private struct Bottom: View {
 private struct Writer: View {
     let talk: Talk
     @Binding var reply: Letter?
+    @Binding var over: Bool
     @Environment(Core.self) private var core
     @Environment(Player.self) private var player
     @Environment(Cinema.self) private var cinema
@@ -1024,7 +1043,7 @@ private struct Writer: View {
     var body: some View {
         VStack(spacing: 8) {
             ForEach(core.studio.makings.filter { $0.chat == talk.id }) { Preparing(making: $0) }
-            if plain { Matching(text: text) { stick($0, instead: true) } }
+            if plain { Matching(text: text) { stick($0, instead: $1) } }
             GlassEffectContainer(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -1056,6 +1075,7 @@ private struct Writer: View {
         .animation(.glide, value: reply?.seq)
         .animation(.leap, value: core.studio.makings.count)
         .onChange(of: reply?.seq) { _, now in if now != nil, plain { here = true } }
+        .onChange(of: listing) { over = listing }
         // The keyboard takes its place back.
         .onChange(of: here) { if here { tray = false } }
         .onChange(of: plain) { if !plain { tray = false } }
@@ -1102,7 +1122,7 @@ private struct Writer: View {
                 .accessibilityIdentifier("panel")
                 .padding(.trailing, text.isEmpty ? 0 : 6)
             // With text typed there is no clip: a miss on it would lead away from the message.
-            Attach(talk: talk, shown: text.isEmpty, spot: { [to = reply?.seq] lat, lon, accuracy, once in
+            Attach(talk: talk, shown: text.isEmpty, over: $over, spot: { [to = reply?.seq] lat, lon, accuracy, once in
                 core.tell { [id = talk.id] s in try s.sendSpot(chat: id, to: s.still(id, to), lat: lat, lon: lon, accuracy: accuracy, once: once) }
                 reply = nil
             }, send: photo, film: { clip, quality, once in
@@ -1122,13 +1142,14 @@ private struct Writer: View {
 
     private func show(_ now: Panel) { (panel, here, tray) = (now, false, true) }
 
-    /// `instead` — of the sign that has brought it up.
-    private func stick(_ place: StickerPlace, instead: Bool = false) {
-        let (to, was) = (reply?.seq, words)
+    /// `instead` — of the text that has brought it up.
+    private func stick(_ place: StickerPlace, instead: String? = nil) {
+        let to = reply?.seq
         Task {
             guard await core.ask({ [id = talk.id] s in try s.sendSticker(chat: id, to: s.still(id, to), place: place) }) != nil else { return }
             if reply?.seq == to { reply = nil }
-            if instead, words == was { words = Words(text: "", marks: []) }
+            // More may have been typed since.
+            if let instead, text == instead { words = Words(text: "", marks: []) }
         }
     }
 

@@ -144,21 +144,17 @@ struct Sealed: View {
 
     /// It has come and has not been looked at.
     static func open(_ m: Letter) -> Bool {
-        switch m.content {
-        case .photo(_, _, _, let ready), .voice(_, _, let ready), .video(_, _, _, _, _, let ready), .circle(_, _, _, let ready), .place(_, let ready): !m.outgoing && !m.spent && ready
-        default: false
-        }
+        if case .file = m.content { return false }
+        return m.once && !m.outgoing && !m.spent && m.content.here == true
     }
 
-    private var open: Bool { Self.open(letter) }
-
-    private var state: String {
-        let waits = !letter.outgoing && letter.content.file?.ready == false
-        if open { return "once_open" }
-        return letter.fate == .failed || letter.fate == .cancelled || waits || letter.outgoing ? "once" : "once_gone"
+    static func state(_ m: Letter) -> String {
+        if open(m) { return "once_open" }
+        return m.fate == .failed || m.fate == .cancelled || m.outgoing || m.content.here == false ? "once" : "once_gone"
     }
 
     var body: some View {
+        let (open, state) = (Self.open(letter), Self.state(letter))
         HStack(spacing: 12) {
             Image(systemName: "1.circle").font(.title2).symbolVariant(open ? .fill : .none).foregroundStyle(open ? Ink.primary : Ink.faint)
             VStack(alignment: .leading, spacing: 1) {
@@ -233,8 +229,7 @@ struct OncePage: View {
         }
         // Its time may run out while it is open.
         .task { await core.watch(chat) { [chat, seq] in try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { core.leave(page) } } }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .awake()
     }
 }
 

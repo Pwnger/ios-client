@@ -128,8 +128,11 @@ private struct Showing: View {
             .animation(.glide, value: image == nil)
             .task {
                 guard let blob = content.file?.blob else { return }
-                image = await core.picture(blob)
-                if image != nil { drawn() } else if !Task.isCancelled { damaged = true }
+                let read = await core.picture(blob)
+                // The next story is on the screen by now.
+                guard !Task.isCancelled else { return }
+                image = read
+                if image != nil { drawn() } else { damaged = true }
             }
         }
     }
@@ -232,7 +235,8 @@ private struct Tales: View {
         .onChange(of: seen, initial: true) { if seen.on, !tale.seen { core.tell { [id = talk.id] in try $0.watchStory(contact: id, story: tale.id) } } }
         .onChange(of: still) { if !photo { if still { cinema.pause() } else { cinema.play() } } }
         .onChange(of: cinema.ends) { if !photo, !alone { go(1) } }
-        .task(id: runs) {
+        // Begun anew with every change of the stories, or it would go on to one of those that were there before.
+        .task(id: runs.on ? tales.map(\.id) + [tale.id] : []) {
             guard runs.on else { return }
             while part < 1 {
                 guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
@@ -264,6 +268,8 @@ private struct Tales: View {
                 Button(said("try_again")) { Task { await open(tale) } }.buttonStyle(.glass)
             }
             .padding(32)
+            // The button lies over the place for the taps, and they go on or back here too.
+            .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect).gesture(touch)
         case .ready: Showing(content: tale.content, play: play) { drawn = tale.id }.id(tale.id).transition(.opacity)
         }
     }
@@ -376,7 +382,9 @@ struct OwnPage: View {
         .animation(.glide, value: own)
         .animation(.glide, value: core.studio.makings.count)
         .modifier(Choosing(chat: ours(), mayVanish: false, what: $what, busy: $busy, send: { file, _ in
-            await core.ask { s in try s.publishPhoto(file: file, to: s.whoSees()) } != nil
+            // After what the person has changed about them just before.
+            guard let to = await core.inLine({ try $0.whoSees() }) else { return false }
+            return await core.ask { try $0.publishPhoto(file: file, to: to) } != nil
         }, film: { clip, _, _ in core.studio.publish(clip) }))
         .task { await core.watch(Core.tales) { try $0.ownStories() } then: { own = $0 } }
         .task { await core.watch(Core.tales) { try $0.readers() } then: { readers = $0 } }

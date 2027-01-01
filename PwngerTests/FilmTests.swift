@@ -12,7 +12,7 @@ struct FilmTests {
 
     init() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        setenv("MSGR_LAB", folder.path(percentEncoded: false), 1)
+        _ = lab
         core = Core(folder: folder.appending(path: "ours", directoryHint: .isDirectory))
         #expect(await core.create("correct horse battery", words: nil) == nil)
     }
@@ -46,7 +46,9 @@ struct FilmTests {
     /// An open copy, for the system to look at.
     private func lent(_ blob: Int64) throws -> URL {
         let file = folder.appending(path: "\(blob).mp4")
-        try #require(core.session).file(blob: blob).write(to: file)
+        let s = try #require(core.session)
+        // Not `file`: that one is for what has been sent.
+        try s.readFile(blob: blob, at: 0, len: Int32(s.fileSize(blob: blob))).write(to: file)
         return file
     }
 

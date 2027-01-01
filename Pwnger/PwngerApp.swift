@@ -291,7 +291,11 @@ private struct Inside: View {
         .fullScreenCover(isPresented: Binding { core.fresh != nil } set: { if !$0 { core.fresh = nil } }) { FreshWords() }
         .task { if core.arrived != nil { core.go(.open) } }
         .modifier(OnAir())
-        .onChange(of: core.closed) { if core.closed { cinema.pause() } }
+        .onChange(of: core.closed) {
+            guard core.closed else { return }
+            cinema.pause()
+            player.stop()
+        }
         // It holds the database it reads from.
         .onChange(of: core.session.map(ObjectIdentifier.init)) { cinema.stop() }
         .onDisappear { cinema.stop() }

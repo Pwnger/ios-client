@@ -288,23 +288,38 @@ final class Making: Identifiable {
     /// It is made anew and not only copied.
     let anew: Bool
     fileprivate(set) var part = 0.0
+    /// It is ready and on its way: too late to give it up.
+    fileprivate(set) var sealed = false
     private let over = Over()
     private let stop: @Sendable () -> Void
 
     fileprivate init(_ chat: Int64, anew: Bool = false, stop: @escaping @Sendable () -> Void = {}) { (self.chat, self.anew, self.stop) = (chat, anew, stop) }
 
-    func cancel() {
-        over.set()
-        stop()
-    }
+    func cancel() { if over.set() { stop() } }
 
     fileprivate var flag: Over { over }
 }
 
 private final class Over: Sendable {
-    private let over = Mutex(false)
-    var isSet: Bool { over.withLock { $0 } }
-    func set() { over.withLock { $0 = true } }
+    private enum State { case open, given, sealed }
+    private let state = Mutex(State.open)
+    var isSet: Bool { state.withLock { $0 == .given } }
+
+    /// Gives it up. `false` — too late.
+    func set() -> Bool {
+        state.withLock { now in
+            if now == .open { now = .given }
+            return now == .given
+        }
+    }
+
+    /// From here on it goes. Throws if it has been given up before that.
+    func seal() throws {
+        try state.withLock { now in
+            guard now != .given else { throw CancellationError() }
+            now = .sealed
+        }
+    }
 }
 
 /// Recordings and files on their way to become letters. They outlive the pages.
@@ -367,6 +382,8 @@ final class Studio {
         }
         // In this order, or the empty field would flash between the recording and its review.
         await look(chat)
+        // Whatever the disk has kept of it, it does not go for good against the person's word.
+        if once { reviews[chat]?.once = true }
         // With two cameras the person first decides where the second one goes.
         if film != nil, take.then == .send, whole, let review = reviews[chat] {
             await review.load(core)
@@ -387,6 +404,8 @@ final class Studio {
             take.stop()
             return nil
         }
+        // Chosen before there was anything to mark.
+        if take.once { _ = await core.inLine { try $0.markOnce(chat: chat, once: true) } }
         var (full, broken) = (false, false)
         for await piece in hearing.pieces where !full && !broken {
             switch await core.inLine({ _ in try out.add(sound: piece) }) {
@@ -405,9 +424,9 @@ final class Studio {
 
     private func shoot(_ take: Take, _ film: any Filming) async -> Bool? {
         let chat = take.chat
-        guard let s = core.session, let blob = await core.inLine({ s in
+        guard let s = core.session, let blob = await core.inLine({ [once = take.once] s in
             let new = try s.newFile()
-            try s.attach(chat: chat, blob: new, shape: .circle(ms: 0))
+            try s.attach(chat: chat, blob: new, shape: .circle(ms: 0), once: once)
             return new
         }) else { return nil }
         let done = await film.run({ try s.writeFile(blob: blob, at: $0, data: $1) }, { take.ms = $0 })
@@ -415,13 +434,13 @@ final class Studio {
         take.stop()
         guard let done else {
             // Let go before the camera has woken up: it is not to blame.
-            if take.then == .keep { core.say(said("no_camera")) }
+            if take.then != .drop, take.ms > 0 { core.say(said("file_failed")) } else if take.then == .keep { core.say(said("no_camera")) }
             await drop(chat)
             return nil
         }
         take.ms = done.ms
         if done.ms >= Round.longest { core.say(said("record_cut")) }
-        return await core.inLine { try $0.attach(chat: chat, blob: blob, shape: .circle(ms: done.ms)) } != nil && done.whole
+        return await core.inLine { [once = take.once] in try $0.attach(chat: chat, blob: blob, shape: .circle(ms: done.ms), once: once) } != nil && done.whole
     }
 
     /// Whether it has gone.
@@ -448,6 +467,12 @@ final class Studio {
         Task { _ = await core.inLine { try $0.markOnce(chat: chat, once: once) } }
     }
 
+    /// The same while it is being recorded. Kept at once: the program may end before the recording does.
+    func mark(_ take: Take, once: Bool) {
+        take.once = once
+        Task { _ = await core.inLine { [chat = take.chat] in try $0.markOnce(chat: chat, once: once) } }
+    }
+
     func discard(_ chat: Int64) async {
         await drop(chat)
         await look(chat)
@@ -460,6 +485,12 @@ final class Studio {
         guard let now = reviews[chat], !now.busy, !now.damaged else { return false }
         now.busy = true
         defer { now.busy = false }
+        // The finger may have been quicker than the reading.
+        await now.load(core)
+        guard !now.damaged else {
+            core.say(said("damaged_record"))
+            return false
+        }
         let (from, to, once) = (now.span.lowerBound, now.to == 1 ? .max : now.span.upperBound, now.once)
         let gone = if now.circle { await send(now, chat, to: reply) } else { await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil }
         await look(chat)
@@ -474,10 +505,11 @@ final class Studio {
         let order = Order(
             from: .ours(blob, film), part: now.from == 0 && now.to == 1 ? nil : now.span, inset: now.inset, rate: tale ? Quality.storyRate : Round.rate,
             most: tale ? storyRoom() : .max)
-        return await make(chat) { s, readers, press in
+        return await make(chat) { s, readers, press, seal in
             guard let new = try press(order) else { return false }
             let shape = Shape.circle(ms: new.ms)
             do {
+                try seal()
                 if let readers { try s.publishFiles(parts: [Part(blob: new.blob, shape: shape)], to: readers, of: blob) } else {
                     try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: shape, once: once, of: blob)
                 }
@@ -492,10 +524,12 @@ final class Studio {
     // MARK: Films
 
     /// Makes something new on the way to a chat, one after another: a phone has few encoders. For the stories it also hears who was to see
-    /// them when that was decided. Whether it has gone.
-    private func make(_ chat: Int64, _ work: @escaping @Sendable (Session, Readers?, (Order) throws -> Made?) throws -> Bool) async -> Bool {
+    /// them when that was decided. `work` seals it before it sends: what has been given up by then does not go. Whether it has gone.
+    private func make(
+        _ chat: Int64, stop: @escaping @Sendable () -> Void = {}, _ work: @escaping @Sendable (Session, Readers?, (Order) throws -> Made?, () throws -> Void) throws -> Bool
+    ) async -> Bool {
         guard core.session != nil else { return false }
-        let new = Making(chat, anew: true)
+        let new = Making(chat, anew: true, stop: stop)
         makings.append(new)
         defer { makings.removeAll { $0 === new } }
         var readers: Readers?
@@ -507,11 +541,20 @@ final class Studio {
         let (over, press) = (new.flag, press)
         return await core.slowly { [readers] s in
             guard !over.isSet else { return false }
-            return try work(s, readers) { order in
-                try s.make(order, press) { done in
-                    Task { @MainActor in new.part = done }
-                    return !over.isSet
+            do {
+                return try work(s, readers) { order in
+                    try s.make(order, press) { done in
+                        Task { @MainActor in new.part = done }
+                        return !over.isSet
+                    }
+                } _: {
+                    try over.seal()
+                    Task { @MainActor in new.sealed = true }
                 }
+            } catch {
+                // Given up, it may fail just because of that.
+                if over.isSet { return false }
+                throw error
             }
         } ?? false
     }
@@ -519,9 +562,10 @@ final class Studio {
     func send(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) {
         let order = Order(from: .file(clip.file), short: quality.rawValue, rate: quality.rate(clip))
         Task {
-            _ = await make(chat) { s, _, press in
+            _ = await make(chat, stop: stop(clip)) { s, _, press, seal in
                 guard let new = try press(order) else { return false }
                 do {
+                    try seal()
                     try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: .video(width: Int32(new.width), height: Int32(new.height), ms: new.ms), once: once)
                 } catch {
                     try? s.dropFile(blob: new.blob)
@@ -533,11 +577,14 @@ final class Studio {
         }
     }
 
+    /// Given up, the open copy does not wait for its turn.
+    private func stop(_ clip: Clip) -> @Sendable () -> Void { { [file = clip.file] in try? FileManager.default.removeItem(at: file) } }
+
     /// A film as one story or as several, a minute each: all of them or none, or a second try would repeat the first ones.
     func publish(_ clip: Clip) {
         let (parts, rate) = (clip.slices, clip.storyRate)
         Task {
-            _ = await make(ours()) { s, readers, press in
+            _ = await make(ours(), stop: stop(clip)) { s, readers, press, seal in
                 // The core looks at it once more, but the person should not wait for minutes to hear that.
                 let free = try Int(mostStories()) - s.ownStories().count
                 guard let readers, free >= parts.count else { throw Crowded(free: max(free, 0)) }
@@ -549,6 +596,7 @@ final class Studio {
                         made.append(new)
                     }
                     if made.count == parts.count {
+                        try seal()
                         try s.publishFiles(parts: made.map { Part(blob: $0.blob, shape: .video(width: Int32($0.width), height: Int32($0.height), ms: $0.ms)) }, to: readers)
                         return true
                     }
@@ -579,10 +627,12 @@ final class Studio {
                         return !over.isSet
                     }) else { return }
                     do {
+                        try over.seal()
+                        Task { @MainActor in new.sealed = true }
                         try s.sendFile(chat: chat, to: s.still(chat, reply), blob: blob, shape: .file(name: gift.name), once: false)
                     } catch {
                         try? s.dropFile(blob: blob)
-                        throw error
+                        if !over.isSet { throw error }
                     }
                 }
             }
@@ -672,22 +722,21 @@ extension Core {
 
     /// Puts something where the system can move it to the place that the person names.
     private func lend(as name: String, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
-        let before = departures
+        let (before, page) = (departures, pages.last)
+        let place = Self.lent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let file = await ask { s -> URL in
-            Self.takeBack()
-            let file = Self.lent.appending(path: name, directoryHint: .notDirectory)
+            let file = place.appending(path: name, directoryHint: .notDirectory)
             do {
-                try FileManager.default.createDirectory(at: Self.lent, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
+                try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
                 try write(s, file)
             } catch {
-                Self.takeBack()
                 throw error is Trouble ? error : Unread()
             }
             return file
         }
-        // Whoever has left the screen meanwhile is asked nothing when they come back.
-        if file != nil, before == departures { return file }
-        Self.takeBack()
+        // Whoever has left the page or the screen meanwhile is asked nothing when they come back.
+        if file != nil, before == departures, page == pages.last { return file }
+        try? FileManager.default.removeItem(at: place)
         return nil
     }
 
@@ -726,7 +775,13 @@ extension Core {
     /// Written once on another thread and read after that has ended.
     private final class Taken: @unchecked Sendable { var got: Exchanged? }
 
-    nonisolated static func takeBack() { try? FileManager.default.removeItem(at: lent) }
+    nonisolated static func takeBack(_ file: URL) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+
+    /// The system asks about one file at a time: a second one goes back while the first is there.
+    nonisolated static func first(_ now: URL?, _ new: URL?) -> URL? {
+        if now != nil, let new { takeBack(new) }
+        return now ?? new
+    }
 
     /// Films that were chosen lie here until they are sent or given up.
     private nonisolated static let chosen = URL.temporaryDirectory.appending(path: "chosen", directoryHint: .isDirectory)
@@ -741,7 +796,7 @@ extension Core {
 
     /// What was left of a save or a choice that the end of the program broke off.
     nonisolated static func clean() {
-        takeBack()
+        try? FileManager.default.removeItem(at: lent)
         try? FileManager.default.removeItem(at: chosen)
     }
 }

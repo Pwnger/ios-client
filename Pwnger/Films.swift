@@ -173,7 +173,10 @@ private struct Screening: View {
         } below: {
             if film.both { Text(said("move_window")).font(.subheadline).multilineTextAlignment(.center) }
         }
-        .onAppear { cinema.open(review.blob, play: false, tall: tall) }
+        .onAppear {
+            cinema.open(review.blob, play: false, tall: tall)
+            if review.from > 0 || review.to < 1 { cinema.cut(review.span) }
+        }
         .onDisappear { cinema.close(Cinema.place(review.blob)) }
         .onChange(of: review.span) { cinema.cut(review.span) }
     }
@@ -336,7 +339,7 @@ extension Core {
     func save(film blob: Int64) async {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
         guard let file = await lend(blob, as: "\(UUID().uuidString).mp4") else { return }
-        defer { Self.takeBack() }
+        defer { Self.takeBack(file) }
         do {
             try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
             say(said("saved_open"))
@@ -480,6 +483,8 @@ struct Choosing: ViewModifier {
     /// What the person wants to choose. It is taken from here at once.
     @Binding var what: What?
     @Binding var busy: Bool
+    /// What has been chosen lies over the page.
+    var over = Binding.constant(false)
     /// Takes the finished photo, and whether it is for one viewing. `false` — it has not gone.
     let send: (Data, Bool) async -> Bool
     let film: (Clip, Quality, Bool) -> Void
@@ -523,6 +528,7 @@ struct Choosing: ViewModifier {
             .sheet(item: $wrapped) { Wrapping(picture: $0, send: stick) }
             .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: mayVanish, send: send) }
             .sheet(item: $clip) { clip in ClipPage(clip: clip, chat: chat, mayVanish: mayVanish) { film(clip, $0, $1) } }
+            .onChange(of: choosing || looking || chosen != nil || wrapped != nil || clip != nil) { _, now in over.wrappedValue = now }
     }
 
     /// The first time the system asks whether we may.

@@ -392,15 +392,18 @@ struct PasswordPage: View {
             .padding(24)
         }
         .page(said("change_password"))
+        // Left now, nobody would put the new one behind the face.
+        .navigationBarBackButtonHidden(busy)
     }
 
     private func change() {
         trouble = problem(new, again).map { said($0) } ?? ""
         guard !busy, trouble.isEmpty else { return }
         busy = true
-        Task {
-            let answer = await core.ask(old) { [new] in try $0.changePassword(old: $1, new: new) }
-            busy = false
+        // What is typed from here on is another one.
+        Task { [old, new] in
+            let answer = await core.ask(old) { try $0.changePassword(old: $1, new: new) }
+            defer { busy = false }
             if case .wrong(let what) = answer { trouble = what }
             guard answer == .done else { return }
             // The old one lies behind the face or the finger.
@@ -539,6 +542,7 @@ struct BackupPage: View {
             .padding(24)
         }
         .page(said("backup"))
+        .awake(busy)
         .modifier(Saving(file: $lent, done: "backup_saved"))
     }
 }

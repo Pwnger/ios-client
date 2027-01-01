@@ -301,6 +301,8 @@ struct Attach: View {
     let talk: Talk
     /// With text typed there is no clip: a miss on it would lead away from the message. What has been chosen still comes.
     let shown: Bool
+    /// Something of it lies over the chat.
+    @Binding var over: Bool
     let spot: (Double, Double, Int32, Bool) -> Void
     /// Takes the finished photo, and whether it is for one viewing.
     let send: (Data, Bool) async -> Bool
@@ -335,8 +337,9 @@ struct Attach: View {
                 .transition(.scale.combined(with: .opacity))
             }
         }
-        .modifier(Choosing(chat: talk.id, mayVanish: talk.vanishes, what: $what, busy: $busy, send: send, film: film, stick: stick))
+        .modifier(Choosing(chat: talk.id, mayVanish: talk.vanishes, what: $what, busy: $busy, over: $over, send: send, film: film, stick: stick))
         .modifier(Offer(chat: talk.id, open: $filing, send: give))
         .sheet(isPresented: $locating) { Locating(mayVanish: talk.vanishes, send: spot) }
+        .onChange(of: locating) { over = locating }
     }
 }

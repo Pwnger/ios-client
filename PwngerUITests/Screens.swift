@@ -471,7 +471,7 @@ final class Screens: XCTestCase {
         send.tap()
         _ = try last(chat, "our place") { if case .spot = $0 { true } else { false } }
         RunLoop.current.run(until: .now + 1)
-        app.staticTexts["41.890200, 12.492200"].firstMatch.tap()
+        see(button("\(said("you")): \(said("spot"))")).tap()
         see(app.buttons["OpenStreetMap"])
         RunLoop.current.run(until: .now + 1)
         shot("69-maps")

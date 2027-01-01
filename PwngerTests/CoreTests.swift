@@ -46,6 +46,14 @@ private func pack(_ name: String, _ stickers: [(word: String, emoji: [String])],
     return all
 }
 
+/// One network for all the tests of this process: where it lies is known to all of it, and the suites run at the same time.
+let lab: URL = {
+    let lab = URL.temporaryDirectory.appending(path: "pwnger-lab-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+    try! FileManager.default.createDirectory(at: lab, withIntermediateDirectories: true)
+    setenv("MSGR_LAB", lab.path(percentEncoded: false), 1)
+    return lab
+}()
+
 /// Two people in one process: the one in front of the program and a friend, over the network of the tests.
 @MainActor
 private final class Two {
@@ -55,15 +63,8 @@ private final class Two {
     /// The chat of the friend with us, and ours with the friend.
     private(set) var (us, them): (Int64, Int64) = (0, 0)
 
-    private static let lab: URL = {
-        let lab = URL.temporaryDirectory.appending(path: "pwnger-lab-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
-        try! FileManager.default.createDirectory(at: lab, withIntermediateDirectories: true)
-        setenv("MSGR_LAB", lab.path(percentEncoded: false), 1)
-        return lab
-    }()
-
     init() throws {
-        _ = Self.lab
+        _ = lab
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         core = Core(folder: folder.appending(path: "ours", directoryHint: .isDirectory))
         core.settings.askAfter = -1
@@ -247,11 +248,12 @@ struct CoreTests {
         two.core.leave(one)
         // The program is left: the page does not wait for the person.
         two.core.go(other)
-        #expect(await two.core.view(other) != nil)
+        let last = try #require(await two.core.view(other))
         two.core.leave()
         two.core.comeBack()
         #expect(!two.core.pages.contains(other))
-        try await until("the other one is spent") { await two.ours().first { $0.seq == both[1].seq }?.spent == false ? nil : true }
+        try await until("the other one is spent") { await two.ours().first { $0.seq == both[1].seq }?.spent == true ? true : nil }
+        try await until("its file is erased") { await two.core.ask { (try? $0.photo(blob: last)) == nil } == true ? true : nil }
     }
 
     @Test func aSketchTurnsWithWhatIsDrawnOnIt() {
@@ -375,7 +377,7 @@ struct CoreTests {
         // A call takes the microphone away.
         studio.listen = microphone(2000, call: true)
         #expect(studio.record(two.them))
-        studio.take?.once = true
+        studio.mark(try #require(studio.take), once: true)
         let review = try await until("it waits") { studio.take == nil ? studio.reviews[two.them] : nil }
         #expect(review.once)
         await review.load(two.core)
@@ -433,7 +435,7 @@ struct CoreTests {
         // What is saved is the same file, and our open copy does not stay.
         let lent = try #require(await two.core.lend(blob, as: "Report.bin"))
         #expect(try Data(contentsOf: lent) == raw)
-        Core.takeBack()
+        Core.takeBack(lent)
         #expect(!FileManager.default.fileExists(atPath: lent.path(percentEncoded: false)))
     }
 
@@ -582,7 +584,7 @@ struct CoreTests {
         #expect(file.lastPathComponent == "\(set.full()).pwngerStick")
         #expect(throws: Never.self) { try openPack(name: file.lastPathComponent, file: raw) }
         #expect(throws: Trouble.self) { try openPack(name: "Dots__\(String(repeating: "0", count: 30)).pwngerStick", file: raw) }
-        Core.takeBack()
+        Core.takeBack(file)
     }
 
     @Test func aFilmIsReadAsItWasWritten() throws {

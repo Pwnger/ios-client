@@ -152,6 +152,14 @@ extension Content {
         }
     }
 
+    /// Whether all that the letter brings is here. `nil` — it brings nothing.
+    var here: Bool? {
+        switch self {
+        case .ownSticker(_, _, _, _, let ready), .pack(_, _, _, let ready), .place(_, let ready): ready
+        default: file?.ready
+        }
+    }
+
     /// Something that has happened in the chat, not something somebody has written.
     var isEvent: Bool {
         switch self {

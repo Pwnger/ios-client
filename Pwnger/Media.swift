@@ -80,7 +80,13 @@ struct MediaPage: View {
                     if player.playing == blob { player.stop() } else { player.play(blob, letter: m.seq) { await core.ask { try $0.voice(blob: blob) } } }
                 }) {}
             case .file(let blob, let name, let size, let ready):
-                Filed(letter: m, name: name, size: size, ready: ready, chat: chat).contentShape(.rect).onTapGesture { if ready { Task { lent = await core.lend(blob, as: name) } } }
+                Filed(letter: m, name: name, size: size, ready: ready, chat: chat).contentShape(.rect).onTapGesture {
+                    guard ready else { return }
+                    Task {
+                        let new = await core.lend(blob, as: name)
+                        lent = Core.first(lent, new)
+                    }
+                }
             default: EmptyView()
             }
             Text([m.outgoing ? said("you") : m.from, moment(m.timeMs)].compactMap(\.self).joined(separator: " · ")).font(.caption2).foregroundStyle(Ink.faint)
@@ -118,7 +124,7 @@ private struct Tile: View {
         } label: {
             Color.clear.aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity) } else { Image(systemName: photo != nil ? "photo" : film != nil ? "film" : "arrow.down").foregroundStyle(Ink.faint) }
+                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFill().blur(radius: core.settings.blur ? 12 : 0).transition(.opacity) } else { Image(systemName: photo != nil ? "photo" : film != nil ? "film" : "arrow.down").foregroundStyle(Ink.faint) }
                 }
                 .overlay(alignment: .bottomLeading) { if let ms { Text(length(ms)).font(.caption2).padding(.horizontal, 7).padding(.vertical, 2).overPicture(true).padding(6) } }
                 .background(Ink.theirs)
@@ -167,6 +173,8 @@ struct Seek: View {
         .padding(.horizontal, 12)
         .animation(.glide, value: found)
         .onAppear { here = true }
+        // Other words, and the way to what they find begins anew.
+        .onChange(of: words) { chosen = nil }
         .task(id: words) {
             guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
             guard !words.isBlank else { return found = nil }

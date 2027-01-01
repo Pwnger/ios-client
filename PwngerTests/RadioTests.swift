@@ -14,6 +14,7 @@ import Testing
 
     /// The system's own pairs of streams in place of a radio: what is written into the one comes out of the other.
     @Test func twoCoresTalkOverStreams() async throws {
+        _ = lab
         let folder = URL.temporaryDirectory.appending(path: "radio-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let both = try ["one", "other"].map { try Session.create(path: folder.appending(path: $0).path(percentEncoded: false), password: "correct horse battery", words: nil) }

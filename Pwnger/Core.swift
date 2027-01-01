@@ -223,7 +223,10 @@ final class Core {
     @ObservationIgnored private var looked: Int64?
     /// The last reading of the chats failed, or something was taken out of it: the next one reads all of them.
     @ObservationIgnored private var missed = false
-    @ObservationIgnored private var left: ContinuousClock.Instant?
+    private var left: ContinuousClock.Instant?
+    /// Nobody looks at the pages: the app has left the screen, or the lock lies over them.
+    var away: Bool { gone || hidden }
+    var gone: Bool { left != nil }
     /// The small pictures of the chats: a row that comes back to the screen does not wait for its photo.
     @ObservationIgnored let pictures: NSCache<NSString, AnyObject> = {
         let all = NSCache<NSString, AnyObject>()
@@ -261,8 +264,6 @@ final class Core {
     /// A new identity, or an old one by its words.
     func create(_ password: String, words: String?, copy: Gift? = nil) async -> String? {
         let me = me
-        // Behind it lies the password of a database that is gone.
-        unfasten()
         do {
             // What lies in it takes over the protection: while the phone is locked, a file that was open goes on, a closed one stays closed.
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
@@ -295,8 +296,11 @@ final class Core {
                 throw error
             }
         }
-        if wrong == nil, copy != nil { say(said("restored")) }
-        return wrong
+        guard wrong == nil else { return wrong }
+        // Behind it lies the password of a database that is gone. Not before: a mistake in the words leaves the old one where it was.
+        unfasten()
+        if copy != nil { say(said("restored")) }
+        return nil
     }
 
     /// Written once on another thread and read after that has ended.
@@ -319,7 +323,7 @@ final class Core {
             fresh = words
             let old = new.replaced()
             if old { latch.forget(name) }
-            start(new)
+            start(new, left: before != departures)
             // The page of the entrance is still going away, and it must not show what has happened.
             if old {
                 Task {
@@ -352,6 +356,9 @@ final class Core {
     func fasten(_ password: String) async -> Bool {
         let (whose, now) = (name, session)
         let done = await latch.keep(whose, password)
+        // Its dialog still covers us for a moment, and what is said then nobody hears.
+        let before = departures
+        while covered, before == departures, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         // It takes a while, and the database may have been closed or erased meanwhile.
         guard let now, session === now else {
             latch.forget(whose)
@@ -371,9 +378,14 @@ final class Core {
         let before = departures
         switch await latch.read(name) {
         case .password(let password):
-            // It was typed while the system was asking.
+            // The screen was left meanwhile: whoever is there now has not been looked at.
+            guard before == departures else {
+                look()
+                return nil
+            }
+            // Open, only the lock lay over it, or the password was typed while the system was asking.
             guard session == nil else {
-                if before == departures { hidden = false }
+                hidden = false
                 look()
                 return nil
             }
@@ -385,7 +397,7 @@ final class Core {
         }
     }
 
-    private func start(_ new: Session) {
+    private func start(_ new: Session, left: Bool) {
         let ear = Ear()
         session = new
         exists = true
@@ -403,7 +415,8 @@ final class Core {
                 try? await Task.sleep(for: .milliseconds(60))
             }
         }
-        if covered { leave() }
+        // Covered alone says nothing: the dialog of the system for the face covers us too.
+        if covered, left { leave() }
     }
 
     private func refresh(_ chats: Set<Int64>) async {
@@ -460,7 +473,13 @@ final class Core {
         switch done {
         case .success(let answer): return answer
         case .failure(let error):
-            if case Trouble.Erased = error { lock() } else { say(text(of: error)) }
+            if case Trouble.Erased = error {
+                // What lies behind the face opened the old database.
+                unfasten()
+                lock()
+            } else {
+                say(text(of: error))
+            }
             return nil
         }
     }
@@ -481,6 +500,7 @@ final class Core {
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
         let before = departures
+        unfasten()
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
         if before == departures || session == nil { hidden = false }
@@ -608,7 +628,7 @@ final class Core {
         pending[chat] = nil
         let done: Void? = await inLine { s in
             try? s.keepDraft(chat: chat, words: words)
-            try s.sendText(chat: chat, to: to, words: words)
+            try s.sendText(chat: chat, to: s.still(chat, to), words: words)
         }
         let gone = done != nil
         // The storage may be full: then the text is nowhere but in the field.
@@ -647,6 +667,8 @@ final class Core {
             _ = await off(lane) {}
             while !over.withLock({ $0 }), left != nil, .now < end {
                 try? await Task.sleep(for: .milliseconds(500))
+                // A circle that was being filmed is still written to its end.
+                if studio.take != nil { continue }
                 guard await ask({ $0.isBusy() }) == true else { break }
             }
             giveBack()

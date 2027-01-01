@@ -36,6 +36,8 @@ nonisolated final class Strip: @unchecked Sendable {
     private var next: AVAudioPCMBuffer?
     /// When the sound begins, and how many packets of it there are.
     private var heard: (from: Int64, count: Int64)?
+    /// So many samples of it have come.
+    private var taken: Int64 = 0
 
     /// `live` — it is being filmed right now, and nothing may wait.
     init(_ reel: Reel, width: Int, height: Int, rate: Int, live: Bool = false) throws {
@@ -90,7 +92,7 @@ nonisolated final class Strip: @unchecked Sendable {
         painter.render(picture, to: room, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: colors)
         let status = VTCompressionSessionEncodeFrame(
             press, imageBuffer: room, presentationTimeStamp: CMTime(value: at, timescale: CMTimeScale(Reel.Side.picture.scale)), duration: .invalid, frameProperties: nil, infoFlagsOut: nil
-        ) { status, _, sample in self.take(status, sample) }
+        ) { [weak self] status, _, sample in self?.take(status, sample) }
         guard status == noErr else { throw Jam(status: status) }
         try drain()
         return room
@@ -119,13 +121,22 @@ nonisolated final class Strip: @unchecked Sendable {
         guard now.status == noErr else { throw Jam(status: now.status) }
     }
 
-    /// Sound in our format. `late` — so many samples after the first picture it began.
+    /// Sound in our format. `late` — so many samples after the first picture it began. A hole in it is filled: headphones were taken
+    /// out, or the camera was turned over, and what comes after it must not run ahead of the lips.
     func add(sound: Data, late: Int64) throws {
+        if let from = heard?.from {
+            while late - from - taken > 882 { try take(Data(count: Int(min(late - from - taken, 44_100)) * 2), late) }
+        }
+        try take(sound, late)
+    }
+
+    private func take(_ sound: Data, _ late: Int64) throws {
         let count = sound.count / 2
         guard count > 0, let room = AVAudioPCMBuffer(pcmFormat: Self.sound, frameCapacity: AVAudioFrameCount(count)), let into = room.int16ChannelData else { return }
         room.frameLength = AVAudioFrameCount(count)
         sound.copyBytes(to: UnsafeMutableRawBufferPointer(start: into[0], count: count * 2))
         if heard == nil { heard = (late, 0) }
+        taken += Int64(count)
         try grind(room)
     }
 
@@ -157,10 +168,10 @@ nonisolated final class Strip: @unchecked Sendable {
         heard = (from, count + 1)
     }
 
-    /// Sound that is compressed already, and how much at its beginning is not to be heard.
+    /// Sound that is compressed already, and how much at its beginning is not to be heard, or below zero how late it begins.
     func copy(sound: [Data], skip: Int64) throws {
-        reel.skip = skip
-        for (i, packet) in sound.enumerated() { try reel.add(packet, at: Int64(i) * Reel.packet, to: .sound) }
+        reel.skip = max(skip, 0)
+        for (i, packet) in sound.enumerated() { try reel.add(packet, at: max(-skip, 0) + Int64(i) * Reel.packet, to: .sound) }
     }
 
     /// The sound and the pictures that are still on their way.
@@ -172,9 +183,9 @@ nonisolated final class Strip: @unchecked Sendable {
     }
 
     /// Ends the file. How long the film has become.
-    func close(both: Bool = false) throws -> Int64 {
+    func close(both: Bool = false, until end: Int64 = 0) throws -> Int64 {
         reel.both = both
-        guard let ms = try reel.close() else { throw Unread() }
+        guard let ms = try reel.close(until: end) else { throw Unread() }
         return ms
     }
 }
@@ -382,12 +393,12 @@ nonisolated enum Press {
             try autoreleasepool { _ = try film.add(old.height > old.width ? picture.folded(order.inset, second: image.second) : picture, at: at) }
         }
         try film.finish()
-        return (old.width, old.width, try film.close())
+        return (old.width, old.width, try film.close(until: last - first))
     }
 
     /// A chosen film, or a part of it, made smaller. Where and when it was made stays behind.
     private static func shrink(_ s: Session, _ file: URL, _ order: Order, _ blob: Int64, _ step: (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)? {
-        let whole = AVURLAsset(url: file)
+        let whole = AVURLAsset.closed(file)
         let (picture, sound, size, way, length) = try hold {
             guard let picture = try await whole.loadTracks(withMediaType: .video).first else { throw Unread() }
             let (size, way) = try await picture.load(.naturalSize, .preferredTransform)
@@ -427,7 +438,7 @@ nonisolated enum Press {
             heard = try spool.sound()
         }
         try film.finish()
-        return (width, height, try film.close())
+        return (width, height, try film.close(until: ticks(end, .picture)))
     }
 }
 
@@ -446,7 +457,7 @@ nonisolated private extension CGImagePropertyOrientation {
 extension Clip {
     /// What is known about a chosen film. `nil` — there is nothing to see in it.
     init?(_ file: URL) async {
-        let film = AVURLAsset(url: file)
+        let film = AVURLAsset.closed(file)
         guard let picture = try? await film.loadTracks(withMediaType: .video).first, let (size, way, rate) = try? await picture.load(.naturalSize, .preferredTransform, .estimatedDataRate),
             let length = try? await film.load(.duration), length.isNumeric
         else { return nil }

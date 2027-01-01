@@ -116,6 +116,8 @@ struct StartPage: View {
             }
             if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
         }
+        // A large copy takes minutes.
+        .awake(core.entering)
     }
 
     private func unlatch() {

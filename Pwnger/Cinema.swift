@@ -10,7 +10,7 @@ nonisolated private final class Feeder: NSObject, AVAssetResourceLoaderDelegate,
     let film: AVURLAsset
 
     init(_ session: Session, _ blob: Int64) {
-        (self.session, self.blob, film) = (session, blob, AVURLAsset(url: Cinema.place(blob)))
+        (self.session, self.blob, film) = (session, blob, .closed(Cinema.place(blob)))
         super.init()
         // It holds us only weakly.
         film.resourceLoader.setDelegate(self, queue: queue)
@@ -19,7 +19,10 @@ nonisolated private final class Feeder: NSObject, AVAssetResourceLoaderDelegate,
     func resourceLoader(_ loader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource asked: AVAssetResourceLoadingRequest) -> Bool {
         guard let size = try? session.fileSize(blob: blob) else { return false }
         if let about = asked.contentInformationRequest {
+            // What is no such film stays shut: a list of addresses would make the system go for them by itself, past Tor.
+            guard let head = try? session.readFile(blob: blob, at: 4, len: 4), head == Data("ftyp".utf8) else { return false }
             (about.contentType, about.contentLength, about.isByteRangeAccessSupported) = (UTType.mpeg4Movie.identifier, size, true)
+            about.isEntireLengthAvailableOnDemand = true
         }
         guard let data = asked.dataRequest else {
             asked.finishLoading()
@@ -44,6 +47,13 @@ nonisolated private final class Feeder: NSObject, AVAssetResourceLoaderDelegate,
     }
 }
 
+nonisolated extension AVURLAsset {
+    /// A film that somebody has sent may name an address where the rest of it lies. Nobody goes there.
+    static func closed(_ place: URL) -> AVURLAsset {
+        AVURLAsset(url: place, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
+    }
+}
+
 /// The player of films. One for all pages: two of them never run at once.
 @MainActor @Observable
 final class Cinema {
@@ -52,6 +62,8 @@ final class Cinema {
     private(set) var now: URL?
     private(set) var playing = false
     private(set) var broken = false
+    /// It is to play as soon as the sound is ours: until then a pause is that of the film before it.
+    @ObservationIgnored private var waits = false
     /// How many times a film has come to its end.
     private(set) var ends = 0
     /// A picture of it is on the screen.
@@ -82,7 +94,7 @@ final class Cinema {
         // A call or the headphones may stop it too.
         watching = [player.observe(\.timeControlStatus) { [weak self] player, _ in
             let paused = player.timeControlStatus == .paused
-            Task { @MainActor in if paused, self?.player.timeControlStatus == .paused { self?.playing = false } }
+            Task { @MainActor in if let self, paused, !self.waits, self.player.timeControlStatus == .paused { self.playing = false } }
         }]
         center.addObserver(self, selector: #selector(ended), name: AVPlayerItem.didPlayToEndTimeNotification, object: nil)
         center.addObserver(self, selector: #selector(failed), name: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil)
@@ -101,7 +113,7 @@ final class Cinema {
         (feeder, self.letter) = (new, letter)
     }
 
-    func open(_ file: URL, play: Bool = true) { start(AVURLAsset(url: file), file, play, false) }
+    func open(_ file: URL, play: Bool = true) { start(.closed(file), file, play, false) }
 
     private func start(_ film: AVURLAsset, _ place: URL, _ play: Bool, _ tall: Bool) {
         voices.stop()
@@ -138,17 +150,19 @@ final class Cinema {
         if now != nil { Player.quiet() }
         watching.removeLast(watching.count - 1)
         (feeder, output, link, span, letter) = (nil, nil, nil, nil, nil)
-        (now, playing, broken, drawn, length, second) = (nil, false, false, false, 0, false)
+        (now, playing, waits, broken, drawn, length, second) = (nil, false, false, false, false, 0, false)
         panes.main.show(nil)
         panes.second.show(nil)
     }
 
     func play() {
         guard let item = player.currentItem, !broken else { return }
-        playing = true
+        (playing, waits) = (true, true)
         Task {
             let ready = await Player.ready()
-            guard playing, player.currentItem === item else { return }
+            guard player.currentItem === item else { return }
+            defer { waits = false }
+            guard playing else { return }
             guard ready else {
                 playing = false
                 return core.say(said("no_sound"))

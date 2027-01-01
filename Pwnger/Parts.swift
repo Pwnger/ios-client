@@ -126,6 +126,11 @@ extension View {
         padding(.horizontal, 16).padding(.vertical, 15).background(Ink.card, in: .rect(cornerRadius: 18, style: .continuous))
     }
 
+    /// The screen stays on while something long goes on.
+    func awake(_ on: Bool = true) -> some View {
+        onChange(of: on, initial: true) { UIApplication.shared.isIdleTimerDisabled = on }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
     /// A question before what cannot be undone.
     func sure(_ title: String, _ text: String, _ yes: String, _ asked: Binding<Bool>, then: @escaping () -> Void) -> some View {
         confirmationDialog(title, isPresented: asked, titleVisibility: .visible) {
