@@ -611,6 +611,18 @@ struct CoreTests {
         }
     }
 
+    /// A recorded screen that stood still for a while: the last picture lasts as long as it did, not as long as the one before it.
+    @Test func aStillPictureDoesNotMakeAFilmLonger() throws {
+        func lasts(until known: Int64) throws -> Int64? {
+            let reel = Reel { _, _ in }
+            reel.shape(width: Round.side, height: Round.side, config: Data([1, 2, 3]))
+            for at in [0, 450_000] { try reel.add(Data([1]), at: Int64(at), to: .picture) }
+            return try reel.close(until: known)
+        }
+        #expect(try lasts(until: 495_000) == 5500)
+        #expect(try lasts(until: 0) == 6000)
+    }
+
     @Test func theWindowNeverLeavesTheCircle() {
         var spot = Inset()
         for (x, y, zoom) in [(1.0, 0.0, 1.0), (-3, 2, 3), (0, 0, 0.01), (0.2, -0.1, 1.5), (-0.4, -0.4, 1)] {

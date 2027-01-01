@@ -500,7 +500,8 @@ struct Trigger: View {
             .contentShape(.circle)
             .gesture(Touch(what: sign, tap: tap, hold: hold, moved: slide) { how in
                 withAnimation(.leap) { lift = 0 }
-                if held { release(how) }
+                // Asked now: since the last drawing the recording may have begun or been locked.
+                if take?.locked != true { release(how) }
             })
             .overlay(alignment: .bottom) { if held { LockHint(lift: lift).offset(y: -72 - lift * 32).transition(.scale(scale: 0.4, anchor: .bottom).combined(with: .opacity)) } }
             .animation(.leap, value: take == nil)
@@ -553,7 +554,7 @@ private struct Touch: UIGestureRecognizerRepresentable {
             (finger.from, finger.what, finger.holds) = (touch.location(in: nil).y, what, false)
             finger.waiting = hold.map { hold in
                 Task {
-                    guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+                    guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled else { return }
                     // Whatever comes of it, that was no tap.
                     finger.what = ""
                     guard hold() else { return }

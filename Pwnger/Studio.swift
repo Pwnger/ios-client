@@ -434,11 +434,12 @@ final class Studio {
             return new
         }) else { return nil }
         let done = await film.run({ try s.writeFile(blob: blob, at: $0, data: $1) }, { take.ms = $0 })
+        // Ended before the camera has woken up: it is not to blame.
+        let given = !take.on
         // The system may have ended it.
         take.stop()
         guard let done else {
-            // Let go before the camera has woken up: it is not to blame.
-            if take.then != .drop, take.ms > 0 { core.say(said("file_failed")) } else if take.then == .keep { core.say(said("no_camera")) }
+            if take.then != .drop, take.ms > 0 { core.say(said("file_failed")) } else if !given { core.say(said("no_camera")) }
             await drop(chat)
             return nil
         }

@@ -72,14 +72,14 @@ struct PlaySign: View {
 
 // MARK: Over the chat while a circle is made
 
-/// What covers the letters of this chat: a circle being filmed, or one that waits for a decision.
+/// What covers the letters of this chat: a circle being filmed, or one that waits for a decision. One that is being sent does not.
 struct Staged: View {
     let chat: Int64
     @Environment(Core.self) private var core
 
     var body: some View {
         let take = core.studio.take.flatMap { $0.chat == chat ? $0 : nil }
-        let review = take == nil ? core.studio.reviews[chat].flatMap { $0.circle && !$0.damaged ? $0 : nil } : nil
+        let review = take == nil ? core.studio.reviews[chat].flatMap { $0.circle && !$0.damaged && !$0.busy ? $0 : nil } : nil
         ZStack {
             if let take, let filmer = take.film as? Filmer {
                 Shooting(take: take, filmer: filmer).transition(.opacity)

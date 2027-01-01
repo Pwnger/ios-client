@@ -114,11 +114,16 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
         var watch: NSKeyValueObservation?
     }
 
-    // All that follows is touched on this queue only.
-    private let queue = DispatchQueue(label: "film", qos: .userInteractive)
+    // The cameras are ruled from here. Stopping them waits for the pictures on their way, so those are taken on another queue.
+    private let desk = DispatchQueue(label: "film.cameras", qos: .userInteractive)
     private var session: AVCaptureSession?
     private var cameras: [Camera] = []
     private var watching: [any NSObjectProtocol] = []
+    /// The camera that was asked for last.
+    private var facing = true
+
+    // And this is touched there, or before the first picture.
+    private let queue = DispatchQueue(label: "film", qos: .userInteractive)
     private var film: Strip?
     private var show: @Sendable (Still) -> Void = { _ in }
     private var (front, second, paired) = (true, false, false)
@@ -141,7 +146,7 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
 
     func begin(_ write: @escaping @Sendable (Int64, Data) throws -> Void, _ show: @escaping @Sendable (Still) -> Void) async -> (front: Bool, flips: Bool, paired: Bool)? {
         await withCheckedContinuation { done in
-            queue.async {
+            desk.async {
                 self.show = show
                 done.resume(returning: self.open(Reel(write)))
             }
@@ -153,11 +158,13 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
         if let kind = ProcessInfo.processInfo.environment["PWNGER_CAMERA"] { return pretend(reel, two: kind == "two") }
         #endif
         let found = [true, false].compactMap { front in
-            AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back).flatMap { try? AVCaptureDeviceInput(device: $0) }
+            // Some iPads have only a wide one in front.
+            [.builtInWideAngleCamera, .builtInUltraWideCamera].lazy.compactMap { AVCaptureDevice.default($0, for: .video, position: front ? .front : .back) }.first
+                .flatMap { try? AVCaptureDeviceInput(device: $0) }
                 .map { Camera(front: front, input: $0, level: .init(device: $0.device, previewLayer: nil)) }
         }
         guard let first = found.first, let ear = AVCaptureDevice.default(for: .audio).flatMap({ try? AVCaptureDeviceInput(device: $0) }) else { return nil }
-        (cameras, front) = (found, first.front)
+        (cameras, front, facing) = (found, first.front, first.front)
         paired = found.count == 2 && AVCaptureMultiCamSession.isMultiCamSupported && join(ear)
         guard paired || single(ear), let session, start(reel) else { return nil }
         // A call, another program over this one, or the camera itself has given up.
@@ -167,7 +174,7 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
         for i in cameras.indices {
             cameras[i].watch = cameras[i].level.observe(\.videoRotationAngleForHorizonLevelCapture) { [weak self] _, _ in
                 guard let self else { return }
-                queue.async { self.turn() }
+                desk.async { self.turn() }
             }
         }
         turn()
@@ -222,7 +229,7 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
             guard new.canAddConnection(wire) else { return false }
             new.addConnection(wire)
             // The other one sleeps until it is asked for.
-            wire.isEnabled = camera.front == front
+            wire.isEnabled = camera.front == facing
             wires.append(wire)
         }
         guard listen(new, ear) else { return false }
@@ -237,7 +244,7 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
         let (new, out) = (AVCaptureSession(), eye())
         new.beginConfiguration()
         new.sessionPreset = .vga640x480
-        guard let camera = cameras.firstIndex(where: { $0.front == front }), new.canAddInput(cameras[camera].input), new.canAddOutput(out) else { return false }
+        guard let camera = cameras.firstIndex(where: { $0.front == facing }), new.canAddInput(cameras[camera].input), new.canAddOutput(out) else { return false }
         new.addInput(cameras[camera].input)
         new.addOutput(out)
         guard listen(new, ear) else { return false }
@@ -259,12 +266,13 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
 
     /// Which camera is the main one, and whether the other one is on too.
     func look(_ front: Bool, _ both: Bool) {
-        queue.async { [self] in
-            let changed = front != self.front
-            (self.front, second, other) = (front, both && paired, nil)
+        desk.async { [self] in
+            let (changed, two) = (front != facing, both && paired)
+            facing = front
+            queue.async { [self] in (self.front, second, other) = (front, two, nil) }
             guard let session else { return }
             if paired {
-                for camera in cameras { camera.wire?.isEnabled = camera.front == front || second }
+                for camera in cameras { camera.wire?.isEnabled = camera.front == front || two }
             } else if changed, let old = cameras.firstIndex(where: { $0.front != front }), let new = cameras.firstIndex(where: { $0.front == front }) {
                 let out = session.outputs.first { $0 is AVCaptureVideoDataOutput }
                 session.beginConfiguration()
@@ -329,18 +337,21 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
     /// `nil` — there is no film. What was filmed before something went wrong stays.
     func end() async -> Filmed? {
         await withCheckedContinuation { done in
-            queue.async { [self] in
+            desk.async { [self] in
                 let cut = over.exchange(true, ordering: .relaxed)
                 watching.forEach(NotificationCenter.default.removeObserver)
                 if let session {
                     session.stopRunning()
                     Player.quiet()
                 }
-                (watching, cameras, session, other) = ([], [], nil, nil)
-                guard began != nil, let film else { return done.resume(returning: nil) }
-                self.film = nil
-                do { try film.finish() } catch { failed = true }
-                done.resume(returning: (try? film.close(both: both)).map { Filmed(ms: $0, both: both, whole: !failed && !cut) })
+                (watching, cameras, session) = ([], [], nil)
+                queue.async { [self] in
+                    other = nil
+                    guard began != nil, let film else { return done.resume(returning: nil) }
+                    self.film = nil
+                    do { try film.finish() } catch { failed = true }
+                    done.resume(returning: (try? film.close(both: both)).map { Filmed(ms: $0, both: both, whole: !failed && !cut) })
+                }
             }
         }
     }
@@ -350,7 +361,7 @@ nonisolated private final class Rig: NSObject, @unchecked Sendable {
     private func pretend(_ reel: Reel, two: Bool) -> (front: Bool, flips: Bool, paired: Bool)? {
         paired = two
         guard start(reel) else { return nil }
-        show30(0)
+        queue.async { self.show30(0) }
         return (front, true, two)
     }
 
