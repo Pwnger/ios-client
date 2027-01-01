@@ -66,6 +66,9 @@ struct Talk: Identifiable, Equatable, Sendable {
     /// In a channel there is no one to reply to.
     var reacts: Bool { if case .feed = kind { false } else { ready } }
 
+    /// Something for one viewing can go here. A channel keeps everything for all its readers.
+    var vanishes: Bool { if case .feed = kind { false } else { true } }
+
     /// Until a channel has been read we do not know its name.
     var title: String { name.isEmpty ? said("channel") : name }
 

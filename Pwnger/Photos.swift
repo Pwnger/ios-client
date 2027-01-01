@@ -139,14 +139,17 @@ struct Sealed: View {
 
     /// It has come and has not been looked at.
     static func open(_ m: Letter) -> Bool {
-        guard case .photo(_, _, _, let ready) = m.content else { return false }
-        return !m.outgoing && !m.spent && ready
+        switch m.content {
+        // Only what can be shown: what is opened is gone.
+        case .photo(_, _, _, let ready), .voice(_, _, let ready): !m.outgoing && !m.spent && ready
+        default: false
+        }
     }
 
     private var open: Bool { Self.open(letter) }
 
     private var state: String {
-        let waits = if case .photo(_, _, _, let ready) = letter.content { !ready && !letter.outgoing } else { false }
+        let waits = !letter.outgoing && letter.content.file?.ready == false
         if open { return "once_open" }
         return letter.fate == .failed || letter.fate == .cancelled || waits || letter.outgoing ? "once" : "once_gone"
     }
@@ -203,28 +206,38 @@ struct PhotoPage: View {
     }
 }
 
-/// The only time a one-time photo is seen. It is already gone from the disk, and with this page it goes from memory.
+/// The only time a one-time letter is seen or heard. It is already gone from the disk, and with this page it goes from memory.
 struct OncePage: View {
     let chat: Int64
     let seq: Int64
+    let sound: Bool
+    @Environment(Core.self) private var core
+
+    private var page: Page { .once(chat, seq: seq, sound: sound) }
+
+    var body: some View {
+        Dark { if sound { Listening(page: page) } else { Glimpse(page: page) } }
+        .safeAreaBar(edge: .bottom) {
+            Text(said(sound ? "once_ending" : "once_closing")).font(.subheadline).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 12).glassEffect(.regular, in: .capsule).padding(16)
+        }
+        // Its time may run out while it is open.
+        .task { await core.watch(chat) { [chat, seq] in try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { core.leave(page) } } }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
+private struct Glimpse: View {
+    let page: Page
     @Environment(Core.self) private var core
     @State private var image: CGImage?
 
     var body: some View {
-        Dark {
-            if let image { Zoomed(image: image).ignoresSafeArea() } else { ProgressView() }
-        }
-        .safeAreaBar(edge: .bottom) {
-            Text(said("once_closing")).font(.subheadline).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 12).glassEffect(.regular, in: .capsule).padding(16)
-        }
-        .task {
-            image = await core.view(chat, seq)
-            if image == nil { core.leave(.once(chat, seq: seq)) }
-        }
-        // Its time may run out while it is open.
-        .task { await core.watch(chat) { [chat, seq] in try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { core.leave(.once(chat, seq: seq)) } } }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        ZStack { if let image { Zoomed(image: image).ignoresSafeArea() } else { ProgressView() } }
+            .task {
+                if let blob = await core.view(page) { image = await core.picture(blob) }
+                if image == nil { core.leave(page) }
+            }
     }
 }
 
@@ -280,12 +293,6 @@ private struct Zoomed: UIViewRepresentable {
 }
 
 extension Core {
-    /// Opens a one-time photo: from here on nothing but this process can read it. `nil` — it is gone.
-    func view(_ chat: Int64, _ seq: Int64) async -> CGImage? {
-        guard let blob = await view(.once(chat, seq: seq)) else { return nil }
-        return await picture(blob)
-    }
-
     /// The photo goes to the gallery of the phone, where it is encrypted no more.
     func save(photo blob: Int64) async {
         guard let file = await ask({ try $0.file(blob: blob) }) else { return }

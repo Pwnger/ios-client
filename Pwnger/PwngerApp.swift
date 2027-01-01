@@ -6,7 +6,7 @@ struct PwngerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Root().environment(delegate.core).tint(Ink.primary)
+            Root().environment(delegate.core).environment(delegate.player).tint(Ink.primary)
         }
     }
 }
@@ -19,6 +19,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
     #else
     let core = Core()
     #endif
+    private(set) lazy var player = Player(core)
     private lazy var shade = Shade(core)
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -34,6 +35,13 @@ final class Delegate: NSObject, UIApplicationDelegate {
             }
             return giveBack
         }
+        core.studio.listen = Microphone.open
+        #if DEBUG
+        // The machines of the tests have no microphone.
+        if ProcessInfo.processInfo.environment["PWNGER_TONE"] != nil { core.studio.listen = tone }
+        #endif
+        // What was left of a save that the end of the program broke off.
+        Core.takeBack()
         shade.watch()
         return true
     }
@@ -43,6 +51,24 @@ final class Delegate: NSObject, UIApplicationDelegate {
         point != .keyboard
     }
 }
+
+#if DEBUG
+/// Something like speech, without end.
+nonisolated private func tone() async -> Hearing? {
+    let (pieces, into) = AsyncStream<Data>.makeStream()
+    let work = Task {
+        for at in 0... {
+            let piece = (0..<Sound.step).map { i in
+                let time = Double(at * Sound.step + i) / Double(Sound.rate)
+                return Int16(12_000 * sin(time * 1100) * pow(sin(time * 5.3), 2) * (0.6 + 0.4 * sin(time * 1.7)))
+            }
+            into.yield(piece.withUnsafeBytes { Data($0) })
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return into.finish() }
+        }
+    }
+    return Hearing(pieces: pieces) { work.cancel() }
+}
+#endif
 
 /// A window above everything else, sheets and menus too: the cover for the pictures of the system and the lock of the messages.
 @MainActor
@@ -215,7 +241,7 @@ private struct Inside: View {
                 case .chat(let id, let at): ChatPage(id: id, at: at).id(page)
                 case .about(let id): AboutPage(id: id)
                 case .photo(let chat, let seq, let blob): PhotoPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
-                case .once(let chat, let seq): OncePage(chat: chat, seq: seq)
+                case .once(let chat, let seq, let sound): OncePage(chat: chat, seq: seq, sound: sound)
                 case .invite: InvitePage()
                 case .open: OpenPage()
                 case .newGroup: NewGroupPage()
