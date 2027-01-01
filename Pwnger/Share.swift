@@ -157,9 +157,6 @@ struct SharePage: View {
             core.visit(chat)
             if given.count == 1 {
                 if case .file = given[0] {} else {
-                    // While one page is flying in, the system shows no other, and a former page of this chat may be leaving.
-                    try? await Task.sleep(for: .milliseconds(600))
-                    guard core.session === before, case .chat(chat, _)? = core.pages.last else { return Core.takeBack(given[0].file) }
                     if let old = core.handed { Core.takeBack(old.what.file) }
                     return core.handed = Handed(chat: chat, what: given[0])
                 }

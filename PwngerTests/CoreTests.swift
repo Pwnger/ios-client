@@ -128,6 +128,39 @@ struct CoreTests {
         try await until("the badge is gone") { two.talk?.unread == 0 ? true : nil }
     }
 
+    @Test func aChannelCountsAndNamesNobody() async throws {
+        let two = try await Two.met()
+        let ours = try #require(await two.core.ask { try $0.createChannel(name: "News") })
+        #expect(await two.core.send(ours, to: nil, words("Water at six")))
+        let link = try #require(await two.core.ask { try $0.channels().first?.link } ?? nil)
+        let theirs = try two.friend.follow(link: link)
+        let post = try await until("the post has come") { try two.friend.messages(chat: theirs, limit: 1).last }
+        func mine() async -> Letter? { await two.core.ask { try $0.messages(chat: ours, limit: 1).last } ?? nil }
+        func feed() -> Talk? { two.core.talks?.first { $0.id == ours } }
+        let fresh = try await until("the channel is in the list") { feed() == nil ? nil : await mine() }
+        #expect(fresh.views == 0 && !post.open && feed()?.reacts(to: fresh) == false && feed()?.answers == false && feed()?.ready == true)
+        try two.friend.markRead(chat: theirs, seen: post.seq, newest: post.seq, shown: [post.seq])
+        try await until("somebody has seen it") { await mine()?.views == 1 ? true : nil }
+        #expect(await two.core.ask { try $0.setChannelReactions(channel: ours, on: true) } != nil)
+        try await until("the reader may react") { try two.friend.messages(chat: theirs, limit: 1).last?.open == true ? true : nil }
+        try two.friend.react(chat: theirs, seq: post.seq, emoji: "🔥")
+        let warm = try await until("the reaction is a number") { await mine().flatMap { $0.reactions.isEmpty ? nil : $0 } }
+        #expect(warm.reactions.map(\.emoji) == ["🔥"] && warm.reactions.allSatisfy { $0.count == 1 && !$0.mine } && feed()?.reacts(to: warm) == true)
+    }
+
+    @Test func aFilmFromElsewhereGoesWithItsChat() async throws {
+        let two = try await Two.met()
+        let file = two.folder.appending(path: "photo.jpg")
+        try Data([1]).write(to: file)
+        two.core.visit(two.them)
+        two.core.handed = Handed(chat: two.them, what: .photo(file))
+        // Another page over the chat leaves it waiting, the way back to the list takes it away.
+        two.core.go(.settings)
+        #expect(two.core.handed != nil)
+        two.core.pages = []
+        #expect(two.core.handed == nil)
+    }
+
     @Test func whatIsTypedOutlivesTheLock() async throws {
         let two = try await Two.met()
         two.core.keepDraft(two.them, words("Not finis"))
@@ -854,7 +887,7 @@ struct RowTests {
     func letter(_ seq: Int64, at minutes: Int64, mine: Bool = false, lasts: Int32 = 0, _ content: Content = .joined) -> Letter {
         Letter(
             seq: seq, timeMs: minutes * 60_000, outgoing: mine, fate: mine ? .sent : .received, content: content, from: nil, people: 0, missed: 0,
-            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil, turned: .no)
+            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil, turned: .no, views: nil, open: true)
     }
 
     private func said(_ text: String) -> Content { .text(words: Words(text: text, marks: []), links: [], veiled: text, short: nil) }

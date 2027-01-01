@@ -547,6 +547,8 @@ final class Studio {
         guard core.session != nil else { return false }
         let new = Making(chat, anew: true, stop: stop)
         makings.append(new)
+        // Given up, it leaves the screen at once, though its turn may still be far.
+        new.waits = { [weak self, weak new] in self?.makings.removeAll { $0 === new } }
         defer { makings.removeAll { $0 === new } }
         var readers = known
         if chat == ours(), readers == nil {

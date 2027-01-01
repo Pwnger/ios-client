@@ -163,7 +163,7 @@ struct OpenPage: View {
                     guard code.hasPrefix("msgr:") || isChannel(link: code) else { return core.say(said("no_code_there")) }
                     (link, seen) = (code, live ? code : nil)
                 }
-                PasteButton(payloadType: String.self) { texts in
+                PasteButton(payloadType: String.self) { @Sendable texts in
                     let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     Task { @MainActor in
                         if text != core.copied, text.hasPrefix("msgr:") || isChannel(link: text) { link = text } else { core.say(said("nothing_to_paste")) }

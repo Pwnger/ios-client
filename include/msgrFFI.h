@@ -930,6 +930,11 @@ void uniffi_msgr_fn_method_session_set_about(uint64_t ptr, RustBuffer text, Rust
 void uniffi_msgr_fn_method_session_set_audience(uint64_t ptr, RustBuffer now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_CHANNEL_REACTIONS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_CHANNEL_REACTIONS
+void uniffi_msgr_fn_method_session_set_channel_reactions(uint64_t ptr, int64_t channel, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_CHAT_TONGUE
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_CHAT_TONGUE
 void uniffi_msgr_fn_method_session_set_chat_tongue(uint64_t ptr, int64_t chat, int8_t on, RustCallStatus *_Nonnull out_status
@@ -1173,6 +1178,11 @@ RustBuffer uniffi_msgr_fn_func_all_smiles(RustBuffer language, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_BRIDGES
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_BRIDGES
 RustBuffer uniffi_msgr_fn_func_bridges(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_BRIEF
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_BRIEF
+RustBuffer uniffi_msgr_fn_func_brief(int32_t count, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_DESTROY
@@ -1568,6 +1578,12 @@ uint16_t uniffi_msgr_checksum_func_all_smiles(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_BRIDGES
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_BRIDGES
 uint16_t uniffi_msgr_checksum_func_bridges(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_BRIEF
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_BRIEF
+uint16_t uniffi_msgr_checksum_func_brief(void
     
 );
 #endif
@@ -2402,6 +2418,12 @@ uint16_t uniffi_msgr_checksum_method_session_set_about(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_AUDIENCE
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_AUDIENCE
 uint16_t uniffi_msgr_checksum_method_session_set_audience(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_CHANNEL_REACTIONS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_CHANNEL_REACTIONS
+uint16_t uniffi_msgr_checksum_method_session_set_channel_reactions(void
     
 );
 #endif

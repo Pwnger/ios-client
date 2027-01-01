@@ -64,7 +64,10 @@ struct Talk: Identifiable, Equatable, Sendable {
     }
 
     /// In a channel there is no one to reply to.
-    var reacts: Bool { if case .feed = kind { false } else { ready } }
+    var answers: Bool { if case .feed = kind { false } else { ready } }
+
+    /// In a channel its owner decides, and only the latest posts are counted.
+    func reacts(to letter: Letter) -> Bool { if case .feed = kind { letter.open } else { ready } }
 
     /// Somebody else writes here.
     var hears: Bool {

@@ -1695,6 +1695,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
      */
     func setAudience(now: Audience) throws 
     
+    /**
+     * Lets the readers of our channel react or takes it back.
+     */
+    func setChannelReactions(channel: Int64, on: Bool) throws 
+    
     func setChatTongue(chat: Int64, on: Bool) throws 
     
     /**
@@ -3276,6 +3281,19 @@ open func setAudience(now: Audience)throws   {try rustCallWithError(FfiConverter
 }
 }
     
+    /**
+     * Lets the readers of our channel react or takes it back.
+     */
+open func setChannelReactions(channel: Int64, on: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_set_channel_reactions(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(channel),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
 open func setChatTongue(chat: Int64, on: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
         uniffiCallStatus in
     uniffi_msgr_fn_method_session_set_chat_tongue(
@@ -4358,11 +4376,18 @@ public struct Channel: Equatable, Hashable {
     public var online: Bool
     public var broken: Bool
     public var pinned: Bool
+    /**
+     * The readers may react.
+     */
+    public var reactions: Bool
     public var hidden: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: Int64, name: String, mine: Bool, link: String, unread: Int32, online: Bool, broken: Bool, pinned: Bool, hidden: Bool) {
+    public init(id: Int64, name: String, mine: Bool, link: String, unread: Int32, online: Bool, broken: Bool, pinned: Bool, 
+        /**
+         * The readers may react.
+         */reactions: Bool, hidden: Bool) {
         self.id = id
         self.name = name
         self.mine = mine
@@ -4371,6 +4396,7 @@ public struct Channel: Equatable, Hashable {
         self.online = online
         self.broken = broken
         self.pinned = pinned
+        self.reactions = reactions
         self.hidden = hidden
     }
 
@@ -4398,6 +4424,7 @@ public struct FfiConverterTypeChannel: FfiConverterRustBuffer {
                 online: FfiConverterBool.read(from: &buf), 
                 broken: FfiConverterBool.read(from: &buf), 
                 pinned: FfiConverterBool.read(from: &buf), 
+                reactions: FfiConverterBool.read(from: &buf), 
                 hidden: FfiConverterBool.read(from: &buf)
         )
     }
@@ -4411,6 +4438,7 @@ public struct FfiConverterTypeChannel: FfiConverterRustBuffer {
         FfiConverterBool.write(value.online, into: &buf)
         FfiConverterBool.write(value.broken, into: &buf)
         FfiConverterBool.write(value.pinned, into: &buf)
+        FfiConverterBool.write(value.reactions, into: &buf)
         FfiConverterBool.write(value.hidden, into: &buf)
     }
 }
@@ -4886,6 +4914,14 @@ public struct Letter: Equatable, Hashable {
      */
     public var tale: Tale?
     public var turned: Turned
+    /**
+     * Of a post in a channel: how many have seen it. `brief` makes it short.
+     */
+    public var views: Int32?
+    /**
+     * One may react to it: to a post only while its channel lets and it is one of the latest.
+     */
+    public var `open`: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4919,7 +4955,13 @@ public struct Letter: Equatable, Hashable {
          */spent: Bool, 
         /**
          * It is about a story.
-         */tale: Tale?, turned: Turned) {
+         */tale: Tale?, turned: Turned, 
+        /**
+         * Of a post in a channel: how many have seen it. `brief` makes it short.
+         */views: Int32?, 
+        /**
+         * One may react to it: to a post only while its channel lets and it is one of the latest.
+         */`open`: Bool) {
         self.seq = seq
         self.timeMs = timeMs
         self.outgoing = outgoing
@@ -4940,6 +4982,8 @@ public struct Letter: Equatable, Hashable {
         self.spent = spent
         self.tale = tale
         self.turned = turned
+        self.views = views
+        self.`open` = `open`
     }
 
     
@@ -4977,7 +5021,9 @@ public struct FfiConverterTypeLetter: FfiConverterRustBuffer {
                 once: FfiConverterBool.read(from: &buf), 
                 spent: FfiConverterBool.read(from: &buf), 
                 tale: FfiConverterOptionTypeTale.read(from: &buf), 
-                turned: FfiConverterTypeTurned.read(from: &buf)
+                turned: FfiConverterTypeTurned.read(from: &buf), 
+                views: FfiConverterOptionInt32.read(from: &buf), 
+                open: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -5002,6 +5048,8 @@ public struct FfiConverterTypeLetter: FfiConverterRustBuffer {
         FfiConverterBool.write(value.spent, into: &buf)
         FfiConverterOptionTypeTale.write(value.tale, into: &buf)
         FfiConverterTypeTurned.write(value.turned, into: &buf)
+        FfiConverterOptionInt32.write(value.views, into: &buf)
+        FfiConverterBool.write(value.`open`, into: &buf)
     }
 }
 
@@ -9264,6 +9312,17 @@ public func bridges(text: String) -> [String]  {
 })
 }
 /**
+ * A number of views or reactions as it stands under a post: 999, 1k, 10.4k.
+ */
+public func brief(count: Int32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_msgr_fn_func_brief(
+        FfiConverterInt32.lower(count),uniffiCallStatus
+    )
+})
+}
+/**
  * Erases the database, its keys and all the databases set aside here.
  */
 public func destroy(path: String)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
@@ -9510,6 +9569,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_func_bridges() != 20105) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_func_brief() != 36854) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_func_destroy() != 38783) {
@@ -9927,6 +9989,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_set_audience() != 11828) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_set_channel_reactions() != 56752) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_set_chat_tongue() != 37902) {

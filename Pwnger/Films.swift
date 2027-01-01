@@ -523,9 +523,11 @@ struct Choosing: ViewModifier {
                 }
                 (busy, picked) = (false, nil)
             }
-            // Taken over at once, and only once: the page comes back from under others.
-            .onChange(of: core.handed?.id, initial: true) {
-                guard let now = core.handed, now.chat == chat else { return }
+            // Only once, and as soon as nothing else lies over the chat: while one page is flying in, the system shows no other.
+            .task(id: Awaited(id: core.handed?.id, page: core.pages.last, circle: core.studio.reviews[chat]?.circle == true)) {
+                // A circle that waits here is in the same player: first the person decides about it.
+                guard core.handed?.chat == chat, case .chat(chat, _)? = core.pages.last, core.studio.reviews[chat]?.circle != true else { return }
+                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, let now = core.handed, now.chat == chat else { return }
                 core.handed = nil
                 switch now.what {
                 case .film(let film): clip = film
@@ -549,6 +551,13 @@ struct Choosing: ViewModifier {
             .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: mayVanish, send: send) }
             .sheet(item: $clip) { clip in ClipPage(clip: clip, chat: chat, mayVanish: mayVanish) { film(clip, $0, $1) } }
             .onChange(of: choosing || looking || chosen != nil || wrapped != nil || clip != nil) { _, now in over.wrappedValue = now }
+    }
+
+    /// What a photo or a film from another program waits for.
+    private struct Awaited: Equatable {
+        let id: UUID?
+        let page: Page?
+        let circle: Bool
     }
 
     /// The first time the system asks whether we may.

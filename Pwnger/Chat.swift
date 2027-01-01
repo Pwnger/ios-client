@@ -110,12 +110,20 @@ struct ChatPage: View {
             if rows.count >= Int(limit), rows.prefix(10).contains(where: { visible.contains($0.id) }) { limit += portion }
         }
         // By the place and not by the last letter: that one may be taller than the screen.
-        .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
-        // The system keeps a short chat at its end neither over the panel nor over the keyboard: it goes out of sight.
-        .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.contentInsets.bottom, height: $0.containerSize.height) } action: { _, _ in
-            if place.edge == .bottom { withAnimation(.smooth) { place.scrollTo(edge: .bottom) } }
+        .onScrollGeometryChange(for: Frame.self) { Frame(end: $0.visibleRect.maxY > $0.contentSize.height + $0.contentInsets.bottom - 40, below: $0.contentInsets.bottom, tall: $0.containerSize.height) } action: { old, now in
+            atEnd = now.end
+            // The system keeps a short chat at its end neither over the panel nor over the keyboard: it goes out of sight.
+            guard (old.below, old.tall) != (now.below, now.tall), place.edge == .bottom || old.end && aim == nil else { return }
+            withAnimation(still ? nil : .smooth) { place.scrollTo(edge: .bottom) }
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// How the letters stand: at their end or not, how much lies over them below, and how tall their frame is.
+    private struct Frame: Equatable {
+        let end: Bool
+        let below: Double
+        let tall: Double
     }
 
     private func page(_ talk: Talk) -> some View {
@@ -144,7 +152,7 @@ struct ChatPage: View {
                 if seeking {
                     Seek(chat: id) { aim = $0 } close: { withAnimation(.glide) { seeking = false } }.transition(.move(edge: .top).combined(with: .opacity))
                 } else if let pin = pins.last {
-                    Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
+                    Pin(letter: pin, count: pins.count, can: talk.ready) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
                 }
             }
             .safeAreaBar(edge: .bottom) { Bottom(talk: talk, seeking: seeking, reply: $reply, over: $over) }
@@ -399,15 +407,18 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && !asks && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
     }
+
+    /// A question lies over the letters.
+    private var asks: Bool { mapped != nil || leaving != nil || deleting != nil || keeping != nil }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
         guard here, let rows else { return }
         let now = rows.filter { seen.contains($0.id) }.map(\.id)
         guard rows.news(seen, before: read, low: low) else {
-            // What is being translated depends on it. In line: what is said last counts.
+            // What is being translated depends on it, and how many have seen a post. In line: what is said last counts.
             Task { _ = await core.inLine { [id] in try $0.onScreen(chat: id, shown: now) } }
             return
         }
@@ -546,7 +557,7 @@ private struct Bubble: View {
     var body: some View {
         VStack(alignment: m.outgoing ? .trailing : .leading, spacing: -5) {
             letter
-            if !m.reactions.isEmpty { Reactions(letter: m, chat: talk.id, ours: talk.reacts).padding(.horizontal, 8).zIndex(1) }
+            if !m.reactions.isEmpty { Reactions(letter: m, chat: talk.id, ours: talk.reacts(to: m)).padding(.horizontal, 8).zIndex(1) }
         }
         .frame(maxWidth: 320, alignment: m.outgoing ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: m.outgoing ? .trailing : .leading)
@@ -556,7 +567,7 @@ private struct Bubble: View {
             Image(systemName: "arrowshape.turn.up.left.fill").flipsForRightToLeftLayoutDirection(true).foregroundStyle(Ink.primary).opacity(part).scaleEffect(part).accessibilityHidden(true)
         }
         .contentShape(.rect)
-        .gesture(Pull(on: talk.reacts, left: way == .rightToLeft) { by in
+        .gesture(Pull(on: talk.answers, left: way == .rightToLeft) { by in
             let next = max(by * 0.7, -Self.edge * 1.3)
             // A click under the finger: it can be let go from here.
             if (pulled > -Self.edge) != (next > -Self.edge) { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
@@ -608,7 +619,7 @@ private struct Bubble: View {
         .accessibilityActions {
             if opens { Button(said("actions")) { open = true } }
             if let halt = attached ? Halt(m, talk.id) : nil { Button(said(halt.name)) { core.tell(halt.act) } }
-            if talk.reacts { Button(said("reply")) { act(.reply) } }
+            if talk.answers { Button(said("reply")) { act(.reply) } }
             if case .text(let words, let links, _, _) = m.content {
                 if cut != nil { Button(said("in_full")) { act(.whole) } }
                 let end = cut.map { Int32($0.text.utf16.count) } ?? .max
@@ -616,7 +627,7 @@ private struct Bubble: View {
                     if let site = URL(string: link.address) { Button("\(said("open")): \(link.address)") { go(site) } }
                 }
             }
-            if case .checklist(let list) = m.content, talk.reacts { ForEach(list.points.indices, id: \.self) { i in Button(list.points[i]) { core.tick(talk.id, m, i) } } }
+            if case .checklist(let list) = m.content, talk.answers { ForEach(list.points.indices, id: \.self) { i in Button(list.points[i]) { core.tick(talk.id, m, i) } } }
             if m.quote != nil { Button(said("to_original")) { act(.original) } }
             if m.turns { Button(said(m.turned == .translated ? "show_original" : "translate")) { Task { await core.turn(talk.id, m) } } }
         }
@@ -654,7 +665,8 @@ private struct Bubble: View {
         let missed = m.missed > 0 ? "\(said("missed", m.missed)). " : ""
         let quote = missed + lost + (m.quote.map { "\(said("reply")), \($0.outgoing ? said("you") : $0.from ?? talk.title): \($0.content.gist). " } ?? "")
         let turned = m.turned == .translated ? ", \(said("translated"))" : ""
-        return "\(quote)\(who): \(what)\(turned), \(time)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
+        let views = m.views.map { ", \(said("views", $0))" } ?? ""
+        return "\(quote)\(who): \(what)\(turned), \(time)\(views)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
     }
 
     private var time: String { Date(timeIntervalSince1970: Double(m.timeMs) / 1000).formatted(date: .omitted, time: .shortened) }
@@ -712,7 +724,7 @@ private struct Bubble: View {
                 footing
             }
         case .checklist(let list):
-            Points(letter: m, list: list, chat: talk.id, may: talk.reacts) { footing }
+            Points(letter: m, list: list, chat: talk.id, may: talk.answers) { footing }
         case .spot:
             if let at = Point(m.content) {
                 VStack(alignment: .trailing, spacing: 2) {
@@ -741,6 +753,10 @@ private struct Bubble: View {
         HStack(spacing: 4) {
             if m.lasts > 0 { Ring(letter: m) }
             if m.turned == .translated { Image(systemName: "translate").transition(.scale) }
+            if let views = m.views {
+                Image(systemName: "eye")
+                Text(brief(count: views)).contentTransition(.numericText(value: Double(views))).animation(.glide, value: views)
+            }
             Text(time)
             if m.outgoing { Ticks(fate: m.fate) }
         }
@@ -852,7 +868,7 @@ private struct Reactions: View {
                 Button { core.react(chat, letter, r.emoji) } label: {
                     HStack(spacing: 4) {
                         Text(r.emoji)
-                        if r.count > 1 { Text("\(r.count)").font(.caption.weight(.medium)).contentTransition(.numericText(value: Double(r.count))) }
+                        if r.count > 1 { Text(brief(count: r.count)).font(.caption.weight(.medium)).contentTransition(.numericText(value: Double(r.count))) }
                     }
                     .font(.subheadline)
                     .padding(.horizontal, 9)
@@ -917,7 +933,7 @@ private struct Deeds: View {
 
     private var deeds: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if talk.reacts {
+            if talk.reacts(to: letter) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
                         ForEach(Array(usual.enumerated()), id: \.element) { i, emoji in
@@ -931,21 +947,26 @@ private struct Deeds: View {
                             .buttonStyle(.plain)
                             .modifier(Pops(order: i))
                         }
-                        Button(said("more_reactions"), systemImage: "plus") {
-                            close()
-                            act(.react)
+                        // Under a post of a channel stand only the usual ones: with a free choice one could write to its readers.
+                        if letter.views == nil {
+                            Button(said("more_reactions"), systemImage: "plus") {
+                                close()
+                                act(.react)
+                            }
+                            .labelStyle(.iconOnly)
+                            .font(.title3)
+                            .foregroundStyle(Ink.faint)
+                            .frame(width: 46, height: 46)
                         }
-                        .labelStyle(.iconOnly)
-                        .font(.title3)
-                        .foregroundStyle(Ink.faint)
-                        .frame(width: 46, height: 46)
                     }
                     .padding(.horizontal, 8)
                 }
                 .scrollIndicators(.hidden)
                 .padding(.vertical, 6)
                 Divider()
-                deed("reply", "arrowshape.turn.up.backward") { act(.reply) }
+            }
+            if talk.answers { deed("reply", "arrowshape.turn.up.backward") { act(.reply) } }
+            if talk.ready {
                 deed(pinned ? "unpin_letter" : "pin_letter", pinned ? "pin.slash" : "pin") {
                     core.tell { [id = talk.id, seq = letter.seq, pinned] in try $0.pinLetter(chat: id, seq: seq, on: !pinned) }
                 }

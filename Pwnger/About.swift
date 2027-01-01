@@ -299,9 +299,26 @@ private struct Crowd: View {
 
 private struct Feed: View {
     let channel: Channel
+    @Environment(Core.self) private var core
 
     var body: some View {
         if channel.broken { Warning(said("broken_about")).bare() }
         Section { Shared(link: channel.link).bare() } footer: { Text(said("channel_link_about")) }
+        if channel.mine {
+            Section {
+                Toggle(isOn: Binding { channel.reactions } set: { on in core.tell { [id = channel.id] in try $0.setChannelReactions(channel: id, on: on) } }) {
+                    Label {
+                        VStack(alignment: .leading) {
+                            Text(said("channel_react"))
+                            Text(said("channel_react_about")).font(.caption).foregroundStyle(Ink.faint)
+                        }
+                    } icon: {
+                        Image(systemName: "face.smiling")
+                    }
+                }
+            } footer: {
+                Text(said("channel_counts_about"))
+            }
+        }
     }
 }

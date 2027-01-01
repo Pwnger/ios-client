@@ -188,6 +188,11 @@ final class Core {
             if pages.last != oldValue.last { visits += 1 }
             // Under another page it waits. Left for good, nothing of it stays open on the disk.
             if oldValue.contains(.share), !pages.contains(.share) { refuse() }
+            // The same with a photo or a film for a chat that has been left before it could be shown.
+            if let now = handed, !pages.contains(where: { if case .chat(now.chat, _) = $0 { true } else { false } }) {
+                handed = nil
+                Self.takeBack(now.what.file)
+            }
         }
     }
     /// A language that somebody has written in and that is not here, or the general package: the person is asked about it.
