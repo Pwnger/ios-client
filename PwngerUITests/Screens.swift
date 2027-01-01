@@ -356,7 +356,7 @@ final class Screens: XCTestCase {
         try last(chat, "our list") { if case .checklist(let list) = $0 { list.points.count == 3 } else { false } }
 
         // A word is made bold in the menu that stands over it.
-        let entry = see(named("entry"))
+        let entry = try see(named("entry"))
         try type(ru ? "Это важно" : "Mind this", into: entry)
         entry.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).doubleTap()
         try see(named(said("format"))).tap()
@@ -664,7 +664,8 @@ final class Screens: XCTestCase {
 
     private func back() {
         let bar = app.navigationBars.firstMatch
-        try see(bar).buttons.element(boundBy: 0).tap()
+        _ = bar.waitForExistence(timeout: 30)
+        bar.buttons.element(boundBy: 0).tap()
         RunLoop.current.run(until: .now + 0.6)
     }
 }
