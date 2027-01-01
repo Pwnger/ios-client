@@ -234,7 +234,7 @@ private struct Tales: View {
         .task(id: tale.id) { if tale.state == .no { await open(tale) } }
         .onChange(of: seen, initial: true) { if seen.on, !tale.seen { core.tell { [id = talk.id] in try $0.watchStory(contact: id, story: tale.id) } } }
         .onChange(of: still) { if !photo { if still { cinema.pause() } else { cinema.play() } } }
-        .onChange(of: cinema.ends) { if !photo, !alone { go(1) } }
+        .onChange(of: cinema.ends) { if !photo, !alone, !still { go(1) } }
         // Begun anew with every change of the stories, or it would go on to one of those that were there before.
         .task(id: runs.on ? tales.map(\.id) + [tale.id] : []) {
             guard runs.on else { return }
@@ -555,12 +555,17 @@ struct AudiencePage: View {
             Section { Text(said("audience_about")).foregroundStyle(Ink.faint).bare() }
             if let now {
                 Section {
-                    Picker(said("show_to"), selection: Binding { now.all } set: { all in keep { $0.all = all } }) {
-                        Text(said("all_but")).tag(true)
-                        Text(said("only_these")).tag(false)
+                    // Not a picker: that one does not hear a tap on what was chosen a moment ago.
+                    ForEach([true, false], id: \.self) { all in
+                        Button { keep { $0.all = all } } label: {
+                            HStack {
+                                Text(said(all ? "all_but" : "only_these")).foregroundStyle(Color.primary)
+                                Spacer()
+                                if now.all == all { Image(systemName: "checkmark").transition(.scale) }
+                            }
+                        }
+                        .accessibilityAddTraits(now.all == all ? .isSelected : [])
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
                 } header: { Text(said("show_to")) } footer: { if let readers { Text(said("story_readers", Int(readers))).contentTransition(.numericText()) } }
                 Section(said("lists")) {
                     ForEach(lists, id: \.id) { list in

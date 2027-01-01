@@ -142,7 +142,7 @@ private final class Sight: Watched {
 
 /// What keeps the password of a database behind the face or the finger of its owner. There is one for each profile, by its name.
 struct Latch: Sendable {
-    enum Found: Equatable, Sendable { case password(String), refused, lost }
+    enum Found: Equatable, Sendable { case password(String), refused, lost, barred }
 
     var has: @Sendable (String) -> Bool = { _ in false }
     var keep: @Sendable (String, String) async -> Bool = { _, _ in false }
@@ -169,8 +169,15 @@ final class Core {
         didSet {
             look()
             if let viewing, pages.last != viewing.page { endViewing() }
+            // An open copy is asked about over its own page only. Nobody tells us that the question went away with it.
+            if pages.last != oldValue.last {
+                visits += 1
+                Self.takeBackAll()
+            }
         }
     }
+    /// How many times another page has come to the top.
+    @ObservationIgnored private(set) var visits = 0
     /// The database is being opened.
     private(set) var entering = false
     /// The messages are hidden until opened with the password.
@@ -326,7 +333,7 @@ final class Core {
             let old = new.replaced()
             if old { latch.forget(name) }
             start(new, left: before != departures)
-            if old { unlatchSoon() }
+            if old { if before == departures { unlatchSoon() } else { latched = latch.has(name) } }
             // The screen was left while the database was being opened: for how long, nobody has counted.
             if before != departures, settings.askAfter >= 0 { hidden = true }
             return nil
@@ -394,6 +401,7 @@ final class Core {
             }
             return await unlock(password)
         case .refused: return nil
+        case .barred: return said("latch_none", knownBy ?? "Face ID")
         case .lost:
             unfasten()
             return said("latch_lost")

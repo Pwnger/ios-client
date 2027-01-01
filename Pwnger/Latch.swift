@@ -26,7 +26,7 @@ extension Latch {
         keep: { name, password in
             SecItemDelete(item(name))
             // Seen once by the one who turns it on: that it works, and that the program may.
-            guard let context = await confirmed(),
+            guard case .success(let context) = await confirmed(),
                 let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
             else { return false }
             var secret = Data(password.utf8)
@@ -34,11 +34,19 @@ extension Latch {
             return SecItemAdd(item(name, [kSecValueData: secret, kSecAttrAccessControl: guarded, kSecUseAuthenticationContext: context]), nil) == errSecSuccess
         },
         read: { name in
-            guard let context = await confirmed() else { return .refused }
+            let context: LAContext
+            switch await confirmed() {
+            case .success(let now): context = now
+            // No face and no finger is known to the phone any more: with the last one the password has gone too.
+            case .failure(let error) where error.code == .biometryNotEnrolled: return .lost
+            // Forbidden to us in the settings of the phone.
+            case .failure(let error) where error.code == .biometryNotAvailable: return .barred
+            case .failure: return .refused
+            }
             var found: CFTypeRef?
             switch SecItemCopyMatching(item(name, [kSecReturnData: true, kSecUseAuthenticationContext: context]), &found) {
             case errSecSuccess: return (found as? Data).flatMap { String(data: $0, encoding: .utf8) }.map(Found.password) ?? .lost
-            case errSecItemNotFound: return .lost
+            case errSecItemNotFound, errSecAuthFailed: return .lost
             default: return .refused
             }
         },
@@ -49,11 +57,15 @@ extension Latch {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "latch", kSecAttrAccount: name].merging(more) { $1 } as CFDictionary
     }
 
-    /// The dialog of the system. `nil` — the person has refused, or was not recognized.
-    private static func confirmed() async -> LAContext? {
+    /// The dialog of the system.
+    private static func confirmed() async -> Result<LAContext, LAError> {
         let context = LAContext()
         context.localizedFallbackTitle = said("by_password")
-        return (try? await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: said("latch_ask"))) == true ? context : nil
+        do {
+            return try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: said("latch_ask")) ? .success(context) : .failure(LAError(.authenticationFailed))
+        } catch {
+            return .failure(error as? LAError ?? LAError(.authenticationFailed))
+        }
     }
 }
 
@@ -102,8 +114,9 @@ struct Fastening: View {
                 .padding(24)
             }
             .page(said("latch", by))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("close"), systemImage: "xmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("close"), systemImage: "xmark") { dismiss() }.disabled(busy) } }
         }
+        .interactiveDismissDisabled(busy)
         .presentationDetents([.medium, .large])
     }
 

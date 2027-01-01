@@ -100,8 +100,9 @@ struct Spotted: View {
 private extension CLLocation {
     /// What is known is replaced by something more exact or much newer.
     func beats(_ old: CLLocation?) -> Bool {
-        guard horizontalAccuracy >= 0, -timestamp.timeIntervalSinceNow < fresh else { return false }
-        return old.map { horizontalAccuracy <= $0.horizontalAccuracy || timestamp.timeIntervalSince($0.timestamp) > fresh / 2 } ?? true
+        // One from the future is of the time before the clock was put back.
+        guard horizontalAccuracy >= 0, abs(timestamp.timeIntervalSinceNow) < fresh else { return false }
+        return old.map { horizontalAccuracy <= $0.horizontalAccuracy || abs(timestamp.timeIntervalSince($0.timestamp)) > fresh / 2 } ?? true
     }
 }
 
@@ -118,6 +119,7 @@ struct Locating: View {
     /// Why it cannot be known.
     @State private var trouble: String?
     @State private var once = false
+    @State private var sent = false
 
     var body: some View {
         NavigationStack {
@@ -128,7 +130,8 @@ struct Locating: View {
                 if mayVanish { Toggle(said("once"), systemImage: "1.circle", isOn: $once).padding(.horizontal, 16).padding(.vertical, 12).background(Ink.card, in: .capsule) }
                 if trouble == nil {
                     Main(said("send"), enabled: best != nil) {
-                        guard let best else { return }
+                        guard let best, !sent else { return }
+                        sent = true
                         send(best.coordinate.latitude, best.coordinate.longitude, Int32(min(best.horizontalAccuracy.rounded(.up), 1_000_000)), once)
                         dismiss()
                     }
@@ -151,7 +154,7 @@ struct Locating: View {
         .task(id: core.away) { if !core.away { await look() } }
         // No news for a while: we may be somewhere else already.
         .task(id: Known(best: best, still: still)) {
-            guard let now = best, !still, (try? await Task.sleep(for: .seconds(max(fresh + now.timestamp.timeIntervalSinceNow, 0)))) != nil else { return }
+            guard let now = best, !still, (try? await Task.sleep(for: .seconds(min(max(fresh + now.timestamp.timeIntervalSinceNow, 0), fresh)))) != nil else { return }
             best = nil
         }
     }
@@ -166,7 +169,7 @@ struct Locating: View {
         let asking = CLServiceSession(authorization: .whenInUse)
         defer { asking.invalidate() }
         // Whoever comes back may have gone far.
-        (best, still) = (nil, false)
+        (best, still, trouble) = (nil, false, nil)
         do {
             for try await news in CLLocationUpdate.liveUpdates() {
                 trouble = news.authorizationDeniedGlobally ? "spot_off" : news.authorizationDenied || news.authorizationRestricted ? "no_spot" : nil

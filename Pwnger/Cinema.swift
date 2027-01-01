@@ -204,7 +204,7 @@ final class Cinema {
     /// How much of it has been seen, from 0 to 1.
     var part: Double { length > 0 ? min(Double(ms) / Double(length), 1) : 0 }
 
-    fileprivate func saw() { if now != nil { drawn = true } }
+    fileprivate func saw(_ which: ObjectIdentifier?) { if now != nil, which != nil, which == player.currentItem.map(ObjectIdentifier.init) { drawn = true } }
 
     @objc nonisolated private func ended(_ note: Notification) {
         let which = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
@@ -250,7 +250,9 @@ struct Projection: UIViewRepresentable {
             super.init(frame: .zero)
             (screen.player, screen.videoGravity) = (cinema.player, fill ? .resizeAspectFill : .resizeAspect)
             watch = screen.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak cinema] screen, _ in
-                if screen.isReadyForDisplay { Task { @MainActor in cinema?.saw() } }
+                guard screen.isReadyForDisplay else { return }
+                // By then another film may be in its place.
+                Task { @MainActor [which = screen.player?.currentItem.map(ObjectIdentifier.init)] in cinema?.saw(which) }
             }
         }
 

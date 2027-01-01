@@ -21,6 +21,8 @@ struct StartPage: View {
     @State private var trouble = ""
     @State private var shake = 0
     @State private var asked = false
+    /// The phone is looking at its owner.
+    @State private var asking = false
     @State private var erasing = false
     @FocusState private var at: Int?
 
@@ -107,22 +109,26 @@ struct StartPage: View {
             Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
             if now == .unlock, core.latched {
                 Button(said("latch_go", knownBy ?? "Face ID"), systemImage: knownBy == "Touch ID" ? "touchid" : "faceid", action: unlatch)
-                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering)
+                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking)
                     .opensByItself(unlatch)
             }
             if now == .restore {
                 Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
                 Papers()
             }
-            if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } }.disabled(core.entering) }
+            if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } }.disabled(core.entering || asking) }
         }
         // A large copy takes minutes.
         .awake(core.entering)
     }
 
     private func unlatch() {
-        guard !core.entering else { return }
-        Task { trouble = await core.unlatch() ?? "" }
+        guard !core.entering, !asking else { return }
+        asking = true
+        Task {
+            trouble = await core.unlatch() ?? ""
+            asking = false
+        }
     }
 
     private func erase() {
