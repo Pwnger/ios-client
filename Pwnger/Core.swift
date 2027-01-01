@@ -12,6 +12,8 @@ enum Page: Hashable {
     case media(Int64, Kept)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
+    /// The photo that a contact has set.
+    case portrait(Int64, Portrait)
     /// A film of a letter across the whole screen.
     case watch(Int64, seq: Int64, blob: Int64)
     /// A letter for one viewing, or for one hearing.
@@ -50,7 +52,7 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .watch(let id, _, _), .once(let id, _, _), .tales(let id): id
+        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .portrait(let id, _), .watch(let id, _, _), .once(let id, _, _), .tales(let id): id
         default: nil
         }
     }

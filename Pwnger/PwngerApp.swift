@@ -274,6 +274,7 @@ private struct Inside: View {
                 case .about(let id): AboutPage(id: id)
                 case .media(let chat, let kind): MediaPage(chat: chat, kind: kind)
                 case .photo(let chat, let seq, let blob): PhotoPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
+                case .portrait(_, let photo): PortraitPage(photo: photo).navigationTransition(.zoom(sourceID: photo.blob, in: space))
                 case .watch(let chat, let seq, let blob): WatchPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
                 case .once(let chat, let seq, let what): OncePage(chat: chat, seq: seq, what: what)
                 case .tales(let contact): TalesPage(contact: contact).navigationTransition(.zoom(sourceID: -contact, in: space))

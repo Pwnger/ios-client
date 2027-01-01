@@ -207,6 +207,34 @@ struct PhotoPage: View {
     }
 }
 
+/// The photo that a contact has set, across the whole screen.
+struct PortraitPage: View {
+    let photo: Portrait
+    @Environment(Core.self) private var core
+    @State private var image: CGImage?
+
+    var body: some View {
+        Dark {
+            if let image { Zoomed(image: image).ignoresSafeArea() } else { ProgressView() }
+        }
+        .safeAreaBar(edge: .bottom) { Since(photo: photo).padding(16) }
+        .task {
+            image = await core.picture(photo.blob)
+            // Another one has been set meanwhile, or none.
+            if image == nil, !Task.isCancelled { core.pages.removeAll { if case .portrait = $0 { true } else { false } } }
+        }
+    }
+}
+
+/// When a photo was set.
+struct Since: View {
+    let photo: Portrait
+
+    var body: some View {
+        Text(said("photo_since", Date(timeIntervalSince1970: Double(photo.sinceMs) / 1000).formatted(date: .long, time: .omitted))).font(.caption)
+    }
+}
+
 /// The only time a one-time letter is seen or heard. It is already gone from the disk, and with this page it goes from memory.
 struct OncePage: View {
     let chat: Int64
