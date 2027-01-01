@@ -156,6 +156,7 @@ final class Screens: XCTestCase {
         see(button("31415926535"))
         try photos(with: invitation.contact)
         try voices(with: invitation.contact)
+        try lists(with: invitation.contact)
 
         // Who it is.
         see(app.buttons["top"]).tap()
@@ -206,6 +207,41 @@ final class Screens: XCTestCase {
         file.tap()
         RunLoop.current.run(until: .now + 3)
         shot("38-saving")
+    }
+
+    private func lists(with chat: Int64) throws {
+        let ru = tongue == "ru"
+        let list = Listed(title: ru ? "В дорогу" : "For the road", points: ru ? ["Билеты", "Вода", "Карта города", "Зарядка"] : ["Tickets", "Water", "City map", "Charger"])
+        try friend.sendList(chat: chat, to: nil, list: list)
+        let here = see(button(list.title))
+        let sent = try XCTUnwrap(friend.messages(chat: chat, limit: 1).last)
+        try friend.tick(chat: chat, seq: sent.seq, point: 1, on: true)
+        // The third point, by its place: to those who do not see it the letter is a single thing.
+        here.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.34)).tap()
+        _ = try until("our tick") { try friend.messages(chat: chat, limit: 1).last?.ticks.contains { !$0.mine } == true ? true : nil }
+        RunLoop.current.run(until: .now + 1)
+        shot("39-list-in-chat")
+
+        app.buttons["attach"].tap()
+        tap("checklist")
+        for (n, word) in (ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]).enumerated() {
+            app.textFields.matching(NSPredicate(format: "placeholderValue == %@", said("point"))).element(boundBy: n).tap()
+            app.typeText(word)
+        }
+        RunLoop.current.run(until: .now + 1)
+        shot("40-new-list")
+        named("send-list").tap()
+        _ = try until("our list") { if let last = try friend.messages(chat: chat, limit: 1).last, case .checklist(let list) = last.content, list.points.count == 3 { last } else { nil } }
+
+        // A word is made bold in the menu that stands over it.
+        let entry = see(named("entry"))
+        type(ru ? "Это важно" : "Mind this", into: entry)
+        entry.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).doubleTap()
+        see(named(said("format"))).tap()
+        shot("41-format")
+        see(named(said("bold"))).tap()
+        named("send").tap()
+        _ = try until("a bold word") { if let last = try friend.messages(chat: chat, limit: 1).last, case .text(let words, _, _, _) = last.content, words.marks.first?.bold == true { last } else { nil } }
     }
 
     private func voices(with chat: Int64) throws {

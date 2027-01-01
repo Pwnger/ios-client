@@ -306,6 +306,7 @@ struct Attach: View {
     /// Takes the finished photo, and whether it is for one viewing.
     let send: (Data, Bool) async -> Bool
     let give: (Gift) -> Void
+    let list: () -> Void
     @Environment(Core.self) private var core
     @State private var choosing = false
     @State private var filing = false
@@ -321,6 +322,7 @@ struct Attach: View {
                     Button(said("gallery"), systemImage: "photo.on.rectangle") { choosing = true }
                     if Camera.here { Button(said("camera"), systemImage: "camera", action: look) }
                     Button(said("file"), systemImage: "doc") { filing = true }
+                    if talk.vanishes { Button(said("checklist"), systemImage: "checklist", action: list) }
                 } label: {
                     Image(systemName: busy ? "ellipsis" : "paperclip").contentTransition(.symbolEffect(.replace)).font(.title3).foregroundStyle(Ink.faint).frame(width: 44, height: 48).contentShape(.rect)
                 }

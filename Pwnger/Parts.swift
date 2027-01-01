@@ -171,6 +171,8 @@ struct Warning: View {
 struct Face: View {
     let talk: Talk
     let size: Double
+    /// Whether they are here now.
+    var dot = true
     @Environment(Core.self) private var core
     @State private var photo: Image?
     @Environment(\.accessibilityReduceMotion) private var still
@@ -196,7 +198,7 @@ struct Face: View {
         }
         .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
-            if online {
+            if online, dot {
                 Circle().fill(Ink.online).stroke(Ink.ground, lineWidth: size / 26).frame(width: size / 4, height: size / 4).transition(.scale)
             }
         }

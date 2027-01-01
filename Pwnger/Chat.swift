@@ -503,6 +503,7 @@ private struct Bubble: View {
                     if let site = URL(string: link.address) { Button("\(said("open")): \(link.address)") { go(site) } }
                 }
             }
+            if case .checklist(let list) = m.content, talk.reacts { ForEach(list.points.indices, id: \.self) { i in Button(list.points[i]) { core.tick(talk.id, m, i) } } }
             if m.quote != nil { Button(said("to_original")) { act(.original) } }
         }
     }
@@ -520,6 +521,11 @@ private struct Bubble: View {
         let what = if case .text(let words, _, let veiled, _) = m.content {
             // Letter for letter as long as the words it stands for.
             String(String.UnicodeScalarView((bare ? words.text : veiled).unicodeScalars.prefix(cut?.text.unicodeScalars.count ?? .max)))
+        } else if case .checklist(let list) = m.content {
+            ([m.content.gist] + list.points.indices.map { i in
+                let people = m.ticked(i)
+                return people.isEmpty ? list.points[i] : "\(list.points[i]), \(said("ticked_by", people.map(\.called).joined(separator: ", ")))"
+            }).joined(separator: ". ")
         } else {
             m.content.gist
         }
@@ -563,8 +569,10 @@ private struct Bubble: View {
                 Filed(letter: m, name: name, size: size, ready: ready, chat: talk.id).contentShape(.rect).onTapGesture { act(.open) }
                 footing
             }
+        case .checklist(let list):
+            Points(letter: m, list: list, chat: talk.id, may: talk.reacts) { footing }
         default:
-            // shortcut: text, photos, voices and files are opened here so far, of the rest the line tells what it is; the next step shows them.
+            // shortcut: text, photos, voices, files and lists are opened here so far, of the rest the line tells what it is; the next step shows them.
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Label(m.content.gist, systemImage: m.content.sign).font(.subheadline)
                 footing
@@ -599,7 +607,6 @@ private extension Content {
         case .video: "film"
         case .circle: "video.circle"
         case .spot, .place: "mappin.and.ellipse"
-        case .checklist: "checklist"
         case .sticker, .ownSticker, .pack: "face.smiling"
         default: "text.bubble"
         }
@@ -797,6 +804,7 @@ private struct Deeds: View {
             if veiled { deed("show_hidden", "eye") { act(.uncover) } }
             // What is hidden has to be uncovered first.
             if !veiled, case .text(let words, _, _, _) = letter.content { deed("copy", "doc.on.doc") { core.copy(words.text) } }
+            if case .checklist(let list) = letter.content { deed("copy", "doc.on.doc") { core.copy(list.lines) } }
             if !letter.once, letter.content.kept { deed("to_phone", "square.and.arrow.down") { act(.save) } }
             if letter.outgoing, letter.fate == .waiting {
                 deed("cancel_sending", "xmark.circle") { core.tell { [id = talk.id, seq = letter.seq] in try $0.cancelSending(chat: id, seq: seq) } }
@@ -893,12 +901,14 @@ private struct Writer: View {
     @Binding var reply: Letter?
     @Environment(Core.self) private var core
     @Environment(Player.self) private var player
-    @State private var text = ""
+    @State private var words = Words(text: "", marks: [])
     /// No writing before the draft is loaded: it would land on top of the typed text.
     @State private var ready = false
     @State private var busy = false
-    @FocusState private var here: Bool
+    @State private var here = false
+    @State private var listing = false
 
+    private var text: String { words.text }
     private var take: Take? { core.studio.take.flatMap { $0.chat == talk.id ? $0 : nil } }
     private var review: Review? { take == nil ? core.studio.reviews[talk.id] : nil }
     /// The words are being written, and nothing else.
@@ -942,25 +952,28 @@ private struct Writer: View {
         // Shown again after another page, it knows better than the database what has been typed.
         .task { if !ready { await load() } }
         .task { await core.studio.look(talk.id) }
-        .onChange(of: text) { _, now in if ready { core.keepDraft(talk.id, Words(text: now, marks: [])) } }
+        .onChange(of: words) { _, now in if ready { core.keepDraft(talk.id, now) } }
+        .sheet(isPresented: $listing) {
+            ListPage(chat: talk.id) { list in
+                let to = reply?.seq
+                guard await core.send(talk.id, to: to, list) else { return false }
+                if reply?.seq == to { reply = nil }
+                return true
+            }
+        }
     }
 
     private var entry: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            TextField(said("message"), text: $text, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($here)
-                .disabled(!ready)
-                .writingToolsBehavior(.disabled)
-                .padding(.leading, 18)
-                .padding(.trailing, text.isEmpty ? 0 : 18)
-                .padding(.vertical, 13)
-                .accessibilityIdentifier("entry")
+            Entry(words: $words, here: $here, enabled: ready)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty { Text(said("message")).foregroundStyle(Ink.faint).lineLimit(1).padding(EdgeInsets(Entry.inset)).allowsHitTesting(false).accessibilityHidden(true) }
+                }
             // With text typed there is no clip: a miss on it would lead away from the message.
-            Attach(talk: talk, shown: text.isEmpty, send: photo) { gift in
+            Attach(talk: talk, shown: text.isEmpty, send: photo, give: { gift in
                 core.studio.send(gift, talk.id, to: reply?.seq)
                 reply = nil
-            }
+            }, list: { listing = true })
         }
     }
 
@@ -996,7 +1009,7 @@ private struct Writer: View {
         // Not read: writing now would land on top of it.
         while !Task.isCancelled {
             if let draft = await core.draft(talk.id), !Task.isCancelled {
-                text = draft.text
+                words = draft
                 // The change above is no typing.
                 await Task.yield()
                 return ready = true
@@ -1028,12 +1041,12 @@ private struct Writer: View {
     private func send() {
         guard !busy else { return }
         busy = true
-        let (now, to) = (text, reply?.seq)
+        let (now, to) = (words, reply?.seq)
         Task {
             // The field is cleared only when the message is in the database.
-            if await core.send(talk.id, to: to, Words(text: now, marks: [])) {
+            if await core.send(talk.id, to: to, now) {
                 if reply?.seq == to { reply = nil }
-                if text == now { text = "" }
+                if words == now { words = Words(text: "", marks: []) }
             }
             busy = false
         }

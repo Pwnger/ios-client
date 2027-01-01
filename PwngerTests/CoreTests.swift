@@ -406,6 +406,37 @@ struct CoreTests {
         #expect(Sound.waves(Data()).allSatisfy { $0 == 0 })
         #expect(Sound.loudness(Data([0, 0x80])) == 1)
     }
+
+    @Test func aListIsWrittenAndTicked() async throws {
+        let two = try await Two.met()
+        #expect(await two.core.listDraft(two.them) == Listed(title: "", points: []))
+        var paper = Paper(nil, most: 3)
+        paper.title = " Trip "
+        paper.write(0, "Tickets")
+        paper.write(1, " ")
+        #expect(paper.lines.map(\.id) == [0, 1], "an empty line is enough")
+        paper.write(1, "Water")
+        paper.write(2, "Map")
+        #expect(paper.lines.count == 3 && paper.after(-1) == 0 && paper.after(0) == 1 && paper.after(2) == 2)
+        paper.remove(1)
+        #expect(paper.list == Listed(title: "Trip", points: ["Tickets", "Map"]) && paper.lines.last?.words == "")
+
+        // What is not sent waits, even if the program is locked in the middle of a word.
+        two.core.keepList(two.them, paper.list)
+        two.core.lock()
+        #expect(await two.core.unlock(password) == nil)
+        #expect(await two.core.listDraft(two.them) == paper.list)
+
+        #expect(await two.core.send(two.them, to: nil, paper.list))
+        #expect(await two.core.listDraft(two.them)?.kept == nil)
+        let came = try await until("the list has come") { try two.theirs().last { if case .checklist = $0.content { true } else { false } } }
+        #expect(came.content == .checklist(list: paper.list))
+        let ours = try await until("it is ours") { await two.ours().last { if case .checklist = $0.content { true } else { false } } }
+        two.core.tick(two.them, ours, 1)
+        let ticked = try await until("it is ticked there") { try two.theirs().last { !$0.ticks.isEmpty } }
+        #expect(ticked.ticked(1).map(\.mine) == [false] && ticked.ticked(0).isEmpty)
+        #expect(paper.list.lines == "Trip\n• Tickets\n• Map")
+    }
 }
 
 struct RowTests {
@@ -453,5 +484,27 @@ struct RowTests {
         #expect(letter(1, at: 0, mine: true, said("Hello")).summary.hasSuffix(": Hello"))
         #expect(letter(1, at: 0, said("Hello")).summary == "Hello")
         #expect(length(61_500) == "1:01")
+    }
+
+    @Test func looksAreGivenAndTaken() {
+        let plain = Words(text: "Не 🙂 сегодня", marks: [])
+        let word = NSRange(location: 6, length: 7)
+        let bold = plain.switched(.bold, in: word)
+        #expect(bold.marks == [Mark(6..<13, Look.bold.bit)])
+        // Half of it is bold already: all of it becomes so.
+        let wide = bold.switched(.bold, in: NSRange(location: 3, length: 10))
+        #expect(wide.marks == [Mark(3..<13, Look.bold.bit)])
+        let both = bold.switched(.hidden, in: NSRange(location: 8, length: 2))
+        #expect(both.marks.map(\.looks) == [Look.bold.bit, Look.bold.bit | Look.hidden.bit, Look.bold.bit])
+        #expect(both.switched(.hidden, in: NSRange(location: 8, length: 2)) == bold)
+        #expect(bold.switched(.bold, in: word) == plain)
+        #expect(plain.switched(.bold, in: NSRange(location: 10, length: 9)) == plain)
+
+        // Inside a marked part new letters belong to it, at its edge they do not.
+        #expect(bold.looks(typed: NSRange(location: 8, length: 0)) == Look.bold.bit)
+        #expect(bold.looks(typed: NSRange(location: 6, length: 0)) == 0)
+        #expect(bold.looks(typed: NSRange(location: 13, length: 0)) == 0)
+        #expect(bold.looks(typed: word) == Look.bold.bit)
+        #expect(bold.place(Mark(6..<14, 1)) == nil)
     }
 }
