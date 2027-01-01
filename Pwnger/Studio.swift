@@ -385,5 +385,21 @@ extension Core {
         return nil
     }
 
+    /// The same for a set of stickers.
+    func lend(_ pack: StickerPack) async -> URL? {
+        await ask { _ in
+            let (now, file) = (pack.file(), Self.lent.appending(path: "\(pack.full()).pwngerStick", directoryHint: .notDirectory))
+            Self.takeBack()
+            do {
+                try FileManager.default.createDirectory(at: Self.lent, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
+                try now.bytes.write(to: file)
+            } catch {
+                Self.takeBack()
+                throw Unread()
+            }
+            return file
+        }
+    }
+
     nonisolated static func takeBack() { try? FileManager.default.removeItem(at: lent) }
 }

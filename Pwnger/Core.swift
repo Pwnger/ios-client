@@ -163,6 +163,8 @@ final class Core {
     private(set) var exists = false
     /// How many times there was something to hide, or a chat was hidden: what was counted before is wrong now.
     private(set) var concealed = 0
+    /// Grows with every change of our stickers.
+    var sets = 0
     /// How many times the program has left the screen: what was asked for before must not show up after.
     private(set) var departures = 0
 
