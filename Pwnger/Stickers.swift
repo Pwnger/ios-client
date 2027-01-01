@@ -75,16 +75,6 @@ private func room(_ width: Int32, _ height: Int32) -> CGSize {
     return CGSize(width: wide * w / most, height: wide * h / most)
 }
 
-extension Content {
-    /// It is the whole letter, without a bubble around it.
-    var isSticker: Bool {
-        switch self {
-        case .sticker, .ownSticker: true
-        default: false
-        }
-    }
-}
-
 /// Any picture becomes a sticker, also one that moves. What the core does not read is drawn anew; so is a photo, whose turn it would not see.
 nonisolated func sticky(_ raw: Data) -> Data? {
     let source = CGImageSourceCreateWithData(raw as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
@@ -440,7 +430,10 @@ struct PackPage: View {
         case .file(let file): await Task.detached { Self.read(file) }.value
         }
         // Said already, and there is nothing to show.
-        guard let found else { return trouble.isEmpty ? dismiss() : wrong = trouble }
+        guard let found else {
+            if trouble.isEmpty { dismiss() } else { wrong = trouble }
+            return
+        }
         // A set is not shown in part: with one sticker damaged there is nothing to add or to give away.
         let bad = await Task.detached { () -> String in
             do { try found.check() } catch Trouble.Said(let message) { return message } catch { return "!" }

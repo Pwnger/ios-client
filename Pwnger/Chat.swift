@@ -39,6 +39,7 @@ struct ChatPage: View {
     @State private var pack: Shown?
     /// Somebody's sticker that may become one of ours.
     @State private var keeping: Letter?
+    @State private var seeking = false
     @Environment(Player.self) private var player
 
     init(id: Int64, at: Int64?) {
@@ -51,6 +52,7 @@ struct ChatPage: View {
             page(talk)
                 .toolbar {
                     ToolbarItem(placement: .principal) { top(talk) }
+                    ToolbarItem(placement: .topBarTrailing) { Button(said("search"), systemImage: "magnifyingglass") { withAnimation(.glide) { seeking = true } } }
                     if timer > 0 {
                         ToolbarItem(placement: .topBarTrailing) { Button(said("fading"), systemImage: "timer") { core.go(.about(id)) } }
                     }
@@ -117,7 +119,9 @@ struct ChatPage: View {
         }
         .animation(.leap, value: atEnd)
         .safeAreaBar(edge: .top) {
-            if let pin = pins.last {
+            if seeking {
+                Seek(chat: id) { aim = $0 } close: { withAnimation(.glide) { seeking = false } }.transition(.move(edge: .top).combined(with: .opacity))
+            } else if let pin = pins.last {
                 Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
             }
         }

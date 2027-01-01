@@ -199,6 +199,7 @@ struct SettingsPage: View {
     @Environment(\.openURL) private var open
     @State private var leaving = false
     @State private var duress = false
+    @State private var fastening = false
     /// The hidden chats that are about to be deleted.
     @State private var dropping: [Int64]?
 
@@ -218,10 +219,13 @@ struct SettingsPage: View {
                 Text(said("locking_about"))
             }
             Section(said("protection")) {
-                Toggle(isOn: $settings.noShots) { about("no_recording", said("no_recording_about"), "record.circle") }
-                Toggle(isOn: $settings.blur) { about("blur", said("blur_about"), "eye.slash") }
-                Button { core.go(.duress) } label: { about("duress", said(duress ? "duress_on" : "duress_off"), "exclamationmark.shield") }
-                Button { Task { dropping = await core.ask { try $0.veiled() } } } label: { about("drop_hidden", said("drop_hidden_about"), "trash") }
+                if let by = knownBy {
+                    Toggle(isOn: Binding { core.latched } set: { if $0 { fastening = true } else { core.unfasten() } }) { about(said("latch", by), said("latch_about"), by == "Touch ID" ? "touchid" : "faceid") }
+                }
+                Toggle(isOn: $settings.noShots) { about(said("no_recording"), said("no_recording_about"), "record.circle") }
+                Toggle(isOn: $settings.blur) { about(said("blur"), said("blur_about"), "eye.slash") }
+                Button { core.go(.duress) } label: { about(said("duress"), said(duress ? "duress_on" : "duress_off"), "exclamationmark.shield") }
+                Button { Task { dropping = await core.ask { try $0.veiled() } } } label: { about(said("drop_hidden"), said("drop_hidden_about"), "trash") }
             }
             Section(said("seen_by_others")) { line(.profile, "profile", "person.crop.circle") }
             Section(said("identity")) {
@@ -234,6 +238,7 @@ struct SettingsPage: View {
         }
         .page(said("settings"))
         .sheet(isPresented: $leaving) { Farewell() }
+        .sheet(isPresented: $fastening) { Fastening(duress: duress) }
         .sure(said("drop_hidden"), said("drop_hidden_sure"), said("delete"), Binding { dropping != nil } set: { if !$0 { dropping = nil } }) {
             guard let chats = dropping else { return }
             Task {
@@ -248,7 +253,7 @@ struct SettingsPage: View {
     private func about(_ title: String, _ more: String, _ icon: String) -> some View {
         Label {
             VStack(alignment: .leading) {
-                Text(said(title)).foregroundStyle(Color.primary)
+                Text(title).foregroundStyle(Color.primary)
                 Text(more).font(.caption).foregroundStyle(Ink.faint)
             }
         } icon: {
@@ -396,8 +401,10 @@ struct PasswordPage: View {
             busy = false
             if case .wrong(let what) = answer { trouble = what }
             guard answer == .done else { return }
+            // The old one lies behind the face or the finger.
+            let off = if core.latched { await !core.fasten(new) } else { false }
             // The page may be left before the answer comes, and the person still has to know which password is right now.
-            core.say(said("password_changed"))
+            core.say(said("password_changed") + (off ? ". \(said("latch_off", knownBy ?? "Face ID"))" : ""))
             if core.pages.last == .password { core.pages.removeLast() }
         }
     }
@@ -419,6 +426,7 @@ struct DuressPage: View {
             VStack(spacing: 12) {
                 Text(said("duress_about")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading)
                 Warning(said("duress_warning"))
+                if core.latched { Text(said("duress_latch", knownBy ?? "Face ID")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading) }
                 Secret(said("real_password"), $real, $at, 0)
                 Secret(said("duress"), $new, $at, 1)
                 Secret(said("duress_again"), $again, $at, 2, done: save)
@@ -447,6 +455,8 @@ struct DuressPage: View {
             busy = false
             if case .wrong(let what) = answer { trouble = what }
             guard answer == .done else { return }
+            // A face or a finger would open the real messages, and forcing one is easier than forcing a password.
+            if password != nil { core.unfasten() }
             core.say(said(password == nil ? "duress_removed" : "duress_set"))
             if core.pages.last == .duress { core.pages.removeLast() }
         }

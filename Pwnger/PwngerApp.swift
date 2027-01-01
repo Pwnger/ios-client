@@ -36,6 +36,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
             return giveBack
         }
         core.studio.listen = Microphone.open
+        core.latch = .keychain
         #if DEBUG
         // The machines of the tests have no microphone.
         if ProcessInfo.processInfo.environment["PWNGER_TONE"] != nil { core.studio.listen = tone }
@@ -143,6 +144,7 @@ struct Curtain: View {
     @State private var trouble = ""
     @FocusState private var at: Int?
     @State private var busy = false
+    @State private var typing = false
 
     var body: some View {
         ZStack {
@@ -155,9 +157,12 @@ struct Curtain: View {
                     } else if core.taken {
                         Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
                     } else if core.hidden {
-                        Secret(said("password"), $password, $at, done: open)
+                        if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, action: unlatch) }
+                        if core.latched, !typing { Quiet(said("by_password")) { typing = true } } else {
+                            Secret(said("password"), $password, $at, done: open)
+                            Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
+                        }
                         if !trouble.isEmpty { Wrong(trouble) }
-                        Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
                     }
                 }
                 .frame(maxWidth: 420)
@@ -169,10 +174,22 @@ struct Curtain: View {
         .overlay(alignment: .top) { if !core.closed { Notice(text: core.notice) } }
         // It comes at once and goes softly.
         .animation(core.closed ? nil : .glide, value: core.closed)
-        .onChange(of: core.covered) { (password, trouble) = ("", "") }
+        // The dialog of the system covers us too, and what came of it has to be seen.
+        .onChange(of: core.covered) { if core.covered { (password, trouble) = ("", "") } }
+        .onChange(of: core.hidden) { typing = false }
+        .background { if core.hidden { Color.clear.opensByItself(unlatch) } }
         .onChange(of: captured, initial: true) { core.captured = captured }
         // A field under the curtain would still take what is typed.
         .onChange(of: core.taken) { if core.taken { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
+    }
+
+    private func unlatch() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            trouble = await core.unlatch() ?? ""
+            busy = false
+        }
     }
 
     private func open() {
@@ -240,6 +257,7 @@ private struct Inside: View {
                 switch page {
                 case .chat(let id, let at): ChatPage(id: id, at: at).id(page)
                 case .about(let id): AboutPage(id: id)
+                case .media(let chat, let kind): MediaPage(chat: chat, kind: kind)
                 case .photo(let chat, let seq, let blob): PhotoPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
                 case .once(let chat, let seq, let sound): OncePage(chat: chat, seq: seq, sound: sound)
                 case .invite: InvitePage()

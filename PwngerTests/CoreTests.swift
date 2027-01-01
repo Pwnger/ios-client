@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Pwnger
@@ -436,6 +437,58 @@ struct CoreTests {
         let ticked = try await until("it is ticked there") { try two.theirs().last { !$0.ticks.isEmpty } }
         #expect(ticked.ticked(1).map(\.mine) == [false] && ticked.ticked(0).isEmpty)
         #expect(paper.list.lines == "Trip\n• Tickets\n• Map")
+    }
+
+    @Test func theFaceOpensUntilItMustNot() async throws {
+        let two = try await Two.met()
+        let core = two.core
+        // A keychain that knows its owner.
+        let kept = Mutex<[String: String]>([:])
+        core.latch = Latch(
+            has: { name in kept.withLock { $0[name] != nil } }, keep: { name, password in kept.withLock { $0[name] = password } ; return true },
+            read: { name in kept.withLock { $0[name] }.map(Latch.Found.password) ?? .lost }, forget: { name in kept.withLock { $0[name] = nil } })
+        #expect(!core.latched)
+        #expect(await core.fasten(password) && core.latched)
+
+        // Over the open database it only lifts the curtain.
+        core.settings.askAfter = 0
+        defer { core.settings.askAfter = -1 }
+        core.leave()
+        core.comeBack()
+        #expect(core.hidden)
+        #expect(await core.unlatch() == nil && !core.hidden)
+        core.lock()
+        #expect(core.byHand && core.latched)
+        #expect(await core.unlatch() == nil && core.session != nil)
+
+        // Another face was added to the phone: the keychain has dropped the password.
+        core.lock()
+        kept.withLock { $0 = [:] }
+        #expect(await core.unlatch() == said("latch_lost") && !core.latched && core.session == nil)
+
+        // The password of duress takes the real one away with the messages.
+        #expect(await core.unlock(password) == nil)
+        #expect(await core.ask(password) { try $0.setDuress(password: $1, duress: "another long password") } == .done)
+        #expect(await core.fasten(password))
+        core.lock()
+        #expect(await core.unlock("another long password") == nil)
+        #expect(kept.withLock { $0.isEmpty })
+        #expect(core.latched, "the page that is going away still shows it")
+        try await until("it is seen") { core.latched ? nil : true }
+    }
+
+    @Test func stickersGoAndStay() async throws {
+        let two = try await Two.met()
+        let sets = try #require(await two.core.ask { try $0.stickerSets() })
+        let first = try #require(sets.first?.stickers.first)
+        let gone: Void? = await two.core.ask { [id = two.them] in try $0.sendSticker(chat: id, to: nil, place: first.place) }
+        #expect(gone != nil)
+        let came = try await until("the sticker has come") { try two.theirs().last { $0.content.isSticker } }
+        guard case .sticker(let set, let number, _) = came.content else { return }
+        let reel = try #require(ourSticker(set: set, number: number))
+        let shot = try #require(reel.still(side: 72))
+        #expect(shot.picture.rgba.count == Int(shot.picture.width * shot.picture.height) * 4 && max(shot.picture.width, shot.picture.height) <= 72)
+        #expect(!Kept.allCases.contains { $0.holds(came.content) })
     }
 }
 

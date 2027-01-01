@@ -10,6 +10,7 @@ struct AboutPage: View {
         if let talk = core.talks?.first(where: { $0.id == id }) {
             Form {
                 Section { Heading(talk: talk).bare() }
+                Section { Shelves(chat: id).bare() }
                 switch talk.kind {
                 case .person(let c): if c.confirmed { Fading(id: id, ours: true) }
                 case .crowd(let g): Crowd(group: g, trouble: talk.trouble)
