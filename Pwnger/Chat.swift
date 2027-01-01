@@ -1170,7 +1170,11 @@ private struct Writer: View {
         .task { if !ready { await load() } }
         .task {
             // What is shared into the chat waits until this is known.
-            repeat { await core.studio.look(talk.id) } while !core.studio.knows(talk.id) && (try? await Task.sleep(for: .seconds(1))) != nil
+            while !Task.isCancelled {
+                await core.studio.look(talk.id)
+                if core.studio.knows(talk.id) { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
         .onChange(of: words) { _, now in if ready { core.keepDraft(talk.id, now) } }
         .sheet(isPresented: $listing) {
