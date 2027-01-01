@@ -1,0 +1,9 @@
+// The friend that the tests talk to runs in their own process.
+#include "Core.xcconfig"
+
+PRODUCT_NAME = PwngerUITests
+PRODUCT_BUNDLE_IDENTIFIER = com.pwnall.pwnger.uitests
+GENERATE_INFOPLIST_FILE = YES
+CODE_SIGN_STYLE = Manual
+TEST_TARGET_NAME = Pwnger
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @loader_path/Frameworks

@@ -1,0 +1,9 @@
+#include "Core.xcconfig"
+
+PRODUCT_NAME = Pwnger
+PRODUCT_BUNDLE_IDENTIFIER = com.pwnall.pwnger
+INFOPLIST_FILE = Config/Info.plist
+CODE_SIGN_STYLE = Manual
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+SWIFT_EMIT_LOC_STRINGS = NO

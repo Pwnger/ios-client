@@ -1,0 +1,56 @@
+# Every change is built for the phone and walked through in the simulator.
+name: CI
+on:
+  push:
+    branches: [main, app]
+  pull_request:
+  schedule:
+    - cron: '47 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  SCHEME: -project Pwnger.xcodeproj -scheme Pwnger -derivedDataPath build/xcode
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+      - run: python3 tools/words.py && tools/texts.sh --check
+      - run: tools/core.sh iphonesimulator
+      - name: Test
+        run: xcodebuild test -quiet $SCHEME -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -resultBundlePath build/test.xcresult
+      - name: Pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/test.xcresult --output-path build/shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots
+          path: build/shots
+      - run: python3 tools/coverage.py build/test.xcresult
+
+  phone:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+      - run: tools/core.sh iphoneos
+      - name: Build
+        run: xcodebuild build -quiet $SCHEME -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO

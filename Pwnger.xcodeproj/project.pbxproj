@@ -1,0 +1,383 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		50574E470000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 50574E470000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 50574E470000000000000003;
+			remoteInfo = Pwnger;
+		};
+		50574E470000000000000004 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 50574E470000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 50574E470000000000000003;
+			remoteInfo = Pwnger;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		50574E470000000000000005 /* Pwnger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pwnger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		50574E470000000000000006 /* PwngerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PwngerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		50574E470000000000000007 /* PwngerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PwngerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		50574E470000000000000008 /* Pwnger */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Pwnger;
+			sourceTree = "<group>";
+		};
+		50574E470000000000000009 /* Bridge */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Bridge;
+			sourceTree = "<group>";
+		};
+		50574E47000000000000000A /* PwngerTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PwngerTests;
+			sourceTree = "<group>";
+		};
+		50574E47000000000000000B /* PwngerUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PwngerUITests;
+			sourceTree = "<group>";
+		};
+		50574E47000000000000000C /* Config */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		50574E47000000000000000D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50574E47000000000000000E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50574E47000000000000000F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		50574E470000000000000010 = {
+			isa = PBXGroup;
+			children = (
+				50574E470000000000000008 /* Pwnger */,
+				50574E470000000000000009 /* Bridge */,
+				50574E47000000000000000A /* PwngerTests */,
+				50574E47000000000000000B /* PwngerUITests */,
+				50574E47000000000000000C /* Config */,
+				50574E470000000000000011 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		50574E470000000000000011 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				50574E470000000000000005 /* Pwnger.app */,
+				50574E470000000000000006 /* PwngerTests.xctest */,
+				50574E470000000000000007 /* PwngerUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		50574E470000000000000003 /* Pwnger */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50574E470000000000000012 /* Build configuration list for PBXNativeTarget "Pwnger" */;
+			buildPhases = (
+				50574E470000000000000013 /* Sources */,
+				50574E47000000000000000D /* Frameworks */,
+				50574E470000000000000014 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				50574E470000000000000008 /* Pwnger */,
+				50574E470000000000000009 /* Bridge */,
+			);
+			name = Pwnger;
+			productName = Pwnger;
+			productReference = 50574E470000000000000005 /* Pwnger.app */;
+			productType = "com.apple.product-type.application";
+		};
+		50574E470000000000000016 /* PwngerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50574E470000000000000017 /* Build configuration list for PBXNativeTarget "PwngerTests" */;
+			buildPhases = (
+				50574E470000000000000018 /* Sources */,
+				50574E47000000000000000E /* Frameworks */,
+				50574E470000000000000019 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				50574E470000000000000015 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				50574E47000000000000000A /* PwngerTests */,
+			);
+			name = PwngerTests;
+			productName = PwngerTests;
+			productReference = 50574E470000000000000006 /* PwngerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		50574E47000000000000001B /* PwngerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50574E47000000000000001C /* Build configuration list for PBXNativeTarget "PwngerUITests" */;
+			buildPhases = (
+				50574E47000000000000001D /* Sources */,
+				50574E47000000000000000F /* Frameworks */,
+				50574E47000000000000001E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				50574E47000000000000001A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				50574E47000000000000000B /* PwngerUITests */,
+				50574E470000000000000009 /* Bridge */,
+			);
+			name = PwngerUITests;
+			productName = PwngerUITests;
+			productReference = 50574E470000000000000007 /* PwngerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		50574E470000000000000002 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2710;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					50574E470000000000000016 = {
+						TestTargetID = 50574E470000000000000003;
+					};
+					50574E47000000000000001B = {
+						TestTargetID = 50574E470000000000000003;
+					};
+				};
+			};
+			buildConfigurationList = 50574E47000000000000001F /* Build configuration list for PBXProject "Pwnger" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				ru,
+			);
+			mainGroup = 50574E470000000000000010;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 50574E470000000000000011 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				50574E470000000000000003 /* Pwnger */,
+				50574E470000000000000016 /* PwngerTests */,
+				50574E47000000000000001B /* PwngerUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		50574E470000000000000014 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50574E470000000000000019 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50574E47000000000000001E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		50574E470000000000000013 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50574E470000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50574E47000000000000001D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		50574E470000000000000015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 50574E470000000000000003 /* Pwnger */;
+			targetProxy = 50574E470000000000000001 /* PBXContainerItemProxy */;
+		};
+		50574E47000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 50574E470000000000000003 /* Pwnger */;
+			targetProxy = 50574E470000000000000004 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		50574E470000000000000020 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = Shared-Debug.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		50574E470000000000000021 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = Shared-Release.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		50574E470000000000000022 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = App.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		50574E470000000000000023 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = App.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		50574E470000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = Tests.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		50574E470000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = Tests.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		50574E470000000000000026 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = UITests.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		50574E470000000000000027 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 50574E47000000000000000C /* Config */;
+			baseConfigurationReferenceRelativePath = UITests.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		50574E47000000000000001F /* Build configuration list for PBXProject "Pwnger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50574E470000000000000020 /* Debug */,
+				50574E470000000000000021 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		50574E470000000000000012 /* Build configuration list for PBXNativeTarget "Pwnger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50574E470000000000000022 /* Debug */,
+				50574E470000000000000023 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		50574E470000000000000017 /* Build configuration list for PBXNativeTarget "PwngerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50574E470000000000000024 /* Debug */,
+				50574E470000000000000025 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		50574E47000000000000001C /* Build configuration list for PBXNativeTarget "PwngerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50574E470000000000000026 /* Debug */,
+				50574E470000000000000027 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 50574E470000000000000002 /* Project object */;
+}

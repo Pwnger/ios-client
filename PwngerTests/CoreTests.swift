@@ -1,0 +1,221 @@
+import Foundation
+import Testing
+
+@testable import Pwnger
+
+private let password = "correct horse battery"
+
+/// Two people in one process: the one in front of the program and a friend, over the network of the tests.
+@MainActor
+private final class Two {
+    let folder = URL.temporaryDirectory.appending(path: "pwnger-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let core: Core
+    let friend: Session
+    /// The chat of the friend with us, and ours with the friend.
+    private(set) var (us, them): (Int64, Int64) = (0, 0)
+
+    private static let lab: URL = {
+        let lab = URL.temporaryDirectory.appending(path: "pwnger-lab-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+        try! FileManager.default.createDirectory(at: lab, withIntermediateDirectories: true)
+        setenv("MSGR_LAB", lab.path(percentEncoded: false), 1)
+        return lab
+    }()
+
+    init() throws {
+        _ = Self.lab
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        core = Core(folder: folder.appending(path: "ours", directoryHint: .isDirectory))
+        core.settings.askAfter = -1
+        friend = try Session.create(path: folder.appending(path: "friend").path(percentEncoded: false), password: password, words: nil)
+    }
+
+    isolated deinit {
+        core.lock()
+        friend.lock()
+    }
+
+    /// Both have the program open and know each other.
+    static func met() async throws -> Two {
+        let two = try Two()
+        #expect(await two.core.create(password, words: nil) == nil)
+        let invitation = try two.friend.invite(name: "Me")
+        two.us = invitation.contact
+        two.them = try #require(await two.core.ask { try $0.join(link: invitation.link, name: "Alice", seen: false) })
+        try await until("the contact is confirmed") { two.talk?.ready == true ? true : nil }
+        return two
+    }
+
+    var talk: Talk? { core.talks?.first { $0.id == them } }
+    func ours() async -> [Letter] { await core.ask { [them] in try $0.messages(chat: them, limit: 50) } ?? [] }
+    func theirs() throws -> [Letter] { try friend.messages(chat: us, limit: 50) }
+}
+
+/// Waits for what comes over the network.
+@MainActor @discardableResult
+private func until<T>(_ what: Comment, _ ready: @MainActor () async throws -> T?) async throws -> T {
+    for _ in 0..<300 {
+        if let got = try await ready() { return got }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    Issue.record(what)
+    throw CancellationError()
+}
+
+private func words(_ text: String) -> Words { Words(text: text, marks: []) }
+
+@Suite(.serialized) @MainActor
+struct CoreTests {
+    @Test func lettersGoBothWays() async throws {
+        let two = try await Two.met()
+        #expect(await two.core.send(two.them, to: nil, words("Hello")))
+        let came = try await until("our letter has come") { try two.theirs().first { $0.content.gist == "Hello" } }
+        try await until("it is delivered") { await two.ours().first { $0.fate == .delivered } }
+        #expect(two.talk?.last?.summary == "\(said("you")): Hello")
+
+        try two.friend.react(chat: two.us, seq: came.seq, emoji: "👍")
+        try two.friend.sendText(chat: two.us, to: came.seq, words: words("And to you"))
+        let answer = try await until("the answer has come") { await two.ours().first { !$0.outgoing } }
+        #expect(answer.quote?.content.gist == "Hello")
+        try await until("the badge is there") { two.talk?.unread == 1 ? true : nil }
+        try await until("the reaction is there") { await two.ours().first { $0.outgoing }?.reactions.first { $0.emoji == "👍" && !$0.mine } }
+
+        two.core.visit(two.them)
+        two.core.tell { [them = two.them] in try $0.markRead(chat: them, seen: answer.seq, newest: answer.seq, shown: [answer.seq]) }
+        try await until("the badge is gone") { two.talk?.unread == 0 ? true : nil }
+    }
+
+    @Test func whatIsTypedOutlivesTheLock() async throws {
+        let two = try await Two.met()
+        two.core.keepDraft(two.them, words("Not finis"))
+        #expect(await two.core.draft(two.them)?.text == "Not finis")
+        two.core.lock()
+        #expect(two.core.session == nil && two.core.talks == nil && two.core.exists)
+        #expect(await two.core.unlock("wrong") != nil)
+        // The lock waits in line with the writing, and the next opening may come before it is done.
+        try await until("it opens") { await two.core.unlock(password) == nil ? true : nil }
+        #expect(await two.core.draft(two.them)?.text == "Not finis")
+        #expect(await two.core.send(two.them, to: nil, words("Finished")))
+        #expect(await two.core.draft(two.them)?.text == "")
+    }
+
+    @Test func leavingHidesWhatIsHidden() async throws {
+        let two = try await Two.met()
+        #expect(await two.core.hide(two.them, "swordfish"))
+        try await until("the chat is hidden") { two.core.talks?.isEmpty == true ? true : nil }
+        #expect(await two.core.reveal("other") == false)
+        #expect(await two.core.reveal("swordfish"))
+        try await until("the chat is back") { two.talk }
+        two.core.visit(two.them)
+
+        two.core.leave()
+        #expect(two.core.covered && two.core.pages.isEmpty)
+        #expect(two.core.talks?.isEmpty == true)
+        #expect(await two.core.reveal("swordfish") == false)
+        two.core.comeBack()
+        #expect(!two.core.covered && !two.core.hidden)
+    }
+
+    @Test func asksForThePasswordAfterLeaving() async throws {
+        let two = try await Two.met()
+        two.core.settings.askAfter = 0
+        defer { two.core.settings.askAfter = -1 }
+        two.core.leave()
+        two.core.comeBack()
+        #expect(two.core.hidden && two.core.session != nil)
+        #expect(await two.core.uncover("wrong") != nil)
+        #expect(two.core.hidden)
+        #expect(await two.core.uncover(password) == nil)
+        #expect(!two.core.hidden)
+    }
+
+    @Test func thePasswordOfDuressErasesEverything() async throws {
+        let two = try await Two.met()
+        #expect(await two.core.ask(password) { try $0.setDuress(password: $1, duress: "under duress") } == nil)
+        two.core.settings.askAfter = 0
+        defer { two.core.settings.askAfter = -1 }
+        two.core.leave()
+        two.core.comeBack()
+        #expect(await two.core.uncover("under duress") == nil)
+        #expect(!two.core.hidden)
+        try await until("there is a new database") { two.core.talks }
+        #expect(two.core.talks?.isEmpty == true)
+    }
+
+    @Test func aChatIsErasedWithItsPages() async throws {
+        let two = try await Two.met()
+        two.core.go(.about(two.them))
+        two.core.go(.about(two.them))
+        #expect(two.core.pages.count == 1)
+        two.core.erase(try #require(two.talk))
+        try await until("it is gone") { two.core.talks?.isEmpty == true ? true : nil }
+        #expect(two.core.pages.isEmpty)
+    }
+
+    @Test func nothingIsLeftOfAnAccount() async throws {
+        let two = try await Two.met()
+        await two.core.destroy()
+        #expect(two.core.session == nil && !two.core.exists)
+        #expect(await two.core.create(password, words: nil) == nil)
+        try await until("it is empty") { two.core.talks?.isEmpty == true ? true : nil }
+    }
+
+    @Test func theNewPersonIsToldToTheCore() async throws {
+        let two = try Two()
+        two.core.me.name = "Robin"
+        two.core.me.about = "On the road"
+        #expect(await two.core.create(password, words: nil) == nil)
+        let words = try #require(two.core.fresh)
+        #expect(words.split(separator: " ").count >= 12)
+        #expect(two.core.me.name.isEmpty)
+        let card = try #require(await two.core.ask { try $0.card() })
+        #expect(card.name == "Robin" && card.about == "On the road")
+    }
+}
+
+struct RowTests {
+    private func letter(_ seq: Int64, at minutes: Int64, mine: Bool = false, lasts: Int32 = 0, _ content: Content = .joined) -> Letter {
+        Letter(
+            seq: seq, timeMs: minutes * 60_000, outgoing: mine, fate: mine ? .sent : .received, content: content, from: nil, people: 0, missed: 0,
+            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil)
+    }
+
+    private func said(_ text: String) -> Content { .text(words: Words(text: text, marks: []), links: [], veiled: text, short: nil) }
+
+    private var utc: Calendar {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        return utc
+    }
+
+    @Test func lettersOfOnePersonStickTogether() {
+        let rows = Row.all([letter(1, at: 0, said("a")), letter(2, at: 4, said("b")), letter(3, at: 9, said("c")), letter(4, at: 10, mine: true, said("d"))], utc)
+        #expect(rows.map(\.first) == [true, false, true, true])
+        #expect(rows.map(\.last) == [false, true, true, true])
+        #expect(rows.map { $0.day != nil } == [true, false, false, false])
+    }
+
+    @Test func aNewDayAndAnEventBreakTheRun() {
+        let rows = Row.all([letter(1, at: 1439, said("a")), letter(2, at: 1441, said("b")), letter(3, at: 1442), letter(4, at: 1443, said("c"))], utc)
+        #expect(rows.map(\.first) == [true, true, true, true])
+        #expect(rows.map { $0.day != nil } == [true, true, false, false])
+    }
+
+    @Test func tellsWhatHasBeenRead() {
+        let rows = Row.all([letter(1, at: 0, said("a")), letter(2, at: 1, said("b")), letter(3, at: 2, said("c"))], utc)
+        #expect(rows.news([1, 2], before: [], low: nil))
+        #expect(!rows.news([1, 2], before: [1, 2], low: 2))
+        // The same letters, and the lowest has been lower already.
+        #expect(!rows.news([1], before: [1, 2], low: 2))
+        #expect(rows.news([1, 2], before: [1, 2], low: 1))
+        #expect([Row]().news([], before: [], low: nil))
+        #expect(![Row]().news([], before: [], low: 0))
+        // The time of a disappearing letter has not started yet.
+        #expect(Row.all([letter(1, at: 0, lasts: 60, said("a"))], utc).news([1], before: [1], low: 1))
+    }
+
+    @Test func aLineForEveryLetter() {
+        #expect(letter(1, at: 0, mine: true, said("Hello")).summary.hasSuffix(": Hello"))
+        #expect(letter(1, at: 0, said("Hello")).summary == "Hello")
+        #expect(length(61_500) == "1:01")
+    }
+}

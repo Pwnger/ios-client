@@ -1,0 +1,200 @@
+import SwiftUI
+
+private let shortest = 8
+
+/// What is wrong with a new password.
+func problem(_ password: String, _ again: String) -> String? {
+    password.unicodeScalars.count < shortest ? "password_short" : password != again ? "password_differs" : nil
+}
+
+/// Sign-in: a password, a new identity, or an old one by the 24 words.
+struct StartPage: View {
+    private enum Way {
+        case unlock, create, restore
+        var title: String { self == .unlock ? "enter_password" : self == .create ? "password_new" : "restoring" }
+        var about: String { self == .unlock ? "unlock_about" : self == .create ? "password_about" : "restore_about" }
+        var go: String { self == .unlock ? "unlock" : self == .create ? "create" : "restore" }
+        var other: String { self == .unlock ? "forgot" : self == .create ? "have_words" : "create_identity" }
+    }
+
+    @Environment(Core.self) private var core
+    @State private var way: Way?
+    @State private var password = ""
+    @State private var again = ""
+    @State private var words = ""
+    @State private var trouble = ""
+    @State private var shake = 0
+    @State private var asked = false
+    @State private var erasing = false
+
+    private var now: Way { way ?? (core.exists ? .unlock : .create) }
+
+    var body: some View {
+        @Bindable var core = core
+        let first = now == .create
+        VStack(spacing: 0) {
+            // The last quarter is the password and then the words.
+            if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: core.me.step > 0 && !core.entering ? back : nil) }
+            ZStack {
+                if first, core.me.step < Me.passwordStep {
+                    Welcome(me: $core.me) { change(.restore) }
+                        .id(core.me.step)
+                        .transition(.push(from: .trailing))
+                } else {
+                    form.transition(.push(from: .trailing))
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .animation(.glide, value: core.me.step)
+            .animation(.glide, value: way)
+        }
+        .sure(said("start_over_title"), said("start_over_about"), said("delete_for_good"), $asked) { erasing = true }
+        .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing) {
+            Task {
+                await core.destroy()
+                change(nil)
+            }
+        }
+    }
+
+    private var form: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Emblem(mood: core.entering ? .seeking : .resting).frame(width: 168)
+                VStack(spacing: 10) {
+                    Text(said(now.title)).font(.loud(26)).accessibilityAddTraits(.isHeader)
+                    Text(said(now.about)).foregroundStyle(Ink.faint)
+                }
+                .multilineTextAlignment(.center)
+                VStack(spacing: 12) {
+                    if now == .restore {
+                        // Nothing that learns from what is typed may see the words.
+                        TextField(said("words_field"), text: $words, axis: .vertical)
+                            .lineLimit(3...6)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.asciiCapable)
+                            .boxed()
+                    }
+                    Secret(said("password"), $password, done: now == .unlock ? submit : nil)
+                    if now != .unlock { Secret(said("password_again"), $again, done: submit) }
+                    if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
+                    Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
+                    if now == .restore {
+                        Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
+                        Papers()
+                    }
+                    if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { change(nil) } } }
+                }
+                // A wrong password is visible without reading: the field shakes its head.
+                .keyframeAnimator(initialValue: 0.0, trigger: shake) { $0.offset(x: $1) } keyframes: { _ in
+                    KeyframeTrack {
+                        for x in [14.0, -12, 9, -6, 3, 0] { SpringKeyframe(x, duration: 0.07) }
+                    }
+                }
+            }
+            .frame(maxWidth: 420)
+            .padding(24)
+            .containerRelativeFrame(.horizontal)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .defaultScrollAnchor(.center)
+        .animation(.glide, value: trouble)
+    }
+
+    /// What was typed for one way is not carried over into another.
+    private func change(_ to: Way?) {
+        (password, again, words, trouble) = ("", "", "", "")
+        way = to
+    }
+
+    private func back() {
+        trouble = ""
+        core.me.step -= 1
+    }
+
+    private func submit() {
+        guard !core.entering else { return }
+        trouble = now == .unlock ? "" : problem(password, again).map { said($0) } ?? ""
+        Task {
+            if trouble.isEmpty {
+                trouble = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil)) ?? ""
+                if trouble.isEmpty { return change(nil) }
+            }
+            shake += 1
+        }
+    }
+}
+
+/// How far the first start has come.
+struct Steps: View {
+    let done: Double
+    let back: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let back {
+                Button(said("back"), systemImage: "chevron.backward", action: back)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .transition(.scale.combined(with: .opacity))
+            }
+            Capsule().fill(Ink.primarySoft).frame(height: 8).overlay(alignment: .leading) {
+                GeometryReader { room in Capsule().fill(Ink.primary).frame(width: room.size.width * done / 4) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(said("step_of", Int(done.rounded(.up)), 4))
+        }
+        .frame(height: 56)
+        .padding(.horizontal, 20)
+        .animation(.leap, value: done)
+    }
+}
+
+/// The 24 words of a new identity: they must be written down, and they are shown once.
+struct FreshWords: View {
+    @Environment(Core.self) private var core
+    @State private var written = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Steps(done: 4, back: nil)
+                Text(said("words_title")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                Text(said("words_about")).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
+                Worded(words: core.fresh ?? "")
+                Toggle(said("words_written"), isOn: $written).padding(.horizontal, 4)
+                Main(said("go_on"), enabled: written) { core.fresh = nil }
+            }
+            .frame(maxWidth: 480)
+            .padding(24)
+            .containerRelativeFrame(.horizontal)
+        }
+        .background(Ink.ground)
+        .interactiveDismissDisabled()
+    }
+}
+
+/// The words in two columns, each with its number. They come up one after another.
+struct Worded: View {
+    let words: String
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], spacing: 8) {
+            ForEach(Array(words.split(separator: " ").enumerated()), id: \.offset) { i, word in
+                HStack {
+                    Text("\(i + 1)").foregroundStyle(Ink.faint).font(.caption.monospacedDigit()).frame(width: 22, alignment: .trailing)
+                    Text(word).font(.body.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 10)
+                .padding(.horizontal, 8)
+                .background(Ink.card, in: .rect(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .arrives(i / 3)
+            }
+        }
+    }
+}
