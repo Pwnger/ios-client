@@ -405,8 +405,15 @@ struct ChatPage: View {
 
 extension Core {
     /// Words of a letter go to the clipboard of this phone only, and not for long.
+    /// The clipboard is emptied with the lock. What others have copied since then stays.
+    func takeBackCopied() {
+        if lent == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
+        (lent, copied) = (nil, nil)
+    }
+
     func copy(_ text: String) {
         UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)])
+        lent = UIPasteboard.general.changeCount
         say(said("copied"))
     }
 }

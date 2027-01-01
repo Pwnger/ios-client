@@ -190,6 +190,8 @@ final class Core {
     var arrived: String?
     /// Our own link that was copied last: we do not offer people their own invitation.
     @ObservationIgnored var copied: String?
+    /// The state of the clipboard after we have put something there.
+    @ObservationIgnored var lent: Int?
     private(set) var notice: String?
     /// Whose database is open or being entered.
     private(set) var profile = 1
@@ -324,18 +326,20 @@ final class Core {
             let old = new.replaced()
             if old { latch.forget(name) }
             start(new, left: before != departures)
-            // The page of the entrance is still going away, and it must not show what has happened.
-            if old {
-                Task {
-                    try? await Task.sleep(for: .seconds(1))
-                    latched = latch.has(name)
-                }
-            }
+            if old { unlatchSoon() }
             // The screen was left while the database was being opened: for how long, nobody has counted.
             if before != departures, settings.askAfter >= 0 { hidden = true }
             return nil
         case .failure(let error):
             return text(of: error)
+        }
+    }
+
+    /// The page with the password is still going away, and it must not show that the face opens nothing any more.
+    private func unlatchSoon() {
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            latched = latch.has(name)
         }
     }
 
@@ -354,10 +358,9 @@ final class Core {
 
     /// Keeps the password behind the face or the finger. It has been checked. `false` — the phone does not give that.
     func fasten(_ password: String) async -> Bool {
-        let (whose, now) = (name, session)
+        let (whose, now, before) = (name, session, departures)
         let done = await latch.keep(whose, password)
         // Its dialog still covers us for a moment, and what is said then nobody hears.
-        let before = departures
         while covered, before == departures, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         // It takes a while, and the database may have been closed or erased meanwhile.
         guard let now, session === now else {
@@ -502,10 +505,11 @@ final class Core {
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
         let before = departures
-        unfasten()
+        latch.forget(name)
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
         if before == departures || session == nil { hidden = false }
+        unlatchSoon()
         look()
         return .over
     }
@@ -781,6 +785,7 @@ final class Core {
     private func lock(keepsCover: Bool) {
         guard let old = session else { return }
         studio.close()
+        takeBackCopied()
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)
         saving?.cancel()

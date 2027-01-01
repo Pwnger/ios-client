@@ -64,7 +64,8 @@ private struct Opens: ViewModifier {
     @State private var asked: Int?
 
     func body(content: Self.Content) -> some View {
-        content.onChange(of: core.latched && !core.covered && !core.taken && !core.byHand && !core.entering, initial: true) { _, may in
+        // Either the page of the entrance or the lock over an open database: the other one may lie under it or be leaving.
+        content.onChange(of: core.latched && (core.session == nil) != core.hidden && !core.covered && !core.taken && !core.byHand && !core.entering, initial: true) { _, may in
             guard may, asked != core.departures else { return }
             asked = core.departures
             work()

@@ -112,6 +112,7 @@ struct SafetyCode: View {
     @State private var same = false
     @State private var wrong = ""
     @State private var busy = false
+    @ScaledMetric(relativeTo: .title3) private var column = 72.0
 
     var body: some View {
         // Hidden again, the chat has nothing to show here.
@@ -120,11 +121,11 @@ struct SafetyCode: View {
             Form {
                 if let c, let code {
                     Section {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 8) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: column))], spacing: 8) {
                             ForEach(Array(code.split(separator: " ").enumerated()), id: \.offset) { Text($1).font(.title3.monospacedDigit()) }
                         }
                         .accessibilityElement()
-                        .accessibilityLabel(code)
+                        .accessibilityLabel(Text(code).speechSpellsOutCharacters())
                         Text(said("code_about")).font(.subheadline).foregroundStyle(Ink.faint)
                     }
                     if !wrong.isEmpty { Warning(wrong).bare() }

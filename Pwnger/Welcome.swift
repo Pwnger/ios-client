@@ -143,6 +143,8 @@ private struct Truth: View {
     private var heading: some View { Text(said("expect")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).arrives(0) }
     private var consent: some View { Text(said("agree")).font(.caption).foregroundStyle(Ink.faint).multilineTextAlignment(.center) }
 
+    private var papers: some View { Papers { alone = false } }
+
     var body: some View {
         // With the largest letters only the button stands still: there is no room for anything else.
         let huge = type.isAccessibilitySize
@@ -158,7 +160,10 @@ private struct Truth: View {
                         ForEach(Fact.allCases) { fact in
                             row(fact).id(fact).arrives(2 + fact.rawValue)
                         }
-                        if huge { consent.padding(.top, 12) }
+                        if huge {
+                            consent.padding(.top, 12)
+                            papers
+                        }
                     }
                     .padding(.horizontal, 24)
                 }
@@ -170,8 +175,10 @@ private struct Truth: View {
             .frame(maxWidth: 528)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: 4) {
-                    if !huge { consent }
-                    Papers { alone = false }
+                    if !huge {
+                        consent
+                        papers
+                    }
                     Main(said("accept_and_go"), action: next)
                 }
                 .frame(maxWidth: 480)
@@ -245,9 +252,11 @@ enum Paper: String, Identifiable, CaseIterable {
 struct Papers: View {
     var touched: () -> Void = {}
     @State private var open: Paper?
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        HStack(spacing: 16) {
+        let room = type.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 16))
+        room {
             ForEach(Paper.allCases) { paper in
                 Button {
                     touched()
