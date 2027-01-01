@@ -2,6 +2,17 @@ import XCTest
 
 private struct Lost: Error { let what: String }
 
+/// A set by the letter of §9.9 of the specification, written without the core. All its stickers show the same picture, a strict file
+/// that was made for a letter.
+private func pack(_ name: String, _ stickers: [(word: String, emoji: [String])], of picture: Data) -> Data {
+    func text(_ t: String) -> Data { Data([UInt8(t.utf8.count)]) + Data(t.utf8) }
+    var all = Data("pwngerStick\u{1}".utf8) + [UInt8(stickers.count)] + text(name)
+    for (word, emoji) in stickers { all += [UInt8(picture.count >> 16)] + text(word) + [UInt8(emoji.count)] + emoji.map(text).joined() }
+    all += Data(count: 8192 - all.count)
+    for _ in stickers { all += picture }
+    return all
+}
+
 /// Walks through the whole app as a person does. The friend on the other side lives in the process of the test; the two meet on the
 /// network of the tests. TEST_RUNNER_TONGUE names the language, and every picture carries its name.
 @MainActor
@@ -157,11 +168,20 @@ final class Screens: XCTestCase {
         try photos(with: invitation.contact)
         try voices(with: invitation.contact)
         try lists(with: invitation.contact)
+        try stickers(with: invitation.contact)
+        try look(in: invitation.contact)
 
         // Who it is.
         see(app.buttons["top"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("14-about")
+        button("\(said("photos")): ").tap()
+        RunLoop.current.run(until: .now + 1.5)
+        shot("47-photos")
+        app.segmentedControls.buttons[said("sounds")].tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("48-sounds")
+        back()
         back()
         back()
 
@@ -207,6 +227,58 @@ final class Screens: XCTestCase {
         file.tap()
         RunLoop.current.run(until: .now + 3)
         shot("38-saving")
+    }
+
+    private func stickers(with chat: Int64) throws {
+        let sent = { [friend] in try friend!.messages(chat: chat, limit: 1).last?.content }
+        named("panel").tap()
+        RunLoop.current.run(until: .now + 1.5)
+        shot("42-smiles")
+        app.segmentedControls.buttons[said("stickers")].tap()
+        let all = try XCTUnwrap(friend.stickerSets().first).stickers
+        let first = see(app.buttons["\(all[0].about.name) \(all[0].about.emoji.joined())"].firstMatch)
+        RunLoop.current.run(until: .now + 2)
+        shot("43-stickers")
+        first.tap()
+        _ = try until("our sticker") { if case .sticker = try sent() { true } else { nil } }
+        // The only emoji in the field brings up what goes with it.
+        named("panel").tap()
+        let like = try XCTUnwrap(friend.matchingStickers(text: "👍").first).about
+        type("👍", into: named("entry"))
+        let fit = see(app.buttons["\(like.name) \(like.emoji.joined())"].firstMatch)
+        RunLoop.current.run(until: .now + 1)
+        shot("44-suggested")
+        fit.tap()
+        _ = try until("the one that was suggested") { if case .sticker(_, _, "👍") = try sent() { true } else { nil } }
+
+        // A set from the friend, made of one of their own stickers.
+        let dot = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: { $0.scale = 1; return $0 }(UIGraphicsImageRendererFormat())).pngData {
+            UIColor.systemPink.setFill()
+            $0.cgContext.fillEllipse(in: CGRect(x: 16, y: 16, width: 224, height: 224))
+        }
+        try friend.sendOwnSticker(chat: chat, to: nil, file: dot)
+        guard case .ownSticker(let blob, _, _, _, _) = try sent() else { return XCTFail("no sticker") }
+        let raw = try pack("Dots", [("Dot", ["🔴"]), ("Point", ["📍"]), ("Ball", ["🏀"])], of: friend.readFile(blob: blob, at: 0, len: Int32(friend.fileSize(blob: blob))))
+        try friend.sendSet(chat: chat, to: nil, pack: openPack(name: nil, file: raw))
+        let set = see(button(said("pack_of").replacing("%1$@", with: "Dots")))
+        RunLoop.current.run(until: .now + 2)
+        shot("45-set-in-chat")
+        set.tap()
+        see(app.buttons[said("pack_add")])
+        RunLoop.current.run(until: .now + 1)
+        shot("46-set")
+        tap("pack_add")
+        see(app.buttons[said("pack_remove")])
+        tap("close")
+    }
+
+    private func look(in chat: Int64) throws {
+        tap("search")
+        type("4816", into: see(app.textFields[said("search")]))
+        see(app.staticTexts["1/1"])
+        RunLoop.current.run(until: .now + 1.5)
+        shot("49-search")
+        app.buttons[said("close")].firstMatch.tap()
     }
 
     private func lists(with chat: Int64) throws {
