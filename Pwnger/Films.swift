@@ -527,16 +527,16 @@ struct Choosing: ViewModifier {
             .task(id: awaited) {
                 guard awaited.id != nil, awaited.free, case .chat(chat, _)? = core.pages.last else { return }
                 // Anything that begins meanwhile breaks it off.
-                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, let at = core.handed.firstIndex(where: { $0.chat == chat }) else { return }
-                switch core.handed.remove(at: at).what {
-                case .film(let film): clip = film
+                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, awaited.free, let now = core.handed.first(where: { $0.chat == chat }) else { return }
+                switch now.what {
+                case .film(let film): (clip, core.handed) = (film, core.handed.filter { $0.id != now.id })
                 case .photo(let file):
-                    busy = true
-                    Task {
-                        await take { opened(file) }
-                        Core.takeBack(file)
-                        busy = false
-                    }
+                    let image = await Task.detached { Opened(image: opened(file)) }.value.image
+                    // It keeps its place until it is open: something else may have begun meanwhile.
+                    guard !Task.isCancelled, awaited.free, core.handed.contains(where: { $0.id == now.id }) else { return }
+                    core.handed.removeAll { $0.id == now.id }
+                    Core.takeBack(file)
+                    if let image { chosen = Chosen(image: image) } else { core.say(said("damaged")) }
                 case .file: break
                 }
             }
@@ -565,7 +565,7 @@ struct Choosing: ViewModifier {
         // A circle that waits here or is being filmed is in the same player: first the person decides about it.
         let circle = !core.studio.knows(chat) || core.studio.take != nil || core.studio.reviews[chat]?.circle == true
         let mine = busy || choosing || looking || picked != nil || chosen != nil || wrapped != nil || clip != nil || over.wrappedValue
-        return Awaited(id: core.handed.first { $0.chat == chat }?.id, page: core.pages.last, free: !circle && !mine)
+        return Awaited(id: core.handed.first { $0.chat == chat }?.id, page: core.pages.last, free: !circle && !mine && !core.closed && core.above == 0 && core.lacks == nil)
     }
 
     /// The first time the system asks whether we may.

@@ -158,6 +158,7 @@ struct ChatPage: View {
             .safeAreaBar(edge: .bottom) { Bottom(talk: talk, seeking: seeking, reply: $reply, over: $over) }
             .modifier(Saving(file: $lent))
             .modifier(Mapping(at: $mapped))
+            .lies(above: covered)
             // Nothing sounds on and nothing is recorded once the chat is out of sight.
             .onDisappear {
                 // But not what the next page has begun to play by then: a voice for one viewing would be lost.
@@ -408,11 +409,11 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && !asks && core.lacks == nil && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && !covered && core.lacks == nil && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
     }
 
-    /// A question lies over the letters.
-    private var asks: Bool { mapped != nil || leaving != nil || deleting != nil || keeping != nil }
+    /// A sheet or a question of this page lies over the letters.
+    private var covered: Bool { reacting != nil || pack != nil || lent != nil || mapped != nil || leaving != nil || deleting != nil || keeping != nil }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
@@ -614,6 +615,7 @@ private struct Bubble: View {
         .onLongPressGesture(minimumDuration: 0.3) { open = true }
         .sensoryFeedback(.impact, trigger: open) { _, now in now }
         .popover(isPresented: $open) { Deeds(letter: m, talk: talk, pinned: pinned, veiled: veiled, close: { open = false }, act: act).presentationCompactAdaptation(.popover) }
+        .lies(above: open)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
@@ -1166,7 +1168,10 @@ private struct Writer: View {
         .onChange(of: plain || take?.locked == false) { _, now in if !now { here = false } }
         // Shown again after another page, it knows better than the database what has been typed.
         .task { if !ready { await load() } }
-        .task { await core.studio.look(talk.id) }
+        .task {
+            // What is shared into the chat waits until this is known.
+            repeat { await core.studio.look(talk.id) } while !core.studio.knows(talk.id) && (try? await Task.sleep(for: .seconds(1))) != nil
+        }
         .onChange(of: words) { _, now in if ready { core.keepDraft(talk.id, now) } }
         .sheet(isPresented: $listing) {
             ListPage(chat: talk.id) { list in

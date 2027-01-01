@@ -550,7 +550,10 @@ final class Studio {
         makings.append(new)
         // Given up, it is over at once, though its turn may still be far.
         let (ends, end) = AsyncStream.makeStream(of: Bool.self)
-        new.waits = { end.yield(false) }
+        new.waits = { [weak self, weak new] in
+            self?.makings.removeAll { $0 === new }
+            end.yield(false)
+        }
         defer { makings.removeAll { $0 === new } }
         var readers = known
         if chat == ours(), readers == nil {
