@@ -51,6 +51,8 @@ final class Screens: XCTestCase {
         // The machines of the tests have neither a microphone nor cameras.
         app.launchEnvironment["PWNGER_TONE"] = "1"
         app.launchEnvironment["PWNGER_CAMERA"] = "two"
+        // Another run on the same phone is asked anew.
+        for what in [XCUIProtectedResource.microphone, .camera, .location, .photos] { app.resetAuthorizationStatus(for: what) }
         app.launchArguments = ["-AppleLanguages", "(\(tongue))", "-AppleLocale", tongue == "ru" ? "ru_RU" : "en_US"]
     }
 
@@ -231,38 +233,31 @@ final class Screens: XCTestCase {
         try friend.sendText(chat: chat, to: nil, words: Words(text: "Ahoj, jak se máš?", marks: []))
         let first = try see(button("Alice: Ahoj"))
         first.press(forDuration: 1)
-        // Nothing has been downloaded yet.
+        // Nothing has been downloaded yet, and the way there is offered. The language of the phone is the own one.
         try tap("translate")
-        try see(app.buttons["tongue_own"]).tap()
-        let own = tongue == "ru" ? "ru" : "en"
-        if own == "ru" {
-            try see(app.buttons["tongue-ru"]).tap()
-            try tap("tongue_tor")
-        } else {
-            try see(app.buttons["tongue-en"]).tap()
-            try tap("done")
-        }
-        try see(app.buttons[said("tongue_add")]).tap()
+        try see(app.alerts.firstMatch)
+        shot("72-missing")
+        try tap("to_languages")
+        try see(app.buttons["take-en"])
         RunLoop.current.run(until: .now + 1)
-        shot("72-languages")
-        try type("čeština", into: app.searchFields.firstMatch)
-        try see(app.buttons["tongue-cs"]).tap()
+        shot("73-languages")
+        try see(app.buttons["take-cs"]).tap()
         try see(app.buttons[said("tongue_tor")])
         shot("73-download")
         try tap("tongue_direct")
-        try see(app.staticTexts["Čeština"])
-        RunLoop.current.run(until: .now + 3)
-        shot("74-translation")
+        try see(app.images[said("tongue_ready")].firstMatch)
         back()
+
         first.press(forDuration: 1)
         try tap("translate")
         let turned = tongue == "ru" ? "Привет, как дела?" : "Hi, how are you?"
         try see(button(turned))
 
-        // From now on by themselves.
+        // From now on by themselves, and the language has been found by itself too.
         try see(app.buttons["top"]).tap()
-        try see(button(said("translate_from"))).tap()
-        try see(app.buttons["Čeština"]).tap()
+        let name = tongue == "ru" ? "Чешский" : "Czech"
+        try see(app.switches[said("translate_new")].firstMatch).switches.firstMatch.tap()
+        try see(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)
         RunLoop.current.run(until: .now + 1)
         shot("75-chat-language")
         back()
@@ -404,7 +399,10 @@ final class Screens: XCTestCase {
         try see(app.staticTexts["1/1"])
         RunLoop.current.run(until: .now + 1.5)
         shot("49-search")
+        // The chat has gone up to the letter that was sought.
+        XCTAssertTrue(try see(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", tongue == "ru" ? "Код от двери" : "The code of the door")).firstMatch).isHittable)
         app.buttons[said("close")].firstMatch.tap()
+        try tap("to_latest")
     }
 
     private func lists(with chat: Int64) throws {

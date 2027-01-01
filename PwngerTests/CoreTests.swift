@@ -179,10 +179,10 @@ struct CoreTests {
         defer { two.core.settings.askAfter = -1 }
         two.core.leave()
         two.core.comeBack()
-        async let late = two.core.uncover(password)
+        let late = Task { await two.core.uncover(password) }
         await Task.yield()
         two.core.leave()
-        #expect(await late == nil)
+        #expect(await late.value == nil)
         two.core.comeBack()
         #expect(two.core.hidden && two.core.closed)
     }
@@ -507,7 +507,7 @@ struct CoreTests {
         core.lock()
         let keychain = core.latch
         core.latch.read = { _ in .barred }
-        #expect(await core.unlatch() == said("latch_none", "Face ID") && core.latched && core.session == nil)
+        #expect(await core.unlatch() == said("latch_none", knownBy ?? "Face ID") && core.latched && core.session == nil)
         core.latch = keychain
         #expect(await core.unlatch() == nil && core.session != nil)
 
@@ -535,11 +535,12 @@ struct CoreTests {
         let twentyFour = try #require(paper)
         // Gone from its page and back again before the copy is there: nobody waits for it any more.
         core.go(.backup)
-        async let late = core.lendBackup()
+        // Of this very actor: it has begun and waits for the disk once it is our turn again.
+        let late = Task { await core.lendBackup() }
         await Task.yield()
         core.leave(.backup)
         core.go(.backup)
-        #expect(await late == nil)
+        #expect(await late.value == nil)
         let lent = try #require(await core.lendBackup())
         #expect(lent.lastPathComponent.hasPrefix("backup-20") && lent.pathExtension == "bin")
         let kept = two.folder.appending(path: "kept.bin")
@@ -569,18 +570,20 @@ struct CoreTests {
         }
         func now(_ m: Letter) async -> Letter? { await two.ours().first { $0.seq == m.seq } }
 
-        // Nothing has been downloaded, and nothing is without a question: by hand one only gets to the page.
+        // Nothing has been downloaded, and nothing is without a question: the general package is asked about, by hand or not.
         let first = try await come("Ahoj, jak se máš?")
         #expect(first.turns)
         core.visit(chat)
         await core.turn(chat, first)
-        #expect(core.pages.last == .tongues)
-        core.leave(.tongues)
+        #expect(core.lacks == "en")
+        core.cover()
+        #expect(core.lacks == nil, "a question does not stand over the curtain")
+        core.comeBack()
 
         let offers = try #require(await core.ask { $0.tongueOffers() })
         #expect(offers.first { $0.code == "ru" }?.own ?? 0 > 0 && offers.first { $0.code == "cs" }?.read ?? 0 > 0)
-        _ = await core.ask { try $0.setTongue(code: "ru", direct: false) }
-        _ = await core.ask { try $0.addTongue(code: "cs", direct: true) }
+        _ = await core.ask { try $0.setTongue(code: "ru") }
+        _ = await core.ask { try $0.takeTongue(code: "cs", direct: true) }
         try await until("both languages are here") { await core.ask { try $0.tongues().all.count { $0.ready } } == 2 ? true : nil }
         #expect(await now(first)?.turned == Turned.no, "nobody has asked for it")
 
@@ -593,12 +596,19 @@ struct CoreTests {
         #expect(back.turned == .original && back.content.gist == "Ahoj, jak se máš?")
 
         // From now on by themselves, as soon as they are seen.
-        _ = await core.ask { try $0.setChatTongue(chat: chat, code: "cs") }
+        await core.translate(chat, true)
+        #expect(core.lacks == nil)
+        #expect(try await #require(core.ask { try $0.chatTongue(chat: chat) })?.language == "cs")
         let second = try await come("Uvidíme se večer")
         _ = await core.ask { try $0.markRead(chat: chat, seen: second.seq, newest: second.seq, shown: [first.seq, second.seq]) }
         try await until("it is translated") { await now(second)?.content.gist == "Увидимся вечером" ? true : nil }
         #expect(await now(first)?.turned == .original, "the person has said so")
         #expect(!(try #require(try two.theirs().last)).turns, "our own ones are not ours to read")
+
+        // One more language, and it is asked about where the letter is.
+        let third = try await come("Morgen habe ich frei. Fahren wir in die Berge?")
+        await core.turn(chat, third)
+        #expect(core.lacks == "de")
     }
 
     @Test func stickersGoAndStay() async throws {

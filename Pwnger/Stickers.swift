@@ -21,7 +21,6 @@ struct Sticking: View {
     @Environment(Core.self) private var core
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var reel: Moving?
     @State private var image: CGImage?
 
     var body: some View {
@@ -33,8 +32,8 @@ struct Sticking: View {
     private func play() async {
         // No sharper than this, whatever the screen is.
         let side = Int32(min(max(size.width, size.height) * scale, 320))
-        if reel == nil { reel = await open() }
-        guard let reel, !Task.isCancelled else { return }
+        // Not kept: each holds a picture of its full size, and there may be hundreds of them.
+        guard let reel = await open(), !Task.isCancelled else { return }
         if image == nil { image = await rest(reel, side) }
         guard !still, rounds > 0 || asked > 0, asked > 0 || Lanes.busy < Lanes.most else { return }
         Lanes.busy += 1
@@ -260,6 +259,7 @@ struct Shelf: View {
         .scrollPosition($place, anchor: .top)
         .safeAreaBar(edge: .bottom) { below }
         .task(id: core.sets) { if let now = await core.ask({ try $0.stickerSets() }) { withAnimation(.glide) { sets = now } } }
+        .lies(above: opened != nil || adding)
         .sheet(item: $opened) { PackPage(place: $0.place) }
         .fileImporter(isPresented: $adding, allowedContentTypes: [.data]) { if let file = try? $0.get() { opened = Shown(place: .file(file)) } }
         .sure(said("sticker_remove_sure"), said("pack_remove_about"), said("remove"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {
@@ -274,7 +274,7 @@ struct Shelf: View {
     private var below: some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal) {
-                HStack(spacing: 4) {
+                LazyHStack(spacing: 4) {
                     ForEach(sets, id: \.source) { set in
                         if let first = set.stickers.first?.place {
                             Button { withAnimation(still ? nil : .glide) { place.scrollTo(id: set.source, anchor: .top) } } label: {
@@ -288,6 +288,7 @@ struct Shelf: View {
                 .padding(.horizontal, 8)
             }
             .scrollIndicators(.hidden)
+            .frame(height: 48)
             Button(said("add_pack"), systemImage: "plus") { adding = true }.frame(width: 44, height: 44)
             Button(said("make_pack"), systemImage: "paintbrush.pointed") { if let site = URL(string: stickerMaker()) { go(site) } }.frame(width: 44, height: 44)
         }
@@ -351,6 +352,8 @@ struct PackPage: View {
     @State private var leaving = false
     @State private var passing = false
     @State private var lent: URL?
+    /// The copy that is being made for the system.
+    @State private var lending: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -363,6 +366,7 @@ struct PackPage: View {
             .modifier(Saving(file: $lent))
         }
         .task { await load() }
+        .onDisappear { lending?.cancel() }
         .task(id: Key(full: pack?.full(), sets: core.sets)) {
             guard let full = pack?.full(), let sets = await core.ask({ try $0.stickerSets() }) else { return }
             kept = sets.lazy.filter { $0.full == full }.compactMap { if case .kept(let id) = $0.source { id } else { nil } }.first ?? -1
@@ -397,12 +401,12 @@ struct PackPage: View {
         }
         Section {
             Button(said("pack_send"), systemImage: "paperplane") { passing = true }
-            Button(said("to_phone"), systemImage: "square.and.arrow.down") { 
-                Task {
-                    let new = await core.lend(pack)
-                    lent = Core.first(lent, new)
+            Button(said("to_phone"), systemImage: "square.and.arrow.down") {
+                lending = Task {
+                    guard let new = await core.lend(pack) else { return }
+                    if Task.isCancelled { Core.takeBack(new) } else { lent = Core.first(lent, new) }
                 }
-             }
+            }
             if let kept, kept >= 0 {
                 Button(said("pack_remove"), systemImage: "trash", role: .destructive) { leaving = true }.tint(Ink.error)
                     .sure(said("pack_remove_sure"), said("pack_remove_about"), said("pack_remove"), $leaving) {

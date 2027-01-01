@@ -354,10 +354,16 @@ struct ChatPage: View {
     private func reach() async {
         guard let seq = aim else { return }
         // After half a minute it is given up: the page could not be read.
-        var left = 300
+        let end = ContinuousClock.now + .seconds(30)
+        var page: Int?
         while rows?.contains(where: { $0.id == seq }) != true {
-            left -= 1
-            guard left > 0 else { return aim = nil }
+            guard .now < end else { return aim = nil }
+            // Counted anew only when a page has come without it: every letter of the chat is gone through for that.
+            guard page != rows?.count ?? -1 else {
+                guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+                continue
+            }
+            page = rows?.count ?? -1
             let depth = await core.ask { [id] in try $0.isHere(chat: id, seq: seq) ? $0.depth(chat: id, seq: seq) : 0 }
             guard !Task.isCancelled else { return }
             guard let depth, depth > 0 else {
@@ -365,8 +371,6 @@ struct ChatPage: View {
                 return aim = nil
             }
             if depth > limit { limit = depth + portion }
-            // It comes with the next reading, and that may take a while in a long chat.
-            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
         }
         withAnimation(.easeIn(duration: 0.3)) { lit = seq }
         // Once more if it is not there yet: in a long chat the places are only guessed until they have been drawn.
@@ -391,7 +395,7 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && !over && !staged && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && core.above == 0 && !over && !staged && (atEnd || place.edge != .bottom)
     }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
@@ -1064,6 +1068,8 @@ private struct Writer: View {
     private var plain: Bool { take == nil && review == nil }
     /// The button sends, whatever lies here.
     private var sends: Bool { take?.locked ?? (review != nil || !text.isBlank) }
+    /// What a tap on it would do.
+    private var meaning: String { take != nil ? "end" : review != nil ? "recording" : !text.isBlank ? "words" : core.settings.circle ? "circle" : "voice" }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -1087,7 +1093,7 @@ private struct Writer: View {
                     }
                     .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
                     Trigger(
-                        sign: sends ? "arrow.up" : core.settings.circle ? "video.fill" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, now: { take }, tap: tap,
+                        sign: sends ? "arrow.up" : core.settings.circle ? "video.fill" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, now: { take }, means: { meaning }, tap: tap,
                         hold: plain && !sends ? { record() } : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
                         .accessibilityActions { if plain, !sends { Button(said(core.settings.circle ? "to_voice" : "to_circle"), action: tap) } }
                         .accessibilityIdentifier(sends ? "send" : "mic")
@@ -1203,6 +1209,10 @@ private struct Writer: View {
 
     private func record() -> Bool {
         let circle = core.settings.circle
+        guard core.studio.reviews[talk.id]?.busy != true else {
+            core.say(said("record_wait"))
+            return false
+        }
         guard core.mayRecord(circle: circle) else { return false }
         player.stop()
         cinema.stop()

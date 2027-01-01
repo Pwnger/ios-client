@@ -396,12 +396,12 @@ nonisolated enum Press {
         return (old.width, old.width, try film.close(until: last - first))
     }
 
-    /// With the first sound that can be understood here, or without any: whether it can is known only once it is read.
+    /// With the first sound that can be understood here and is there at all, or without any: that is known only once it is read.
     private static func open(_ film: AVAsset, _ span: CMTimeRange, _ picture: AVAssetTrack, _ sounds: [AVAssetTrack]) throws -> (Spool, (data: Data, at: CMTime)?) {
         for sound in sounds {
             do {
                 let spool = try Spool(film, span, picture, sound)
-                return (spool, try spool.sound())
+                if let first = try spool.sound() { return (spool, first) }
             } catch let trouble where (trouble as? AVError)?.code != .operationInterrupted {}
         }
         return (try Spool(film, span, picture, nil), nil)
@@ -415,7 +415,10 @@ nonisolated enum Press {
             let (size, way) = try await picture.load(.naturalSize, .preferredTransform)
             var (on, off): ([AVAssetTrack], [AVAssetTrack]) = ([], [])
             for track in try await whole.loadTracks(withMediaType: .audio) { if try await track.load(.isEnabled) { on.append(track) } else { off.append(track) } }
-            return (picture, on + off, size, way, try await whole.load(.duration))
+            // One that is switched off is taken only if it is the same sound in another form: nothing else would be heard by the person.
+            let same = try await whole.load(.trackGroups).map { $0.trackIDs.map(\.int32Value) }
+            let spare = off.filter { one in same.contains { $0.contains(one.trackID) && on.map(\.trackID).contains(where: $0.contains) } }
+            return (picture, on + spare, size, way, try await whole.load(.duration))
         }
         let start = CMTime(value: order.part?.lowerBound ?? 0, timescale: 1000)
         let end = order.part.map { CMTimeMinimum(CMTime(value: $0.upperBound, timescale: 1000), length) } ?? length

@@ -1,14 +1,45 @@
 import SwiftUI
 
-/// The language letters are turned into on this phone, those they are turned from, and the files both need.
+/// The code under which the general package is asked for.
+private let general = "en"
+
+/// What both pages ask about: the language to translate into, and the way a download is to come.
+@MainActor @Observable
+private final class Asks {
+    var picking = false
+    /// A question has to wait until the list is gone.
+    var picked: Wish?
+    var wish: Wish?
+
+    /// `code` is a language of others or the general package. What is on its way may be asked for another way.
+    func take(_ code: String, _ name: String, _ now: Tongues, _ offers: [TongueOffer]) {
+        // Nothing can be downloaded before it is known for what.
+        guard let own = offers.first(where: { $0.code == now.own })?.own else { return picking = true }
+        let along = code != general && !now.all.contains(where: \.own)
+        let read = code == general ? 0 : offers.first { $0.code == code }?.read ?? 0
+        wish = Wish(name: name, size: read + (along || code == general ? own : 0), along: along) { try $0.takeTongue(code: code, direct: $1) }
+    }
+}
+
+/// A download. `along`: the general package comes with it.
+private struct Wish {
+    let name: String
+    let size: Int64
+    let along: Bool
+    let take: @Sendable (Session, Bool) throws -> Void
+}
+
+/// The name in the language of the phone.
+func called(_ code: String) -> String {
+    Locale.current.localizedString(forIdentifier: code).map { $0.prefix(1).localizedUppercase + $0.dropFirst() } ?? code
+}
+
+/// The language letters are turned into on this phone, and what has been downloaded for it.
 struct TonguesPage: View {
     @Environment(Core.self) private var core
     @State private var now: Tongues?
     @State private var offers: [TongueOffer] = []
-    @State private var picking: Wish?
-    /// A question has to wait until the list is gone.
-    @State private var picked: Taking?
-    @State private var asked: Taking?
+    @State private var asks = Asks()
     @State private var removing: TongueHere?
 
     var body: some View {
@@ -17,29 +48,28 @@ struct TonguesPage: View {
             if let now {
                 if let trouble = now.trouble { Section { Warning(trouble).bare() } }
                 Section {
-                    let own = now.all.filter(\.own)
-                    ForEach(own, id: \.code) { one in TongueFiles(tongue: one, change: { picking = .own }) { removing = one } }
-                    // None is chosen yet, or it is English, which needs no files.
-                    if own.isEmpty {
-                        Button { picking = .own } label: {
-                            Label(offers.first { $0.code == now.own }?.name ?? said("tongue_choose"), systemImage: "globe").foregroundStyle(Color.primary)
-                        }
-                        .accessibilityIdentifier("tongue_own")
+                    Button { asks.picking = true } label: {
+                        LabeledContent { Text(now.own.map(called) ?? said("tongue_choose")) } label: { Label(said("translate_into"), systemImage: "globe").foregroundStyle(Color.primary) }
                     }
-                } header: {
-                    Text(said("tongue_own"))
+                    .accessibilityIdentifier("tongue-into")
                 } footer: {
-                    Text(said("tongue_own_about"))
+                    if now.own == nil { Text(said("tongue_no_way")) }
                 }
-                if now.own != nil {
-                    Section {
-                        ForEach(now.all.filter { !$0.own }, id: \.code) { one in TongueFiles(tongue: one) { removing = one } }
-                        Button(said("tongue_add"), systemImage: "plus") { picking = .other }
-                    } header: {
-                        Text(said("tongue_others"))
-                    } footer: {
-                        Text(said("tongue_others_about"))
+                Section {
+                    if now.all.isEmpty { Text(said("tongues_none")).foregroundStyle(Ink.faint) }
+                    ForEach(now.all, id: \.place) { one in row(one, now) }
+                } header: {
+                    HStack {
+                        Text(said("tongues_here"))
+                        Spacer()
+                        Button(said("tongues_get"), systemImage: "arrow.down.circle") { core.go(.languages(nil)) }
+                            .labelStyle(.iconOnly).font(.title2).tint(Ink.primary).frame(width: 44, height: 44).contentShape(.rect)
+                            .symbolEffect(.pulse.byLayer, options: .repeat(.continuous), isActive: now.all.isEmpty)
+                            .symbolEffect(.breathe, options: .repeat(.continuous), isActive: now.all.isEmpty)
+                            .accessibilityIdentifier("tongues-get")
                     }
+                } footer: {
+                    Text(said("tongues_about"))
                 }
                 if now.all.contains(where: { !$0.ready && !$0.direct }), core.status?.link != .ready { Section { Text(said("tongue_waits")).font(.subheadline).foregroundStyle(Ink.faint).bare() } }
             }
@@ -48,98 +78,183 @@ struct TonguesPage: View {
         .animation(.glide, value: now)
         .task { await core.watch(Core.tongues) { try $0.tongues() } then: { now = $0 } }
         .task { offers = await core.ask { $0.tongueOffers() } ?? [] }
-        .sheet(item: $picking, onDismiss: { (asked, picked) = (picked, nil) }) { wish in
-            TonguePick(wish: wish, offers: fit(wish)) { picked = Taking(offer: $0, wish: wish) }
-        }
-        .alert(asked?.offer.name ?? "", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { it in
-            // English needs nothing, so there is no way to choose.
-            Button(said(it.size > 0 ? "tongue_tor" : "done")) { take(it, direct: false) }.keyboardShortcut(.defaultAction)
-            if it.size > 0 { Button(said("tongue_direct")) { take(it, direct: true) } }
-            Button(said("cancel"), role: .cancel) {}
-        } message: { it in
-            // Nothing is downloaded before the person has been told how much it is, from where it comes, and has chosen the way.
-            Text(it.size > 0 ? said("tongue_take", weight(it.size)) : said("tongue_take_nothing"))
-        }
-        .sure(said("tongue_remove", removing?.name ?? ""), said("tongue_remove_about"), said("delete"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {
+        .modifier(Questions(asks: asks, now: now, offers: offers))
+        .sure(removing.map { said("tongue_remove", name($0)) } ?? "", said(removing?.own == true ? "general_remove_about" : "tongue_remove_about"), said("delete"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {
             guard let gone = removing else { return }
-            core.tell { if gone.own { try $0.setTongue(code: nil, direct: false) } else { try $0.removeTongue(code: gone.code) } }
+            core.tell { try $0.removeTongue(code: gone.own ? general : gone.code) }
         }
     }
 
-    private func take(_ it: Taking, direct: Bool) {
-        core.tell { if it.wish == .own { try $0.setTongue(code: it.offer.code, direct: direct) } else { try $0.addTongue(code: it.offer.code, direct: direct) } }
-    }
+    private func name(_ one: TongueHere) -> String { one.own ? said("general_package") : one.name }
 
-    private func fit(_ wish: Wish) -> [TongueOffer] {
-        let here = (now?.all ?? []).filter { !$0.own }.map(\.code)
-        return offers.filter {
-            guard $0.code != now?.own, wish.size($0) != nil else { return false }
-            // To and from English everything is turned anyway.
-            return wish == .own || $0.code != "en" && !here.contains($0.code)
+    private func row(_ one: TongueHere, _ now: Tongues) -> some View {
+        let much = one.ready ? weight(one.size) : said("size_of", weight(one.got), weight(one.size))
+        return HStack {
+            Label {
+                VStack(alignment: .leading) {
+                    Text(name(one)).foregroundStyle(Color.primary)
+                    Text(one.own ? said("general_about", called(one.code), much) : much)
+                        .font(.caption.monospacedDigit()).foregroundStyle(Ink.faint).contentTransition(.numericText(value: Double(one.got)))
+                }
+            } icon: {
+                Image(systemName: one.own ? "globe" : "translate").foregroundStyle(Ink.primary)
+            }
+            Spacer()
+            if !one.ready { Way(had: one, name: name(one)) { asks.take(one.own ? general : one.code, name(one), now, offers) }.transition(.scale.combined(with: .opacity)) }
+            Button(said("tongue_remove", name(one)), systemImage: "trash") { removing = one }.labelStyle(.iconOnly).buttonStyle(.borderless).tint(Ink.faint).frame(width: 44, height: 44)
         }
     }
 }
 
-/// Whose language is being chosen.
-private enum Wish: Identifiable {
-    case own, other
-
-    var id: Self { self }
-    func size(_ offer: TongueOffer) -> Int64? { self == .own ? offer.own : offer.read }
+private extension TongueHere {
+    /// The general package may be of a language that is also here as one of others.
+    var place: String { own ? general : code }
 }
 
-private struct Taking {
-    let offer: TongueOffer
-    let wish: Wish
-
-    var size: Int64 { wish.size(offer) ?? 0 }
-}
-
-/// The files of a language: how much of them has come, and a button that deletes them.
-private struct TongueFiles: View {
-    let tongue: TongueHere
-    var change: (() -> Void)?
-    let remove: () -> Void
+/// All languages there are, each with its button. The `sought` one stands first: somebody has written in it.
+struct LanguagesPage: View {
+    let sought: String?
+    @Environment(Core.self) private var core
+    @State private var now: Tongues?
+    @State private var offers: [TongueOffer] = []
+    @State private var asks = Asks()
+    @State private var typed = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                if let change { Button(action: change) { name }.buttonStyle(.borderless) } else { name }
-                Spacer()
-                Button(said("tongue_remove", tongue.name), systemImage: "trash", action: remove).labelStyle(.iconOnly).buttonStyle(.borderless).tint(Ink.faint).frame(width: 44, height: 44)
-            }
-            if !tongue.ready {
-                ProgressView(value: Double(tongue.got), total: Double(max(tongue.size, 1))).tint(Ink.primary).animation(.glide, value: tongue.got).accessibilityHidden(true)
+        List {
+            if let now {
+                // At first the package, then the language it was all about.
+                let package = now.all.first(where: \.own), next = sought.map { package == nil ? general : $0 }
+                if let trouble = now.trouble { Section { Warning(trouble).bare() } }
+                if fits(said("general_package")) {
+                    let about = now.own.map { said("general_explained", called($0)) } ?? said("general_first")
+                    row(general, said("general_package"), about, package, next, now)
+                }
+                ForEach(found(now), id: \.offer.code) { offer, name in
+                    let title = name.localizedCaseInsensitiveCompare(offer.name) == .orderedSame ? name : "\(offer.name) · \(name)"
+                    row(offer.code, title, weight(offer.read ?? 0), now.all.first { !$0.own && $0.code == offer.code }, next, now)
+                }
             }
         }
+        .animation(.glide, value: typed)
+        .animation(.glide, value: now)
+        .overlay { if let now, !fits(said("general_package")), found(now).isEmpty { ContentUnavailableView(said("not_found"), systemImage: "magnifyingglass") } }
+        .page(said("tongues_get"))
+        .searchable(text: $typed, placement: .navigationBarDrawer(displayMode: .always), prompt: said("tongue_find"))
+        .task { await core.watch(Core.tongues) { try $0.tongues() } then: { now = $0 } }
+        .task { offers = await core.ask { $0.tongueOffers() } ?? [] }
+        .modifier(Questions(asks: asks, now: now, offers: offers))
     }
 
-    private var name: some View {
-        Label {
+    private func row(_ code: String, _ title: String, _ about: String, _ had: TongueHere?, _ next: String?, _ now: Tongues) -> some View {
+        HStack {
             VStack(alignment: .leading) {
-                Text(tongue.name).foregroundStyle(Color.primary)
-                Text(tongue.ready ? weight(tongue.size) : said("size_of", weight(tongue.got), weight(tongue.size)))
-                    .font(.caption.monospacedDigit()).foregroundStyle(Ink.faint).contentTransition(.numericText(value: Double(tongue.got)))
+                Text(title).fontWeight(code == next ? .semibold : .regular)
+                Text(about).font(.caption.monospacedDigit()).foregroundStyle(Ink.faint)
             }
-        } icon: {
-            Image(systemName: tongue.ready ? "checkmark" : "arrow.down.circle").contentTransition(.symbolEffect(.replace)).foregroundStyle(Ink.primary)
+            Spacer()
+            Way(had: had, name: title) { asks.take(code, title, now, offers) }.accessibilityIdentifier("take-\(code)")
+        }
+        .listRowBackground(code == next ? Ink.primary.opacity(0.14) : nil)
+    }
+
+    private func fits(_ name: String) -> Bool {
+        let words = typed.trimmingCharacters(in: .whitespaces)
+        return words.isEmpty || name.localizedStandardContains(words)
+    }
+
+    /// Nobody needs a translation from their own language, and English comes with the general package.
+    private func found(_ now: Tongues) -> [(offer: TongueOffer, name: String)] {
+        offers.filter { $0.read ?? 0 > 0 && $0.code != now.own }
+            .map { (offer: $0, name: called($0.code)) }
+            .filter { fits($0.offer.name) || fits($0.name) }
+            .sorted { a, b in (a.offer.code == sought) != (b.offer.code == sought) ? a.offer.code == sought : a.name.localizedStandardCompare(b.name) == .orderedAscending }
+    }
+}
+
+/// How far a language has come: a button that asks for it, a ring while it comes, and a sign that it is here.
+private struct Way: View {
+    let had: TongueHere?
+    let name: String
+    let ask: () -> Void
+
+    var body: some View {
+        ZStack {
+            if let had, had.ready {
+                Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Ink.primary).accessibilityLabel(said("tongue_ready")).transition(.scale.combined(with: .opacity))
+            } else if let had {
+                // The way that was chosen may turn out to be closed.
+                Button(action: ask) {
+                    ZStack {
+                        Circle().stroke(Ink.faint.opacity(0.25), lineWidth: 3)
+                        Circle().trim(from: 0, to: Double(had.got) / Double(max(had.size, 1))).stroke(Ink.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Image(systemName: "globe").font(.footnote).foregroundStyle(Ink.primary)
+                    }
+                    .frame(width: 28, height: 28)
+                    .animation(.glide, value: had.got)
+                }
+                .accessibilityLabel(said("tongue_way"))
+                .accessibilityValue(Text(Double(had.got) / Double(max(had.size, 1)), format: .percent.precision(.fractionLength(0))))
+                .transition(.scale.combined(with: .opacity))
+            } else {
+                Button(said("tongue_get", name), systemImage: "arrow.down.circle", action: ask).labelStyle(.iconOnly).font(.title2).tint(Ink.primary).transition(.scale.combined(with: .opacity))
+            }
+        }
+        .buttonStyle(.borderless)
+        .frame(width: 44, height: 44)
+        .animation(.glide, value: had?.ready)
+    }
+}
+
+private struct Questions: ViewModifier {
+    @Bindable var asks: Asks
+    let now: Tongues?
+    let offers: [TongueOffer]
+    @Environment(Core.self) private var core
+
+    func body(content: Self.Content) -> some View {
+        content
+            .sheet(isPresented: $asks.picking, onDismiss: { (asks.wish, asks.picked) = (asks.picked, nil) }) { TonguePick(offers: offers.filter { $0.own != nil }, own: now?.own, pick: turn) }
+            .alert(asks.wish?.name ?? "", isPresented: Binding { asks.wish != nil } set: { if !$0 { asks.wish = nil } }, presenting: asks.wish) { wish in
+                Button(said("tongue_tor")) { core.tell { try wish.take($0, false) } }.keyboardShortcut(.defaultAction)
+                Button(said("tongue_direct")) { core.tell { try wish.take($0, true) } }
+                Button(said("cancel"), role: .cancel) {}
+            } message: { wish in
+                // Nothing is downloaded before the person has been told how much it is, from where it comes, and has chosen the way.
+                Text((wish.along ? said("general_along") + "\n\n" : "") + said("tongue_take", weight(wish.size)))
+            }
+    }
+
+    /// Whoever had the general package wants the new one too, and is asked how it is to come.
+    private func turn(_ offer: TongueOffer, _ name: String) {
+        let code = offer.code
+        if code != now?.own, now?.all.contains(where: \.own) == true {
+            asks.picked = Wish(name: name, size: offer.own ?? 0, along: false) {
+                try $0.setTongue(code: code)
+                try $0.takeTongue(code: general, direct: $1)
+            }
+        } else {
+            core.tell { try $0.setTongue(code: code) }
         }
     }
 }
 
-/// A language of the list under both of its names. That of the phone stands first.
+/// The language to translate into, under both of its names. Those the person most likely understands stand first.
 private struct TonguePick: View {
-    let wish: Wish
     let offers: [TongueOffer]
-    let pick: (TongueOffer) -> Void
+    let own: String?
+    let pick: (TongueOffer, String) -> Void
+    @Environment(Core.self) private var core
     @Environment(\.dismiss) private var dismiss
     @State private var typed = ""
+    /// The list does not jump once it is known what to begin with.
+    @State private var near: [String]?
 
     var body: some View {
         NavigationStack {
             List(found, id: \.offer.code) { offer, name in
                 Button {
-                    pick(offer)
+                    pick(offer, name)
                     dismiss()
                 } label: {
                     HStack {
@@ -148,58 +263,73 @@ private struct TonguePick: View {
                             if name.localizedCaseInsensitiveCompare(offer.name) != .orderedSame { Text(name).font(.caption).foregroundStyle(Ink.faint) }
                         }
                         Spacer()
-                        if let size = wish.size(offer), size > 0 { Text(weight(size)).font(.caption.monospacedDigit()).foregroundStyle(Ink.faint) }
+                        if offer.code == own { Image(systemName: "checkmark").foregroundStyle(Ink.primary) }
                     }
                 }
                 .accessibilityIdentifier("tongue-\(offer.code)")
             }
             .animation(.glide, value: typed)
-            .overlay { if found.isEmpty { ContentUnavailableView(said("not_found"), systemImage: "magnifyingglass") } }
-            .page(said(wish == .own ? "tongue_own" : "tongue_add"))
+            .overlay { if near != nil, found.isEmpty { ContentUnavailableView(said("not_found"), systemImage: "magnifyingglass") } }
+            .page(said("translate_into"))
             .searchable(text: $typed, placement: .navigationBarDrawer(displayMode: .always), prompt: said("tongue_find"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("close"), systemImage: "xmark") { dismiss() } } }
+            .task { near = await core.ask { $0.nearTongues() } ?? [] }
         }
     }
 
     private var found: [(offer: TongueOffer, name: String)] {
-        let (ours, words) = (Locale.current.language.languageCode?.identifier, typed.trimmingCharacters(in: .whitespaces))
-        return offers.map { (offer: $0, name: Locale.current.localizedString(forIdentifier: $0.code).map { $0.prefix(1).localizedUppercase + $0.dropFirst() } ?? $0.name) }
+        guard let near else { return [] }
+        let words = typed.trimmingCharacters(in: .whitespaces)
+        func place(_ offer: TongueOffer) -> Int { near.firstIndex(of: offer.code) ?? near.count }
+        return offers.map { (offer: $0, name: called($0.code)) }
             .filter { words.isEmpty || $0.offer.name.localizedStandardContains(words) || $0.name.localizedStandardContains(words) }
-            .sorted { a, b in (a.offer.code == ours) != (b.offer.code == ours) ? a.offer.code == ours : a.name.localizedStandardCompare(b.name) == .orderedAscending }
+            .sorted { a, b in place(a.offer) != place(b.offer) ? place(a.offer) < place(b.offer) : a.name.localizedStandardCompare(b.name) == .orderedAscending }
     }
 }
 
-/// The language of the letters in this chat, if they are to be translated by themselves.
+/// Whether new letters of this chat are translated by themselves, and from which language.
 struct Translated: View {
     let chat: Int64
     @Environment(Core.self) private var core
-    @State private var all: [Tongue]?
-    @State private var now = ""
+    /// In a list, as nothing is an answer too: it is switched off.
+    @State private var now: [TongueHeard]?
 
     var body: some View {
-        Section(said("translation")) {
-            if all?.isEmpty == true {
-                Button { core.go(.tongues) } label: {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(said("tongue_set_up")).foregroundStyle(Color.primary)
-                            Text(said("tongue_set_up_about")).font(.caption).foregroundStyle(Ink.faint)
-                        }
-                    } icon: {
-                        Image(systemName: "translate")
+        Section {
+            Toggle(isOn: Binding { now?.isEmpty == false } set: { [chat] on in Task { await core.translate(chat, on) } }) {
+                Label {
+                    VStack(alignment: .leading) {
+                        Text(said("translate_new"))
+                        Text(about).font(.caption).foregroundStyle(Ink.faint)
                     }
+                } icon: {
+                    Image(systemName: "translate")
                 }
-            } else {
-                Picker(selection: Binding { now } set: { [chat] code in core.tell { try $0.setChatTongue(chat: chat, code: code.isEmpty ? nil : code) } }) {
-                    Text(said("off")).tag("")
-                    ForEach(all ?? [], id: \.code) { Text($0.name).tag($0.code) }
-                } label: {
-                    Label(said("translate_from"), systemImage: "translate")
-                }
-                .disabled(all == nil)
             }
+            .disabled(now == nil)
+            if let missing = now?.first?.missing { Button(said("tongues_get"), systemImage: "arrow.down.circle") { core.go(.languages(missing)) } }
         }
-        .task { await core.watch(Core.tongues) { try $0.readable() } then: { all = $0 } }
-        .task { await core.watch(chat) { [chat] in try $0.chatTongue(chat: chat) ?? "" } then: { now = $0 } }
+        .animation(.glide, value: now)
+        .task { await core.watch(chat, or: Core.tongues) { [chat] in try [$0.chatTongue(chat: chat)].compactMap(\.self) } then: { now = $0 } }
+    }
+
+    private var about: String {
+        let heard = now?.first
+        if let missing = heard?.missing { return missing == general ? said("general_missing") : said("tongue_missing", called(missing)) }
+        return heard?.language.map(called) ?? said("tongue_found")
+    }
+}
+
+/// Letters are in a language that is not here, or nothing is here at all: the person may go and get it.
+struct Lacking: ViewModifier {
+    @Environment(Core.self) private var core
+
+    func body(content: Self.Content) -> some View {
+        content.alert(core.lacks.map { $0 == general ? said("general_ask") : said("tongue_ask", called($0)) } ?? "", isPresented: Binding { core.lacks != nil } set: { if !$0 { core.lacks = nil } }, presenting: core.lacks) { code in
+            Button(said("to_languages")) { core.go(.languages(code)) }.keyboardShortcut(.defaultAction)
+            Button(said("cancel"), role: .cancel) {}
+        } message: { code in
+            Text(code == general ? said("general_needed") : said("tongue_needed", called(code)))
+        }
     }
 }

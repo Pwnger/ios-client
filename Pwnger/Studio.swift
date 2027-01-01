@@ -492,6 +492,7 @@ final class Studio {
         defer { now.busy = false }
         // Who sees a story is decided now, not after the reading.
         let readers = chat == ours() ? await core.inLine { try $0.whoSees() } : nil
+        guard chat != ours() || readers != nil else { return false }
         // The finger may have been quicker than the reading.
         await now.load(core)
         guard !now.damaged else {
@@ -728,7 +729,8 @@ extension Core {
     private nonisolated static let lent = URL.temporaryDirectory.appending(path: "lent", directoryHint: .isDirectory)
 
     /// Puts something where the system can move it to the place that the person names.
-    private func lend(as name: String, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
+    /// `anywhere`: the person is not asked about it, so they need not wait on the page.
+    private func lend(as name: String, anywhere: Bool = false, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
         let (before, visit) = (departures, visits)
         let place = Self.lent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let file = await ask { s -> URL in
@@ -742,14 +744,14 @@ extension Core {
             return file
         }
         // Whoever has left the page or the screen meanwhile is asked nothing when they come back.
-        if file != nil, before == departures, visit == visits { return file }
+        if file != nil, anywhere || before == departures && visit == visits { return file }
         try? FileManager.default.removeItem(at: place)
         return nil
     }
 
     /// An open copy of a file of ours.
-    func lend(_ blob: Int64, as name: String, sound: Bool = false) async -> URL? {
-        await lend(as: name) { s, file in
+    func lend(_ blob: Int64, as name: String, sound: Bool = false, anywhere: Bool = false) async -> URL? {
+        await lend(as: name, anywhere: anywhere) { s, file in
             guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else { throw Unread() }
             let to = try FileHandle(forWritingTo: file)
             defer { try? to.close() }
@@ -798,6 +800,19 @@ extension Core {
         try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
         let own = chosen.appending(path: UUID().uuidString + "." + film.pathExtension, directoryHint: .notDirectory)
         try FileManager.default.copyItem(at: film, to: own)
+        return own
+    }
+
+    /// Takes over what another program has given, under its own name.
+    nonisolated static func adopt(_ file: URL) throws -> URL {
+        let place = chosen.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+        let own = place.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
+        do { try FileManager.default.moveItem(at: file, to: own) } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: own.path(percentEncoded: false))
         return own
     }
 

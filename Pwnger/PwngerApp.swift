@@ -227,6 +227,7 @@ struct Root: View {
         }
         .animation(.glide, value: core.session == nil)
         .onOpenURL { link in
+            if link.isFileURL { return core.offer(link) }
             core.arrived = link.absoluteString
             if core.session != nil { core.go(.open) }
         }
@@ -282,8 +283,10 @@ private struct Inside: View {
                 case .roster(let id): RosterPage(id: id)
                 case .backup: BackupPage()
                 case .tongues: TonguesPage()
+                case .languages(let sought): LanguagesPage(sought: sought)
                 case .invite: InvitePage()
                 case .open: OpenPage()
+                case .share: SharePage()
                 case .newGroup: NewGroupPage()
                 case .newChannel: NewChannelPage()
                 case .link: LinkPage().navigationTransition(.zoom(sourceID: HomePage.beacon, in: space))
@@ -299,8 +302,12 @@ private struct Inside: View {
         }
         .environment(\.flights, space)
         .fullScreenCover(isPresented: Binding { core.fresh != nil } set: { if !$0 { core.fresh = nil } }) { FreshWords() }
-        .task { if core.arrived != nil { core.go(.open) } }
+        .task {
+            if core.arrived != nil { core.go(.open) }
+            if !core.offered.isEmpty { core.go(.share) }
+        }
         .modifier(OnAir())
+        .modifier(Lacking())
         .onChange(of: core.closed) {
             guard core.closed else { return }
             cinema.pause()
