@@ -967,7 +967,7 @@ private struct Writer: View {
         HStack(alignment: .bottom, spacing: 0) {
             Entry(words: $words, here: $here, enabled: ready)
                 .overlay(alignment: .topLeading) {
-                    if text.isEmpty { Text(said("message")).foregroundStyle(Ink.faint).lineLimit(1).padding(EdgeInsets(Entry.inset)).allowsHitTesting(false).accessibilityHidden(true) }
+                    if text.isEmpty { Text(said("message")).foregroundStyle(Ink.faint).lineLimit(1).padding(Entry.inset).allowsHitTesting(false).accessibilityHidden(true) }
                 }
             // With text typed there is no clip: a miss on it would lead away from the message.
             Attach(talk: talk, shown: text.isEmpty, send: photo, give: { gift in

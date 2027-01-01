@@ -224,9 +224,10 @@ final class Screens: XCTestCase {
 
         app.buttons["attach"].tap()
         tap("checklist")
-        for (n, word) in (ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]).enumerated() {
+        let food = ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]
+        for n in food.indices {
             app.textFields.matching(NSPredicate(format: "placeholderValue == %@", said("point"))).element(boundBy: n).tap()
-            app.typeText(word)
+            app.typeText(food[n])
         }
         RunLoop.current.run(until: .now + 1)
         shot("40-new-list")

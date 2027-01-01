@@ -410,7 +410,7 @@ struct CoreTests {
     @Test func aListIsWrittenAndTicked() async throws {
         let two = try await Two.met()
         #expect(await two.core.listDraft(two.them) == Listed(title: "", points: []))
-        var paper = Paper(nil, most: 3)
+        var paper = Sheaf(nil, most: 3)
         paper.title = " Trip "
         paper.write(0, "Tickets")
         paper.write(1, " ")

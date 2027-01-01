@@ -142,7 +142,7 @@ struct ListPage: View {
     let send: (Listed) async -> Bool
     @Environment(Core.self) private var core
     @Environment(\.dismiss) private var dismiss
-    @State private var paper: Paper?
+    @State private var paper: Sheaf?
     @State private var busy = false
     @FocusState private var at: Int?
 
@@ -183,7 +183,7 @@ struct ListPage: View {
         .task {
             while paper == nil, !Task.isCancelled {
                 // Not read: writing now would land on top of it.
-                if let old = await core.listDraft(chat) { paper = Paper(old, most: Int(mostPoints())) } else { try? await Task.sleep(for: .seconds(1)) }
+                if let old = await core.listDraft(chat) { paper = Sheaf(old, most: Int(mostPoints())) } else { try? await Task.sleep(for: .seconds(1)) }
             }
             at = paper?.lines.last?.id
         }

@@ -276,7 +276,7 @@ extension Listed {
 }
 
 /// A list that is being written. There is always an empty line at its end, until there is no more room.
-struct Paper: Equatable {
+struct Sheaf: Equatable {
     /// Each line keeps its number: otherwise taking one away would move the words under the cursor.
     struct Line: Identifiable, Equatable {
         let id: Int

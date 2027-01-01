@@ -8,7 +8,7 @@ struct Entry: UIViewRepresentable {
     @Binding var here: Bool
     let enabled: Bool
 
-    static let inset = UIEdgeInsets(top: 13, left: 18, bottom: 13, right: 18)
+    static let inset = EdgeInsets(top: 13, leading: 18, bottom: 13, trailing: 18)
     private static let lines = 6.0
 
     func makeCoordinator() -> Hand { Hand(self) }
@@ -17,7 +17,7 @@ struct Entry: UIViewRepresentable {
         let field = UITextView()
         field.delegate = context.coordinator
         field.backgroundColor = .clear
-        field.textContainerInset = Self.inset
+        field.textContainerInset = UIEdgeInsets(top: Self.inset.top, left: Self.inset.leading, bottom: Self.inset.bottom, right: Self.inset.trailing)
         field.textContainer.lineFragmentPadding = 0
         // No words of ours go to a model of the system, and no pictures come from one.
         field.writingToolsBehavior = .none
