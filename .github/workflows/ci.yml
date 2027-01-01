@@ -23,14 +23,22 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: disguise/go.mod
+          cache-dependency-path: disguise/go.sum
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: core
           cache-on-failure: true
       - run: python3 tools/words.py && tools/texts.sh --check
+      - run: cd disguise && go vet ./... && go test ./...
       - run: tools/core.sh iphonesimulator
       - name: Test
         run: xcodebuild test -quiet $SCHEME -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -resultBundlePath build/test.xcresult
+      - name: What failed
+        if: failure()
+        run: xcrun xcresulttool get test-results summary --path build/test.xcresult
       - name: Pictures
         if: always()
         run: xcrun xcresulttool export attachments --path build/test.xcresult --output-path build/shots
@@ -49,6 +57,10 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: disguise/go.mod
+          cache-dependency-path: disguise/go.sum
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: core

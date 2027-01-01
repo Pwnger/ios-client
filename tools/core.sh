@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the core for the iPhone and writes its Swift bindings.
+# Builds the core for the iPhone, with the disguises of bridges, and writes its Swift bindings. Needs Go.
 #   tools/core.sh iphonesimulator   for the simulator, with the network of the tests
 #   tools/core.sh iphoneos          for a phone
 set -eu
@@ -12,6 +12,7 @@ iphoneos) target=aarch64-apple-ios features= ;;
 *) sed -n '2,4s/^# //p' "$0" && exit 1 ;;
 esac
 export IPHONEOS_DEPLOYMENT_TARGET=$(sed -n 's/^IPHONEOS_DEPLOYMENT_TARGET = //p' Config/Shared.xcconfig)
+tools/disguise.sh "$platform"
 cd core
 rustup target add "$target"
 cargo rustc --locked --release -p msgr-bridge --lib --crate-type staticlib --target "$target" ${features:+--features $features}

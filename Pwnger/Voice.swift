@@ -229,6 +229,7 @@ struct Waves: View {
             }
         }
         .foregroundStyle(Ink.primary)
+        .alike()
         .onChange(of: bars.contains { $0 > 0 }, initial: true) { _, here in withAnimation(.spring(duration: 0.8, bounce: 0.35)) { grown = here ? 1 : 0 } }
         .accessibilityHidden(true)
     }
@@ -418,6 +419,7 @@ private struct Trimmer: View {
             }
             .coordinateSpace(.named("trim"))
         }
+        .alike()
     }
 
     private func chosen(_ wide: Double, outside: Double) -> some View {
@@ -441,6 +443,7 @@ private struct Trimmer: View {
             .accessibilityValue(length(Int64(part * Double(review.ms))))
             .accessibilityAdjustableAction { way in
                 let step = Double(Take.shortest) / Double(max(review.ms, 1))
+                if on { halt() }
                 move(part + (way == .increment ? step : -step))
             }
     }
@@ -476,6 +479,10 @@ struct Trigger: View {
     let sign: String
     let label: String
     let take: Take?
+    /// The recording as it is this moment: a touch goes on with the closures it began with, and `take` was still nil then.
+    let now: () -> Take?
+    /// What a tap would do this moment.
+    let means: () -> String
     let tap: () -> Void
     /// Begins to record under the finger; `false` — it cannot now. Without it the button is an ordinary one.
     var hold: (() -> Bool)?
@@ -498,10 +505,9 @@ struct Trigger: View {
             .glassEffect(.regular.tint(take == nil ? Ink.primary : Ink.signal).interactive(), in: Blob(.circle, .cookie7, part: take == nil ? 0 : 1))
             .scaleEffect((held ? 1.35 : 1) + loud * 0.16)
             .contentShape(.circle)
-            .gesture(Touch(what: sign, tap: tap, hold: hold, moved: slide) { how in
+            .gesture(Touch(what: { means() }, tap: tap, hold: hold, moved: slide) { how in
                 withAnimation(.leap) { lift = 0 }
-                // Asked now: since the last drawing the recording may have begun or been locked.
-                if take?.locked != true { release(how) }
+                if now()?.locked != true { release(how) }
             })
             .overlay(alignment: .bottom) { if held { LockHint(lift: lift).offset(y: -72 - lift * 32).transition(.scale(scale: 0.4, anchor: .bottom).combined(with: .opacity)) } }
             .animation(.leap, value: take == nil)
@@ -515,7 +521,7 @@ struct Trigger: View {
     }
 
     private func slide(_ up: Double) {
-        guard let take, !take.locked else { return }
+        guard let take = now(), !take.locked else { return }
         lift = min(max(up / Self.lifted, 0), 1)
         guard lift == 1 else { return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
@@ -527,7 +533,7 @@ struct Trigger: View {
 /// A tap, or a finger that stays. One recognizer for both, or the end of a long touch would be a tap as well.
 private struct Touch: UIGestureRecognizerRepresentable {
     /// What the button means. Between a finger going down and up it may turn into another one: that was not what was tapped.
-    let what: String
+    let what: () -> String
     let tap: () -> Void
     let hold: (() -> Bool)?
     let moved: (Double) -> Void
@@ -551,10 +557,10 @@ private struct Touch: UIGestureRecognizerRepresentable {
         switch touch.state {
         case .began:
             // By the window: with the keyboard gone the button itself moves.
-            (finger.from, finger.what, finger.holds) = (touch.location(in: nil).y, what, false)
+            (finger.from, finger.what, finger.holds) = (touch.location(in: nil).y, what(), false)
             finger.waiting = hold.map { hold in
                 Task {
-                    guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled else { return }
+                    guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled, finger.what == what() else { return }
                     // Whatever comes of it, that was no tap.
                     finger.what = ""
                     guard hold() else { return }
@@ -566,7 +572,7 @@ private struct Touch: UIGestureRecognizerRepresentable {
         case .ended:
             finger.waiting?.cancel()
             let inside = touch.view.map { $0.bounds.insetBy(dx: -24, dy: -24).contains(touch.location(in: $0)) } ?? false
-            if finger.holds { ended(.send) } else if inside, finger.what == what { tap() }
+            if finger.holds { ended(.send) } else if inside, finger.what == what() { tap() }
         case .cancelled, .failed:
             finger.waiting?.cancel()
             if finger.holds { ended(.keep) }
@@ -625,15 +631,15 @@ struct Listening: View {
                 let (sound, drawn) = await core.ask({ s in
                     let sound = try s.voice(blob: blob)
                     return (sound, Sound.waves(sound))
-                }), !Task.isCancelled, !core.closed
+                }), !Task.isCancelled
             else {
                 // The music of another program may go on, if nothing of ours has begun meanwhile.
                 if player.playing == nil, core.studio.take == nil { Player.quiet() }
                 return core.leave(page)
             }
             (bars, heard) = (drawn, (blob, sound))
-            // Broken off before it began, it waits for the person.
-            if player.breaks == breaks { play() }
+            // Broken off before it began, or behind the curtain, it waits for the person: it cannot be opened again.
+            if player.breaks == breaks, !core.closed { play() }
         }
         .onChange(of: player.ended) { if player.ended { core.leave(page) } }
         .onDisappear {

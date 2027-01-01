@@ -85,6 +85,7 @@ struct Points<Foot: View>: View {
         }
         .frame(minWidth: 220)
         .animation(.leap, value: letter.ticks)
+        .lies(above: asked != nil)
         .sheet(item: $asked) { People(point: list.points[$0.id], people: letter.ticked($0.id)) }
     }
 }

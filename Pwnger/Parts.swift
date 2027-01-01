@@ -131,6 +131,9 @@ extension View {
         onChange(of: on, initial: true) { UIApplication.shared.isIdleTimerDisabled = on }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
+    /// A sheet from somewhere inside a chat: the letters under it are not being read.
+    func lies(above on: Bool) -> some View { modifier(Above(on: on)) }
+
     /// A question before what cannot be undone.
     func sure(_ title: String, _ text: String, _ yes: String, _ asked: Binding<Bool>, then: @escaping () -> Void) -> some View {
         confirmationDialog(title, isPresented: asked, titleVisibility: .visible) {
@@ -139,6 +142,21 @@ extension View {
         } message: {
             Text(text)
         }
+    }
+}
+
+private struct Above: ViewModifier {
+    let on: Bool
+    @Environment(Core.self) private var core
+    @State private var counted = false
+
+    func body(content: Self.Content) -> some View {
+        content.onChange(of: on, initial: true) { count(on) }.onDisappear { count(false) }
+    }
+
+    private func count(_ now: Bool) {
+        if now != counted { core.above += now ? 1 : -1 }
+        counted = now
     }
 }
 
@@ -261,3 +279,9 @@ extension Core {
 
 /// A finished picture does not change, and any thread may have it.
 private struct Plate: @unchecked Sendable { let image: CGImage? }
+
+extension View {
+    /// Photos, films and recordings run the same way in every language, and a finger is measured from the left everywhere:
+    /// nothing in here is mirrored for those who write from the right.
+    func alike() -> some View { environment(\.layoutDirection, .leftToRight) }
+}

@@ -151,6 +151,7 @@ private struct Window<Inner: View>: View {
             let side = room.size.width - 16
             inner(side).frame(width: spot.half * 2 * side, height: spot.half * 2 * side).position(x: 8 + spot.x * side, y: 8 + spot.y * side)
         }
+        .alike()
     }
 }
 
@@ -214,6 +215,7 @@ private struct Screening: View {
                 }
             }
         }
+        .alike()
     }
 
     /// Pulled out of the window it makes it bigger.
@@ -328,7 +330,7 @@ struct Premiere: View {
             .task {
                 guard blob == nil else { return }
                 blob = await core.view(page)
-                if let blob { cinema.open(blob) } else { core.leave(page) }
+                if let blob { cinema.open(blob, play: !core.closed) } else { core.leave(page) }
             }
             .onDisappear { if let blob { cinema.close(Cinema.place(blob)) } }
     }
@@ -338,7 +340,7 @@ extension Core {
     /// The film goes to the gallery of the phone, where it is encrypted no more.
     func save(film blob: Int64) async {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
-        guard let file = await lend(blob, as: "\(UUID().uuidString).mp4") else { return }
+        guard let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
         defer { Self.takeBack(file) }
         do {
             try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
@@ -519,6 +521,21 @@ struct Choosing: ViewModifier {
                     if !Task.isCancelled { if kind == .sticker { await wrap(raw) } else { await take(raw) } }
                 }
                 (busy, picked) = (false, nil)
+            }
+            // What another program has given to this chat.
+            .task(id: core.handed?.id) {
+                guard let now = core.handed, now.chat == chat else { return }
+                // While one page is flying in, the system shows no other.
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                switch now.what {
+                case .film(let film): clip = film
+                case .photo(let file):
+                    await take(await Task.detached { try? Data(contentsOf: file) }.value)
+                    Core.takeBack(file)
+                case .file: break
+                }
+                core.handed = nil
             }
             // While one page is leaving, the system shows no other.
             .fullScreenCover(isPresented: $looking, onDismiss: {

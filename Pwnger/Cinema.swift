@@ -170,7 +170,10 @@ final class Cinema {
             // At the end it begins again.
             let end = span?.to ?? item.duration
             if end.isNumeric, item.currentTime() >= end - CMTime(value: 1, timescale: 20) { await item.seek(to: span?.from ?? .zero, toleranceBefore: .zero, toleranceAfter: .zero) }
-            if playing, player.currentItem === item { player.play() }
+            guard player.currentItem === item else { return }
+            // The curtain has closed meanwhile.
+            if core.closed { playing = false }
+            if playing { player.play() }
         }
     }
 

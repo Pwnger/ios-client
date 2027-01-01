@@ -1,4 +1,4 @@
 // The core, made by tools/core.sh.
 SWIFT_INCLUDE_PATHS = $(SRCROOT)/build/include
 LIBRARY_SEARCH_PATHS = $(SRCROOT)/build/$(PLATFORM_NAME)
-OTHER_LDFLAGS = $(inherited) -lmsgr -lc++ -liconv -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation
+OTHER_LDFLAGS = $(inherited) -lmsgr -ldisguise -lc++ -liconv -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation

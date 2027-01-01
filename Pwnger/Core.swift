@@ -29,6 +29,8 @@ enum Page: Hashable {
     case roster(Int64?)
     case invite
     case open
+    /// Who the files of another program are for.
+    case share
     case newGroup
     case newChannel
     case link
@@ -42,6 +44,8 @@ enum Page: Hashable {
     case backup
     /// The languages that are translated on this phone.
     case tongues
+    /// Those to download. Somebody has written in this one.
+    case languages(String?)
 
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
@@ -54,7 +58,12 @@ enum Page: Hashable {
     var isOnce: Bool { if case .once = self { true } else { false } }
 
     /// Says nothing of any chat, so it stays when the hidden ones are hidden again.
-    var outlives: Bool { self == .invite || self == .profile || self == .open || self == .tongues }
+    var outlives: Bool {
+        switch self {
+        case .invite, .profile, .open, .tongues, .languages: true
+        default: false
+        }
+    }
 }
 
 /// What is opened for one time.
@@ -177,6 +186,10 @@ final class Core {
             if pages.last != oldValue.last { visits += 1 }
         }
     }
+    /// A language that somebody has written in and that is not here, or the general package: the person is asked about it.
+    var lacks: String?
+    /// How many sheets that a letter or the panel has opened lie over the chat.
+    var above = 0
     /// How many times another page has come to the top.
     @ObservationIgnored private(set) var visits = 0
     /// The database is being opened.
@@ -196,6 +209,9 @@ final class Core {
     var fresh: String?
     /// A link opened in another app.
     var arrived: String?
+    /// Files of another program that wait for a chat, and what is on its way to one.
+    var offered: [URL] = []
+    var handed: Handed?
     /// Our own link that was copied last: we do not offer people their own invitation.
     @ObservationIgnored var copied: String?
     /// The state of the clipboard after we have put something there.
@@ -415,6 +431,7 @@ final class Core {
         exists = true
         missed = false
         settings.profile = profile
+        new.speaks(tags: Locale.preferredLanguages)
         new.listen(listener: ear)
         ear.changed(what: .everything)
         watching = Task { [weak self] in
@@ -535,15 +552,16 @@ final class Core {
         fileprivate let counts: [Int]
     }
 
-    private func mark(_ chat: Int64?) -> Mark {
+    private func mark(_ chat: Int64?, _ also: Int64) -> Mark {
         guard let chat else { return Mark(counts: [changes.values.reduce(0, +)]) }
-        return Mark(counts: [changes[chat, default: 0], changes[Self.every, default: 0], changes[Self.tales, default: 0]])
+        return Mark(counts: [changes[chat, default: 0], changes[Self.every, default: 0], changes[also, default: 0]])
     }
 
-    /// Reads at once and then whenever something changes in the chat, or in any of them if none is named, one reading after another.
-    func watch<T: Sendable>(_ chat: Int64?, _ work: @escaping @Sendable (Session) throws -> T, then: (T) async -> Void) async {
+    /// Reads at once and then whenever something changes in the chat or in what is named besides, or in any chat if none is named,
+    /// one reading after another.
+    func watch<T: Sendable>(_ chat: Int64?, or also: Int64 = Core.tales, _ work: @escaping @Sendable (Session) throws -> T, then: (T) async -> Void) async {
         var last: Mark?
-        for await mark in Observations({ [weak self] in self?.mark(chat) }) {
+        for await mark in Observations({ [weak self] in self?.mark(chat, also) }) {
             guard !Task.isCancelled, session != nil else { return }
             // Something has changed in another chat.
             guard mark != last else { continue }
@@ -558,12 +576,23 @@ final class Core {
     func turn(_ chat: Int64, _ m: Letter) async {
         if m.turned == .translated {
             _ = await ask { try $0.showOriginal(chat: chat, seq: m.seq, on: true) }
-        } else if await ask({ try $0.readable() })?.isEmpty == true {
-            // Nothing has been downloaded yet: it is asked for on that page and nowhere else.
-            go(.tongues)
         } else {
-            _ = await ask { try $0.translate(chat: chat, seq: m.seq) }
+            await missing(chat) { try $0.translate(chat: chat, seq: m.seq) }
         }
+    }
+
+    /// Whether new letters of the chat are translated by themselves.
+    func translate(_ chat: Int64, _ on: Bool) async {
+        await missing(chat) {
+            try $0.setChatTongue(chat: chat, on: on)
+            return try $0.chatTongue(chat: chat)?.missing
+        }
+    }
+
+    /// A language that has to be downloaded first is asked about while the person is still there.
+    private func missing(_ chat: Int64, _ work: @escaping @Sendable (Session) throws -> String?) async {
+        let page = pages.last
+        if let code = await ask(work) ?? nil, pages.last == page, !covered { lacks = code }
     }
 
     /// One after another, in the order they were asked for.
@@ -689,12 +718,14 @@ final class Core {
     /// The program goes from the front: the chooser of programs takes a picture of it in a moment.
     func cover() {
         covered = true
+        lacks = nil
         look()
     }
 
     /// The app has left the screen. iOS stops it soon: what was begun is finished in the time the system gives.
     func leave() {
         covered = true
+        lacks = nil
         byHand = false
         departures += 1
         hush()
@@ -807,6 +838,7 @@ final class Core {
         guard let old = session else { return }
         studio.close()
         takeBackCopied()
+        (offered, handed) = ([], nil)
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)
         saving?.cancel()
@@ -830,7 +862,11 @@ final class Core {
             old.lock()
             // Nobody will fetch what was lent from a closed database.
             Self.clean()
-            Task { @MainActor in giveBack() }
+            Task { @MainActor in
+                // Until the former database has been overwritten its password opens what is left of it.
+                while isErasing() { try? await Task.sleep(for: .milliseconds(300)) }
+                giveBack()
+            }
         }
     }
 

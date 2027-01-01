@@ -168,6 +168,7 @@ private struct Tales: View {
     @Environment(Cinema.self) private var cinema
     /// Whoever listens to VoiceOver turns the pages alone.
     @Environment(\.accessibilityVoiceOverEnabled) private var alone
+    @Environment(\.layoutDirection) private var way
     @State private var now: Data?
     /// The one that is really on the screen: what could not be shown has not been seen.
     @State private var drawn: Data?
@@ -248,10 +249,10 @@ private struct Tales: View {
         .onChange(of: runs.on || state != .ready && state != .failed, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
     }
 
-    /// Held, the story waits. A tap goes on, and on the left third of the screen back.
+    /// Held, the story waits. A tap goes on, and on the first third of the screen back.
     private var touch: some Gesture {
         LongPressGesture(minimumDuration: 0.25).sequenced(before: DragGesture(minimumDistance: 0)).updating($held) { now, held, _ in if case .second = now { held = true } }
-            .exclusively(before: SpatialTapGesture().onEnded { tap in if typing { typing = false } else { go(tap.location.x < width / 3 ? -1 : 1) } })
+            .exclusively(before: SpatialTapGesture().onEnded { tap in if typing { typing = false } else { go((way == .rightToLeft ? width - tap.location.x : tap.location.x) < width / 3 ? -1 : 1) } })
     }
 
     @ViewBuilder private func scene(_ tale: Story, _ state: Loading, play: Bool) -> some View {

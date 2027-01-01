@@ -28,12 +28,17 @@ In work, nothing to install yet. The protocol, the encryption and the database a
 
 | Works | Not yet |
 |---|---|
-| A new identity and restoring one from its 24 words | Restoring from a backup file |
-| Text, answers, reactions, hidden text, pinned and disappearing messages | Photos, voice, video, files, stickers, lists |
-| Groups and channels | Stories |
-| Invitations by link and QR code, comparing the codes | Exchange without the internet |
-| Hidden chats, a duress password, a password asked on return | Face ID |
-| A mailbox, countries to avoid, the log of Tor | Bridges |
+| A new identity, restoring one from its 24 words or from a backup file | Exchange over Wi-Fi |
+| Text, answers, reactions, hidden text, pinned and disappearing messages | Taking what other apps share |
+| Photos, voice, video, round films, files, places, lists, stickers, view once | Uploads that go on after the app was closed |
+| Groups, channels and stories | |
+| Translation of messages on the device | |
+| Invitations by link and QR code, comparing the codes | |
+| Hidden chats, a duress password, Face ID | |
+| Bridges, a mailbox, countries to avoid, the log of Tor | |
+| Exchange over Bluetooth while the app is open, and by a file | |
+
+Bluetooth and the camera have not been tried on a real iPhone yet: the tests run in a simulator, which has neither.
 
 **Messages arrive only while the app is open.** iOS stops it soon after it leaves the screen. A mailbox keeps the messages meanwhile.
 
@@ -41,7 +46,7 @@ Ready clients: [Android](https://github.com/Pwnger/android-client), [Linux](http
 
 ## Build
 
-Needs a Mac with Apple silicon, Xcode 26, [rustup](https://rustup.rs) and CMake.
+Needs a Mac with Apple silicon, Xcode 26, [rustup](https://rustup.rs), [Go](https://go.dev) and CMake.
 
 ```sh
 git clone --recurse-submodules https://github.com/Pwnger/ios-client && cd ios-client
@@ -65,4 +70,4 @@ Report a vulnerability in private: [SECURITY.md](https://github.com/Pwnger/core/
 
 ## Licence
 
-[GNU AGPL 3.0](LICENSE). The font [Unbounded](https://github.com/w3f/unbounded) is under SIL OFL 1.1, the text is in [licenses](licenses).
+[GNU AGPL 3.0](LICENSE). The font [Unbounded](https://github.com/w3f/unbounded) is under SIL OFL 1.1, `lyrebird` of the Tor Project, which disguises bridges, under BSD and partly GPL 3; the texts are in [licenses](licenses).

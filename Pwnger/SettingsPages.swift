@@ -93,6 +93,22 @@ struct NetworkPage: View {
                     Text("\(said("mailbox_about"))\n\n\(said("only_mailbox_about"))")
                 }
                 Section {
+                    field(now.bridges, "bridges", lines: 3...8)
+                    Toggle(said("only_bridges"), isOn: now.onlyBridges)
+                    Finder { code, _ in
+                        let found = bridges(text: code)
+                        guard !found.isEmpty else { return core.say(said("no_code_there")) }
+                        // Line by line: a list in brackets is read only when nothing stands beside it. What is not read yet waits to
+                        // be corrected.
+                        let typed = now.bridges.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines), before = bridges(text: typed)
+                        now.bridges.wrappedValue = ((before.isEmpty && !typed.isEmpty ? [typed] : before) + found).joined(separator: "\n")
+                    }
+                } header: {
+                    Text(said("bridges"))
+                } footer: {
+                    Text("\(said("bridges_about"))\n\n\(said("only_bridges")). \(said("only_bridges_about"))")
+                }
+                Section {
                     Toggle(said("cover"), isOn: now.cover)
                 } header: {
                     Text(said("cover_title"))
@@ -123,9 +139,9 @@ struct NetworkPage: View {
         .onDisappear(perform: save)
     }
 
-    private func field(_ text: Binding<String>, _ label: String) -> some View {
+    private func field(_ text: Binding<String>, _ label: String, lines: ClosedRange<Int> = 1...3) -> some View {
         TextField(said(label), text: text, axis: .vertical)
-            .lineLimit(1...3)
+            .lineLimit(lines)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .keyboardType(.URL)
@@ -136,7 +152,11 @@ struct NetworkPage: View {
         let old = kept
         kept = new
         Task {
-            if await core.inLine({ try $0.setNetwork(new: new) }) != nil { core.say(said("saved")) } else if kept == new { kept = old }
+            if let lacking = await core.inLine({ try $0.setNetwork(new: new) }) {
+                core.say(lacking.isEmpty ? said("saved") : said("no_transport", lacking.joined(separator: ", ")))
+            } else if kept == new {
+                kept = old
+            }
         }
     }
 }

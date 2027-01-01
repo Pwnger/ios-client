@@ -5,6 +5,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/goptlib"
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/transports"
@@ -58,5 +59,38 @@ func TestABridgeIsReachedThroughTheDoorUntilItIsClosed(t *testing.T) {
 	if again, err := net.Dial("tcp", door); err == nil {
 		again.Close()
 		t.Fatal("the door is still open")
+	}
+}
+
+// A bridge that takes the call and says nothing: the closed door does not wait for it.
+func TestASilentBridgeIsLeftWithTheDoor(t *testing.T) {
+	number, at := open([]string{"obfs4"})
+	bridge, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.Close()
+	args := "cert=" + strings.Repeat("A", 70) + ";iat-mode=0"
+	arti, err := proxy.SOCKS5("tcp", strings.TrimPrefix(at[0], "obfs4 "), &proxy.Auth{User: args, Password: "\x00"}, proxy.Direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan error, 1)
+	go func() {
+		_, err := arti.Dial("tcp", bridge.Addr().String())
+		over <- err
+	}()
+	conn, err := bridge.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	shut(number)
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, conn); err != nil {
+		t.Fatal("the call goes on: ", err)
+	}
+	if err := <-over; err == nil {
+		t.Fatal("a silent bridge has answered")
 	}
 }

@@ -6,24 +6,25 @@ package main
 import "C"
 
 import (
+	"context"
 	"errors"
 	"io"
 	golog "log"
 	"net"
 	"strings"
 	"sync"
+	"time"
 
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/common/socks5"
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/transports"
 	"gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/transports/base"
-	"golang.org/x/net/proxy"
 )
 
 var (
 	ready sync.Once
 	lock  sync.Mutex
 	last  int64
-	doors = map[int64][]net.Listener{}
+	doors = map[int64]func(){}
 )
 
 // Opens a door on this phone for each of the named disguises. Returns the number to close them by, and a line `obfs4
@@ -36,7 +37,7 @@ func disguise_open(names *C.char, number *C.longlong) *C.char {
 	return C.CString(strings.Join(at, "\n"))
 }
 
-// Closes the doors, and what goes through them ends by itself.
+// Closes the doors and everything that goes through them or still tries to.
 //
 //export disguise_close
 func disguise_close(number C.longlong) { shut(int64(number)) }
@@ -47,7 +48,7 @@ func open(names []string) (int64, []string) {
 		golog.SetOutput(io.Discard)
 		_ = transports.Init()
 	})
-	var mine []net.Listener
+	on, end := context.WithCancel(context.Background())
 	var at []string
 	for _, name := range names {
 		t := transports.Get(name)
@@ -64,40 +65,54 @@ func open(names []string) (int64, []string) {
 		if err != nil {
 			continue
 		}
-		go accept(f, door)
-		mine = append(mine, door)
+		context.AfterFunc(on, func() { _ = door.Close() })
+		go accept(on, f, door)
 		at = append(at, name+" "+door.Addr().String())
 	}
 	lock.Lock()
 	defer lock.Unlock()
 	last++
-	doors[last] = mine
+	doors[last] = end
 	return last, at
 }
 
 func shut(number int64) {
 	lock.Lock()
 	defer lock.Unlock()
-	for _, door := range doors[number] {
-		_ = door.Close()
+	if end := doors[number]; end != nil {
+		end()
 	}
 	delete(doors, number)
 }
 
-func accept(f base.ClientFactory, door net.Listener) {
+func accept(on context.Context, f base.ClientFactory, door net.Listener) {
 	for {
 		conn, err := door.Accept()
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
-		if err == nil {
-			go carry(f, conn)
+		if err != nil {
+			// Too many files are open, or the phone has slept and taken the door away: not as fast as the processor can.
+			time.Sleep(time.Second)
+			continue
 		}
+		go carry(on, f, conn)
 	}
 }
 
-func carry(f base.ClientFactory, near net.Conn) {
+func carry(on context.Context, f base.ClientFactory, near net.Conn) {
 	defer near.Close()
+	on, end := context.WithCancel(on)
+	defer end()
+	context.AfterFunc(on, func() { _ = near.Close() })
+	// A bridge may be silent for minutes, and a closed door must not go on asking it.
+	dial := func(network, address string) (net.Conn, error) {
+		conn, err := new(net.Dialer).DialContext(on, network, address)
+		if err == nil {
+			context.AfterFunc(on, func() { _ = conn.Close() })
+		}
+		return conn, err
+	}
 	asked, err := socks5.Handshake(near)
 	if err != nil {
 		return
@@ -107,7 +122,7 @@ func carry(f base.ClientFactory, near net.Conn) {
 		_ = asked.Reply(socks5.ReplyGeneralFailure)
 		return
 	}
-	far, err := f.Dial("tcp", asked.Target, proxy.Direct.Dial, args)
+	far, err := f.Dial("tcp", asked.Target, dial, args)
 	if err != nil {
 		_ = asked.Reply(socks5.ErrorToReplyCode(err))
 		return

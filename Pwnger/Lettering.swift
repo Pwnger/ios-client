@@ -33,6 +33,7 @@ struct Lettering: View {
                     // The system takes a near miss for a hit, and here it must not.
                     Color.clear.contentShape(spots).onTapGesture { if spots.contains($0) { uncover() } }
                 }
+                .alike()
             }
         }
     }

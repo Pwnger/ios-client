@@ -15,6 +15,30 @@
             "state" : "translated",
             "value" : "Чтобы обмениваться письмами с людьми рядом, когда нет интернета"
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para intercambiar mensajes con personas cercanas cuando no hay internet"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंटरनेट न होने पर आस-पास के लोगों को मैसेज भेजने और उनसे मैसेज पाने के लिए"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لتبادل الرسائل مع أشخاص بالقرب منك عند عدم توفر الإنترنت"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于在没有互联网连接时与附近的人互发消息"
+          }
         }
       }
     },
@@ -31,6 +55,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Чтобы читать коды собеседников, снимать фото и записывать кружки для бесед и историй"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para escanear los códigos de tus contactos, tomar fotos y grabar mensajes de video para tus chats e historias"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कॉन्टैक्ट के कोड स्कैन करने और अपनी चैट और स्टोरी के लिए फ़ोटो खींचने और वीडियो मैसेज रिकॉर्ड करने के लिए"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لقراءة رموز جهات الاتصال والتقاط الصور وتسجيل رسائل فيديو لدردشاتك وقصصك"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于扫描联系人的二维码，以及为聊天和限时动态拍摄照片、录制圆形视频"
           }
         }
       }
@@ -49,6 +97,30 @@
             "state" : "translated",
             "value" : "Чтобы открывать сообщения, не набирая пароль"
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para abrir tus mensajes sin escribir la contraseña"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बिना पासवर्ड टाइप किए अपने मैसेज खोलने के लिए"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لفتح رسائلك بدون كتابة كلمة المرور"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让你无需输入密码即可查看消息"
+          }
         }
       }
     },
@@ -65,6 +137,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Чтобы отправить вашу геопозицию в чат, когда вы об этом попросите"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para enviar tu ubicación a un chat cuando lo pidas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपके कहने पर चैट में आपकी लोकेशन भेजने के लिए"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لإرسال موقعك إلى دردشة عندما تطلب ذلك"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于在你选择分享位置时，将你的位置发送到聊天中"
           }
         }
       }
@@ -83,6 +179,30 @@
             "state" : "translated",
             "value" : "Чтобы записывать голосовые сообщения и звук кружков"
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para grabar mensajes de voz y el sonido de los mensajes de video"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वॉइस मैसेज और वीडियो मैसेज की आवाज़ रिकॉर्ड करने के लिए"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لتسجيل الرسائل الصوتية والصوت في رسائل الفيديو"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于录制语音消息和圆形视频中的声音"
+          }
         }
       }
     },
@@ -99,6 +219,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Чтобы сохранять фото и видео из бесед в вашу галерею"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para guardar en tu galería las fotos y los videos de tus chats"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपनी चैट की फ़ोटो और वीडियो अपनी गैलरी में सेव करने के लिए"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لحفظ الصور ومقاطع الفيديو من دردشاتك في معرض الصور"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于将聊天中的照片和视频保存到你的相册"
           }
         }
       }
