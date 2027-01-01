@@ -47,17 +47,18 @@ nonisolated final class Microphone: @unchecked Sendable {
     }
 }
 
-/// Turns the sound of any microphone into that of the core. Only the thread of the microphone uses it.
-nonisolated private final class Mill: @unchecked Sendable {
+/// Turns the sound of any microphone into whole numbers of one channel. Only the thread of the microphone uses it.
+nonisolated final class Mill: @unchecked Sendable {
+    let theirs: AVAudioFormat
     private let ours: AVAudioFormat
     private let converter: AVAudioConverter
     private var next: AVAudioPCMBuffer?
 
-    init?(from format: AVAudioFormat) {
-        guard let ours = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(Sound.rate), channels: 1, interleaved: true),
+    init?(from format: AVAudioFormat, rate: Double = Double(Sound.rate)) {
+        guard let ours = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true),
             let converter = AVAudioConverter(from: format, to: ours)
         else { return nil }
-        (self.ours, self.converter) = (ours, converter)
+        (theirs, self.ours, self.converter) = (format, ours, converter)
     }
 
     func grind(_ buffer: AVAudioPCMBuffer) -> Data? {
@@ -85,6 +86,8 @@ final class Player: NSObject {
     private(set) var ended = false
     @ObservationIgnored private var sound: AVAudioPlayer?
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// Stops the films.
+    @ObservationIgnored var others: () -> Void = {}
     private let core: Core
 
     init(_ core: Core) {
@@ -110,6 +113,7 @@ final class Player: NSObject {
 
     /// Fetches the sound itself: `stop` then also gives up the reading from the database.
     func play(_ blob: Int64, letter: Int64? = nil, at part: Double = 0, _ load: @escaping @MainActor () async -> Data?) {
+        others()
         stop()
         (playing, self.letter, ended) = (blob, letter, false)
         work = Task {
@@ -137,9 +141,14 @@ final class Player: NSObject {
         guard playing != nil else { return }
         sound?.stop()
         (sound, playing, letter) = (nil, nil, nil)
-        // The music of another program may go on.
-        audio.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        Self.quiet()
     }
+
+    /// Gives the sound back: the music of another program may go on.
+    nonisolated static func quiet() { audio.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
+
+    /// Waits until that has been done. Never on the main thread.
+    nonisolated static func settle() { audio.sync {} }
 
     fileprivate func over(_ which: ObjectIdentifier, _ whole: Bool) {
         guard sound.map(ObjectIdentifier.init) == which else { return }
@@ -274,14 +283,15 @@ struct Voicing<Foot: View>: View {
     }
 }
 
-/// Plays and stops.
+/// Plays and stops, or only pauses.
 struct Sounding: View {
     let on: Bool
     let size: Double
+    var pauses = false
     let act: () -> Void
 
     var body: some View {
-        Button(said(on ? "stop" : "play"), systemImage: on ? "stop.fill" : "play.fill", action: act)
+        Button(said(on ? pauses ? "pause" : "stop" : "play"), systemImage: on ? pauses ? "pause.fill" : "stop.fill" : "play.fill", action: act)
             .labelStyle(.iconOnly)
             .contentTransition(.symbolEffect(.replace))
             .font(.system(size: size * 0.42))
@@ -308,9 +318,11 @@ struct Recording: View {
         HStack(spacing: 12) {
             Image(systemName: "circle.fill").font(.caption).foregroundStyle(Ink.error).symbolEffect(.pulse, isActive: take.on).accessibilityHidden(true)
             Text(length(take.ms)).font(.headline.monospacedDigit()).contentTransition(.numericText())
-            Levels(take: take).frame(height: 30)
+            if take.film == nil { Levels(take: take).frame(height: 30) } else {
+                Text(take.locked ? "" : said("lift_to_lock")).font(.subheadline).foregroundStyle(Ink.faint).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
+            }
             if take.locked {
-                if mayVanish { OnceMark(on: take.once) { take.once = $0 } }
+                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { take.once = $0 } }
                 Button(said("stop"), systemImage: "stop.fill", action: stop).labelStyle(.iconOnly).font(.title3).foregroundStyle(Ink.error).frame(width: 40, height: 48).transition(.scale.combined(with: .opacity))
             }
         }
@@ -330,9 +342,10 @@ struct Reviewing: View {
     let mayVanish: Bool
     @Environment(Core.self) private var core
     @Environment(Player.self) private var player
+    @Environment(Cinema.self) private var cinema
 
     var body: some View {
-        let on = player.playing == review.blob
+        let on = review.circle ? cinema.playing : player.playing == review.blob
         HStack(spacing: 8) {
             Button(said("discard"), systemImage: "trash") {
                 player.stop()
@@ -344,13 +357,19 @@ struct Reviewing: View {
             if review.damaged {
                 Text(said("damaged_record")).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                Sounding(on: on, size: 36) {
+                Sounding(on: on, size: 36, pauses: review.circle) {
+                    if review.circle { return cinema.toggle() }
                     if on { return player.stop() }
                     player.play(review.blob) { [blob = review.blob, span = review.span] in await core.ask { Sound.part(try $0.voice(blob: blob), span) } }
                 }
-                Trimmer(review: review, on: on).frame(height: 36)
+                Trimmer(review: review, on: on) {
+                    review.circle ? Double(cinema.ms) / Double(max(review.ms, 1)) : review.from + player.part * (review.to - review.from)
+                } halt: {
+                    if review.circle { cinema.pause() } else { player.stop() }
+                }
+                .frame(height: 36)
                 Text(length(review.span.upperBound - review.span.lowerBound)).font(.subheadline.monospacedDigit()).fixedSize()
-                if mayVanish { OnceMark(on: review.once) { core.studio.mark(chat, once: $0) } }
+                if mayVanish { OnceMark(on: review.once, about: review.circle ? "once_about" : "once_voice_about") { core.studio.mark(chat, once: $0) } }
             }
         }
         .padding(.leading, 8)
@@ -364,13 +383,15 @@ struct Reviewing: View {
 private struct Trimmer: View {
     let review: Review
     let on: Bool
-    @Environment(Player.self) private var player
+    /// The place that is being played, in the whole of it.
+    let part: () -> Double
+    let halt: () -> Void
 
     var body: some View {
         GeometryReader { room in
             let wide = room.size.width
             ZStack(alignment: .leading) {
-                Waves(bars: review.bars, on: on) { review.from + player.part * (review.to - review.from) }
+                Waves(bars: review.bars, on: on, part: part)
                     .mask(alignment: .leading) { chosen(wide, outside: 0.3) }
                 handle(review.from, wide, room.size.height) { review.begin(at: $0) }
                 handle(review.to, wide, room.size.height) { review.finish(at: $0) }
@@ -392,7 +413,7 @@ private struct Trimmer: View {
             .contentShape(.rect)
             .offset(x: part * wide - 16)
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("trim")).onChanged { drag in
-                if on { player.stop() }
+                if on { halt() }
                 move(drag.location.x / max(wide, 1))
             })
             .accessibilityElement()
@@ -405,16 +426,18 @@ private struct Trimmer: View {
     }
 }
 
-/// Turns «for one viewing» on and off for a recording.
-private struct OnceMark: View {
+/// Turns «for one viewing» on and off.
+struct OnceMark: View {
     let on: Bool
+    /// What is said when it is turned on.
+    let about: String
     let change: (Bool) -> Void
     @Environment(Core.self) private var core
 
     var body: some View {
         Button(said("once"), systemImage: "1.circle") {
             change(!on)
-            if !on { core.say(said("once_voice_about")) }
+            if !on { core.say(said(about)) }
         }
         .labelStyle(.iconOnly)
         .symbolVariant(on ? .fill : .none)

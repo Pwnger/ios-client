@@ -93,7 +93,7 @@ struct MediaPage: View {
 
 private func moment(_ ms: Int64) -> String { Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .shortened) }
 
-/// A photo or a film. What has not come yet, or cannot be shown here, leads to its letter.
+/// A photo or a film. What has not come yet leads to its letter, and so does a circle: that one plays in its chat.
 private struct Tile: View {
     let letter: Letter
     let chat: Int64
@@ -103,6 +103,8 @@ private struct Tile: View {
 
     private var photo: Int64? { if case .photo(let blob, _, _, true) = letter.content { blob } else { nil } }
 
+    private var film: Int64? { if case (let blob, true)? = letter.content.file, letter.content.film != nil { blob } else { nil } }
+
     private var ms: Int64? {
         switch letter.content {
         case .video(_, _, _, let ms, _, _), .circle(_, let ms, _, _): ms
@@ -111,10 +113,12 @@ private struct Tile: View {
     }
 
     var body: some View {
-        Button { if let photo { core.go(.photo(chat, seq: letter.seq, blob: photo)) } else { core.pages = [.chat(chat, at: letter.seq)] } } label: {
+        Button {
+            if let photo { core.go(.photo(chat, seq: letter.seq, blob: photo)) } else if let film, !letter.content.isCircle { core.go(.watch(chat, seq: letter.seq, blob: film)) } else { core.pages = [.chat(chat, at: letter.seq)] }
+        } label: {
             Color.clear.aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity) } else { Image(systemName: photo == nil ? "arrow.down" : "photo").foregroundStyle(Ink.faint) }
+                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity) } else { Image(systemName: photo != nil ? "photo" : film != nil ? "film" : "arrow.down").foregroundStyle(Ink.faint) }
                 }
                 .overlay(alignment: .bottomLeading) { if let ms { Text(length(ms)).font(.caption2).padding(.horizontal, 7).padding(.vertical, 2).overPicture(true).padding(6) } }
                 .background(Ink.theirs)
@@ -124,7 +128,10 @@ private struct Tile: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(letter.content.gist), \(moment(letter.timeMs))")
         .animation(.glide, value: image == nil)
-        .task(id: photo) { if let photo, image == nil { image = await core.picture(photo, side: 256) } }
+        .task(id: letter.content.file?.ready) {
+            guard image == nil else { return }
+            if let photo { image = await core.picture(photo, side: 256) } else if let film { image = await core.still(film) }
+        }
     }
 }
 

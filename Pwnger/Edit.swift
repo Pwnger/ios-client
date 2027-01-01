@@ -1,5 +1,3 @@
-import AVFoundation
-import PhotosUI
 import SwiftUI
 
 /// A chosen photo on its way to a chat.
@@ -298,36 +296,31 @@ struct Camera: UIViewControllerRepresentable {
     }
 }
 
-/// The clip in the entry: where a photo or a file comes from.
+/// The clip in the entry: where a photo, a film or a file comes from.
 struct Attach: View {
     let talk: Talk
     /// With text typed there is no clip: a miss on it would lead away from the message. What has been chosen still comes.
     let shown: Bool
     /// Takes the finished photo, and whether it is for one viewing.
     let send: (Data, Bool) async -> Bool
+    let film: (Clip, Quality, Bool) -> Void
     let give: (Gift) -> Void
     let list: () -> Void
     /// Takes a picture that is to become a sticker.
     let stick: (Data) async -> Bool
-    @Environment(Core.self) private var core
-    @State private var choosing = false
+    @State private var what: Choosing.What?
     @State private var filing = false
-    @State private var looking = false
-    @State private var picked: PhotosPickerItem?
-    @State private var chosen: Chosen?
-    /// What is picked becomes a sticker and not a photo.
-    @State private var sticking = false
-    @State private var wrapped: Wrapped?
     @State private var busy = false
 
     var body: some View {
         HStack(spacing: 0) {
             if shown {
                 Menu {
-                    Button(said("gallery"), systemImage: "photo.on.rectangle") { (sticking, choosing) = (false, true) }
-                    if Camera.here { Button(said("camera"), systemImage: "camera", action: look) }
+                    Button(said("gallery"), systemImage: "photo.on.rectangle") { what = .photo }
+                    if Camera.here { Button(said("camera"), systemImage: "camera") { what = .camera } }
+                    Button(said("video"), systemImage: "film") { what = .film }
                     Button(said("file"), systemImage: "doc") { filing = true }
-                    Button(said("own_sticker"), systemImage: "face.smiling") { (sticking, choosing) = (true, true) }
+                    Button(said("own_sticker"), systemImage: "face.smiling") { what = .sticker }
                     if talk.vanishes { Button(said("checklist"), systemImage: "checklist", action: list) }
                 } label: {
                     Image(systemName: busy ? "ellipsis" : "paperclip").contentTransition(.symbolEffect(.replace)).font(.title3).foregroundStyle(Ink.faint).frame(width: 44, height: 48).contentShape(.rect)
@@ -339,42 +332,7 @@ struct Attach: View {
                 .transition(.scale.combined(with: .opacity))
             }
         }
-        .photosPicker(isPresented: $choosing, selection: $picked, matching: .images)
+        .modifier(Choosing(chat: talk.id, mayVanish: talk.vanishes, what: $what, busy: $busy, send: send, film: film, stick: stick))
         .modifier(Offer(chat: talk.id, open: $filing, send: give))
-        // Together with the page: a cloud that answers late brings nothing into another chat.
-        .task(id: picked) {
-            guard let now = picked else { return }
-            busy = true
-            let raw = try? await now.loadTransferable(type: Data.self)
-            if !Task.isCancelled { if sticking { await wrap(raw) } else { await take(raw) } }
-            (busy, picked) = (false, nil)
-        }
-        .fullScreenCover(isPresented: $looking) {
-            Camera { raw in
-                looking = false
-                if let raw { Task { await take(raw) } }
-            }
-            .ignoresSafeArea()
-        }
-        .sheet(item: $wrapped) { Wrapping(picture: $0, send: stick) }
-        .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: talk.vanishes, send: send) }
-    }
-
-    /// The first time the system asks whether we may.
-    private func look() {
-        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
-    }
-
-    private func wrap(_ raw: Data?) async {
-        guard let raw, let (new, seen) = await Task.detached(operation: { sticky(raw).map { ($0, Opened(image: opened($0, side: 1024))) } }).value, let image = seen.image else { return core.say(said("damaged")) }
-        wrapped = Wrapped(raw: new, image: image)
-    }
-
-    private func take(_ raw: Data?) async {
-        guard let raw, let image = await Task.detached(operation: { Opened(image: opened(raw)) }).value.image else { return core.say(said("damaged")) }
-        chosen = Chosen(image: image)
     }
 }
-
-/// A finished picture does not change, and any thread may have it.
-private struct Opened: @unchecked Sendable { let image: CGImage? }

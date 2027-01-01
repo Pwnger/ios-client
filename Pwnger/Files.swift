@@ -39,7 +39,7 @@ struct Preparing: View {
                 .frame(width: 24, height: 24)
                 .animation(.glide, value: making.part)
                 .accessibilityHidden(true)
-            Text(said("copying", Int(making.part * 100))).font(.subheadline).contentTransition(.numericText(value: making.part)).animation(.glide, value: making.part)
+            Text(said(making.anew ? "making" : "copying", Int(making.part * 100))).font(.subheadline).contentTransition(.numericText(value: making.part)).animation(.glide, value: making.part)
             Spacer(minLength: 0)
             Button(said("cancel"), systemImage: "xmark") { making.cancel() }.labelStyle(.iconOnly).foregroundStyle(Ink.faint)
         }

@@ -112,11 +112,11 @@ nonisolated final class Strip: @unchecked Sendable {
             ready.all = []
             return now
         }
-        guard now.status == noErr else { throw Jam(status: now.status) }
         for one in now.all {
             if let config = one.config { reel.shape(width: width, height: height, config: config) }
             try reel.add(one.data, at: one.at, key: one.key, to: .picture)
         }
+        guard now.status == noErr else { throw Jam(status: now.status) }
     }
 
     /// Sound in our format. `late` — so many samples after the first picture it began.
@@ -144,32 +144,35 @@ nonisolated final class Strip: @unchecked Sendable {
             if let places = out.packetDescriptions {
                 for i in 0..<Int(out.packetCount) {
                     let place = places[i]
-                    try copy(sound: Data(bytes: out.data + Int(place.mStartOffset), count: Int(place.mDataByteSize)))
+                    try put(Data(bytes: out.data + Int(place.mStartOffset), count: Int(place.mDataByteSize)))
                 }
             }
             if how != .haveData || out.packetCount == 0 { return }
         }
     }
 
-    /// The next packet as it is.
-    private func copy(sound: Data) throws {
+    private func put(_ sound: Data) throws {
         let (from, count) = heard ?? (0, 0)
         try reel.add(sound, at: from + count * Reel.packet, to: .sound)
         heard = (from, count + 1)
     }
 
-    /// Sound that is compressed already. So much at its beginning is not to be heard.
-    func copy(sound: Data, skip: Int64) throws {
+    /// Sound that is compressed already, and how much at its beginning is not to be heard.
+    func copy(sound: [Data], skip: Int64) throws {
         reel.skip = skip
-        try copy(sound: sound)
+        for (i, packet) in sound.enumerated() { try reel.add(packet, at: Int64(i) * Reel.packet, to: .sound) }
     }
 
-    /// How long it has become.
-    func close(both: Bool = false, copied: Bool = false) throws -> Int64 {
-        if heard != nil, !copied { try grind(nil) }
+    /// The sound and the pictures that are still on their way.
+    func finish() throws {
+        if heard != nil { try grind(nil) }
         let status = VTCompressionSessionCompleteFrames(press, untilPresentationTimeStamp: .invalid)
         guard status == noErr else { throw Jam(status: status) }
         try drain()
+    }
+
+    /// Ends the file. How long the film has become.
+    func close(both: Bool = false) throws -> Int64 {
         reel.both = both
         guard let ms = try reel.close() else { throw Unread() }
         return ms
@@ -363,8 +366,9 @@ nonisolated enum Press {
         let span = order.part ?? 0...old.ms
         let (first, last) = (span.lowerBound * ticks, span.upperBound * ticks)
         let (film, opener) = (try Strip(reel(s, blob), width: old.width, height: old.width, rate: order.rate), try Opener(old))
+        // Half a megabyte a minute.
         let sound = old.sound(span)
-        var left = sound.packets[...]
+        try film.copy(sound: sound.packets.map { try s.readFile(blob: from, at: $0.place, len: Int32($0.size)) }, skip: sound.skip)
         let start = old.pictures.lastIndex { $0.key && $0.start <= first } ?? 0
         for i in start..<old.pictures.count where old.pictures[i].start < max(last, first + 1) {
             let now = old.pictures[i]
@@ -375,13 +379,9 @@ nonisolated enum Press {
             let picture = CIImage(cvPixelBuffer: image)
             let at = max(now.start - first, 0)
             try autoreleasepool { _ = try film.add(old.height > old.width ? picture.folded(order.inset, second: image.second) : picture, at: at) }
-            while let next = left.first, next.start * Reel.Side.picture.scale <= at * Reel.Side.sound.scale {
-                try film.copy(sound: s.readFile(blob: from, at: next.place, len: Int32(next.size)), skip: sound.skip)
-                left.removeFirst()
-            }
         }
-        for next in left { try film.copy(sound: s.readFile(blob: from, at: next.place, len: Int32(next.size)), skip: sound.skip) }
-        return (old.width, old.width, try film.close(copied: true))
+        try film.finish()
+        return (old.width, old.width, try film.close())
     }
 
     /// A chosen film, or a part of it, made smaller. Where and when it was made stays behind.
@@ -425,6 +425,7 @@ nonisolated enum Press {
             try film.add(sound: data, late: max(ticks(time, .sound), 0))
             heard = try spool.sound()
         }
+        try film.finish()
         return (width, height, try film.close())
     }
 }

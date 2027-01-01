@@ -54,7 +54,7 @@ enum Page: Hashable {
 }
 
 /// What is opened for one time.
-enum Single { case photo, sound, film }
+enum Single { case photo, sound, film, circle }
 
 /// Device settings. Stored unencrypted: there is nothing personal here.
 @MainActor @Observable
