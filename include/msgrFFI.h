@@ -382,7 +382,7 @@ void uniffi_msgr_fn_method_session_add_sticker(uint64_t ptr, int64_t chat, int64
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADD_TONGUE
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADD_TONGUE
-void uniffi_msgr_fn_method_session_add_tongue(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
+void uniffi_msgr_fn_method_session_add_tongue(uint64_t ptr, RustBuffer code, int8_t direct, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADVISED
@@ -972,7 +972,7 @@ void uniffi_msgr_fn_method_session_set_timer(uint64_t ptr, int64_t chat, int32_t
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_TONGUE
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_TONGUE
-void uniffi_msgr_fn_method_session_set_tongue(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
+void uniffi_msgr_fn_method_session_set_tongue(uint64_t ptr, RustBuffer code, int8_t direct, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHARED_GROUPS

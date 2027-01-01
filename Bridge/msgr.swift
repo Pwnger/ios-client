@@ -1268,7 +1268,7 @@ public protocol SessionProtocol: AnyObject, Sendable {
      */
     func addSticker(chat: Int64, seq: Int64) throws 
     
-    func addTongue(code: String) throws 
+    func addTongue(code: String, direct: Bool) throws 
     
     /**
      * Bytes that reach everyone in the chat within about five minutes.
@@ -1720,7 +1720,7 @@ public protocol SessionProtocol: AnyObject, Sendable {
     /**
      * The language letters are turned into. Its files are asked for, and those of the former one go.
      */
-    func setTongue(code: String?) throws 
+    func setTongue(code: String?, direct: Bool) throws 
     
     /**
      * Common groups: while there are any, the link to a removed person remains.
@@ -1941,11 +1941,12 @@ open func addSticker(chat: Int64, seq: Int64)throws   {try rustCallWithError(Ffi
 }
 }
     
-open func addTongue(code: String)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+open func addTongue(code: String, direct: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
         uniffiCallStatus in
     uniffi_msgr_fn_method_session_add_tongue(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(code),uniffiCallStatus
+        FfiConverterString.lower(code),
+        FfiConverterBool.lower(direct),uniffiCallStatus
     )
 }
 }
@@ -3337,11 +3338,12 @@ open func setTimer(chat: Int64, seconds: Int32)throws   {try rustCallWithError(F
     /**
      * The language letters are turned into. Its files are asked for, and those of the former one go.
      */
-open func setTongue(code: String?)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+open func setTongue(code: String?, direct: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
         uniffiCallStatus in
     uniffi_msgr_fn_method_session_set_tongue(
             self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(code),uniffiCallStatus
+        FfiConverterOptionString.lower(code),
+        FfiConverterBool.lower(direct),uniffiCallStatus
     )
 }
 }
@@ -6608,19 +6610,27 @@ public struct TongueHere: Equatable, Hashable {
     public var size: Int64
     public var got: Int64
     public var ready: Bool
+    /**
+     * Its files come past Tor.
+     */
+    public var direct: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(code: String, name: String, 
         /**
          * Letters are turned into it.
-         */own: Bool, size: Int64, got: Int64, ready: Bool) {
+         */own: Bool, size: Int64, got: Int64, ready: Bool, 
+        /**
+         * Its files come past Tor.
+         */direct: Bool) {
         self.code = code
         self.name = name
         self.own = own
         self.size = size
         self.got = got
         self.ready = ready
+        self.direct = direct
     }
 
     
@@ -6644,7 +6654,8 @@ public struct FfiConverterTypeTongueHere: FfiConverterRustBuffer {
                 own: FfiConverterBool.read(from: &buf), 
                 size: FfiConverterInt64.read(from: &buf), 
                 got: FfiConverterInt64.read(from: &buf), 
-                ready: FfiConverterBool.read(from: &buf)
+                ready: FfiConverterBool.read(from: &buf), 
+                direct: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -6655,6 +6666,7 @@ public struct FfiConverterTypeTongueHere: FfiConverterRustBuffer {
         FfiConverterInt64.write(value.size, into: &buf)
         FfiConverterInt64.write(value.got, into: &buf)
         FfiConverterBool.write(value.ready, into: &buf)
+        FfiConverterBool.write(value.direct, into: &buf)
     }
 }
 
@@ -9487,7 +9499,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_add_sticker() != 55052) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_msgr_checksum_method_session_add_tongue() != 19577) {
+    if (uniffi_msgr_checksum_method_session_add_tongue() != 19477) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_advised() != 57470) {
@@ -9841,7 +9853,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_set_timer() != 16845) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_msgr_checksum_method_session_set_tongue() != 38014) {
+    if (uniffi_msgr_checksum_method_session_set_tongue() != 16393) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_shared_groups() != 6063) {

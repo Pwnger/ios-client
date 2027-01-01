@@ -579,8 +579,8 @@ struct CoreTests {
 
         let offers = try #require(await core.ask { $0.tongueOffers() })
         #expect(offers.first { $0.code == "ru" }?.own ?? 0 > 0 && offers.first { $0.code == "cs" }?.read ?? 0 > 0)
-        _ = await core.ask { try $0.setTongue(code: "ru") }
-        _ = await core.ask { try $0.addTongue(code: "cs") }
+        _ = await core.ask { try $0.setTongue(code: "ru", direct: false) }
+        _ = await core.ask { try $0.addTongue(code: "cs", direct: true) }
         try await until("both languages are here") { await core.ask { try $0.tongues().all.count { $0.ready } } == 2 ? true : nil }
         #expect(await now(first)?.turned == Turned.no, "nobody has asked for it")
 

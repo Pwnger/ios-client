@@ -41,7 +41,7 @@ struct TonguesPage: View {
                         Text(said("tongue_others_about"))
                     }
                 }
-                if now.all.contains(where: { !$0.ready }), core.status?.link != .ready { Section { Text(said("tongue_waits")).font(.subheadline).foregroundStyle(Ink.faint).bare() } }
+                if now.all.contains(where: { !$0.ready && !$0.direct }), core.status?.link != .ready { Section { Text(said("tongue_waits")).font(.subheadline).foregroundStyle(Ink.faint).bare() } }
             }
         }
         .page(said("translation"))
@@ -52,16 +52,22 @@ struct TonguesPage: View {
             TonguePick(wish: wish, offers: fit(wish)) { picked = Taking(offer: $0, wish: wish) }
         }
         .alert(asked?.offer.name ?? "", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { it in
-            Button(said(it.size > 0 ? "download" : "done")) { core.tell { if it.wish == .own { try $0.setTongue(code: it.offer.code) } else { try $0.addTongue(code: it.offer.code) } } }
+            // English needs nothing, so there is no way to choose.
+            Button(said(it.size > 0 ? "tongue_tor" : "done")) { take(it, direct: false) }.keyboardShortcut(.defaultAction)
+            if it.size > 0 { Button(said("tongue_direct")) { take(it, direct: true) } }
             Button(said("cancel"), role: .cancel) {}
         } message: { it in
-            // Nothing is downloaded before the person has been told how much it is and from where it comes.
+            // Nothing is downloaded before the person has been told how much it is, from where it comes, and has chosen the way.
             Text(it.size > 0 ? said("tongue_take", weight(it.size)) : said("tongue_take_nothing"))
         }
         .sure(said("tongue_remove", removing?.name ?? ""), said("tongue_remove_about"), said("delete"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {
             guard let gone = removing else { return }
-            core.tell { if gone.own { try $0.setTongue(code: nil) } else { try $0.removeTongue(code: gone.code) } }
+            core.tell { if gone.own { try $0.setTongue(code: nil, direct: false) } else { try $0.removeTongue(code: gone.code) } }
         }
+    }
+
+    private func take(_ it: Taking, direct: Bool) {
+        core.tell { if it.wish == .own { try $0.setTongue(code: it.offer.code, direct: direct) } else { try $0.addTongue(code: it.offer.code, direct: direct) } }
     }
 
     private func fit(_ wish: Wish) -> [TongueOffer] {

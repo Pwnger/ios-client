@@ -83,14 +83,38 @@ final class Screens: XCTestCase {
     private func part(_ name: String, chat: Bool = true, _ way: () throws -> Void) throws {
         do { try way() } catch {
             shot("lost-\(name)")
+            let why = XCTAttachment(string: "\(error)")
+            why.name = "why-\(name)-\(tongue)"
+            why.lifetime = .keepAlways
+            add(why)
             XCTFail("\(name): \(error)\n\(app.debugDescription)")
-            app.terminate()
-            app.launch()
-            try type(password, into: app.secureTextFields[said("password")])
-            try tap("unlock")
-            try see(app.buttons["beacon"])
+            try again()
             if chat { try see(button("Alice")).tap() }
         }
+    }
+
+    private func again() throws {
+        app.terminate()
+        app.launch()
+        try type(password, into: app.secureTextFields[said("password")])
+        try tap("unlock")
+        try see(app.buttons["beacon"])
+    }
+
+    /// The phone asks whether we may, and "no" or "once" comes first. A tap on a question that still flies in is lost.
+    private func allow() throws {
+        let question = try see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch)
+        for _ in 0..<5 where question.exists {
+            question.buttons.element(boundBy: 1).tap()
+            if question.waitForNonExistence(timeout: 2) { return }
+        }
+    }
+
+    /// What lies below the edge of a page: lines there may not exist yet.
+    private func scroll(to what: XCUIElement) throws -> XCUIElement {
+        _ = what.waitForExistence(timeout: 2)
+        for _ in 0..<6 where !what.exists || !what.isHittable { app.swipeUp() }
+        return try see(what)
     }
 
     /// Something that comes to the friend over the network.
@@ -213,7 +237,7 @@ final class Screens: XCTestCase {
         let own = tongue == "ru" ? "ru" : "en"
         if own == "ru" {
             try see(app.buttons["tongue-ru"]).tap()
-            try tap("download")
+            try tap("tongue_tor")
         } else {
             try see(app.buttons["tongue-en"]).tap()
             try tap("done")
@@ -223,9 +247,9 @@ final class Screens: XCTestCase {
         shot("72-languages")
         try type("čeština", into: app.searchFields.firstMatch)
         try see(app.buttons["tongue-cs"]).tap()
-        try see(app.buttons[said("download")])
+        try see(app.buttons[said("tongue_tor")])
         shot("73-download")
-        try tap("download")
+        try tap("tongue_direct")
         try see(app.staticTexts["Čeština"])
         RunLoop.current.run(until: .now + 3)
         shot("74-translation")
@@ -288,12 +312,12 @@ final class Screens: XCTestCase {
         try see(app.buttons["settings"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("18-settings")
-        try see(button(said("backup"))).tap()
+        try scroll(to: button(said("backup"))).tap()
         try see(app.buttons[said("save_backup")])
         RunLoop.current.run(until: .now + 1)
         shot("70-backup")
         back()
-        try see(button(said("profile"))).tap()
+        try scroll(to: button(said("profile"))).tap()
         RunLoop.current.run(until: .now + 1)
         shot("19-profile")
         back()
@@ -309,6 +333,9 @@ final class Screens: XCTestCase {
     private func file(from chat: Int64) throws {
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
+        // The system needs a moment for it, and a program that starts anew certainly knows.
+        RunLoop.current.run(until: .now + 2)
+        try again()
         RunLoop.current.run(until: .now + 1)
         shot("21-chats-dark")
         try see(button("Alice")).tap()
@@ -322,7 +349,8 @@ final class Screens: XCTestCase {
         let file = try see(button(tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"))
         RunLoop.current.run(until: .now + 2)
         shot("37-file")
-        file.tap()
+        // The line is as wide as the screen, and the letter stands on its left.
+        file.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         RunLoop.current.run(until: .now + 3)
         shot("38-saving")
     }
@@ -387,7 +415,7 @@ final class Screens: XCTestCase {
         let sent = try XCTUnwrap(friend.messages(chat: chat, limit: 1).last)
         try friend.tick(chat: chat, seq: sent.seq, point: 1, on: true)
         // The third point, by its place: to those who do not see it the letter is a single thing.
-        here.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.34)).tap()
+        here.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.63)).tap()
         _ = try until("our tick") { try friend.messages(chat: chat, limit: 1).last?.ticks.contains { !$0.mine } == true ? true : nil }
         RunLoop.current.run(until: .now + 1)
         shot("39-list-in-chat")
@@ -433,7 +461,7 @@ final class Screens: XCTestCase {
         // The first time the phone asks whether we may, and the finger comes back after that.
         let mic = try see(named("mic"))
         mic.press(forDuration: 1)
-        try see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
+        try allow()
         let middle = mic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         middle.press(forDuration: 1, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -140)))
         try see(app.buttons[said("stop")])
@@ -548,7 +576,7 @@ final class Screens: XCTestCase {
             coordinate: CLLocationCoordinate2D(latitude: 41.8902, longitude: 12.4922), altitude: 20, horizontalAccuracy: 12, verticalAccuracy: 5, timestamp: .now))
         try see(app.buttons["attach"]).tap()
         try tap("spot")
-        try see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
+        try allow()
         let send = try see(named("send-spot"))
         _ = try until("the phone knows the place") { send.isEnabled ? true : nil }
         RunLoop.current.run(until: .now + 1)
@@ -566,6 +594,7 @@ final class Screens: XCTestCase {
     }
 
     private func stories(of chat: Int64) throws {
+        if story.isEmpty { throw Lost(what: "no film was left by the part before") }
         try friend.publishPhoto(file: picture(), to: friend.whoSees())
         let blob = try friend.newFile()
         try friend.writeFile(blob: blob, at: 0, data: story)
@@ -654,9 +683,7 @@ final class Screens: XCTestCase {
         app.doubleTap()
         RunLoop.current.run(until: .now + 1)
         try tap("to_phone")
-        // The phone asks whether we may, and "no" comes first.
-        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        try see(question).buttons.element(boundBy: 1).tap()
+        try allow()
         try see(app.staticTexts[said("saved_open")])
         back()
 

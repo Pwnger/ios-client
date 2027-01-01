@@ -87,18 +87,19 @@ struct ChatPage: View {
         }
     }
 
-    private func page(_ talk: Talk) -> some View {
+    /// The list appears together with its letters: one that fills up later lands below its own end.
+    private func list(_ rows: [Row], _ talk: Talk) -> some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(rows ?? []) { row in
+                ForEach(rows) { row in
                     line(row, talk)
                         .background(Ink.warmSoft.opacity(lit == row.id ? 0.7 : 0), in: .rect(cornerRadius: 20, style: .continuous))
+                        .padding(.horizontal, 12)
                         // A letter grows out of the corner it came from.
                         .transition(.scale(scale: 0.4, anchor: row.letter.outgoing ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
                 }
             }
             .scrollTargetLayout()
-            .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
         .defaultScrollAnchor(.bottom)
@@ -106,86 +107,90 @@ struct ChatPage: View {
         .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.05) { now in
             visible = Set(now)
             // Older ones are fetched before the person gets to the edge.
-            if let rows, rows.count >= Int(limit), rows.prefix(10).contains(where: { visible.contains($0.id) }) { limit += portion }
+            if rows.count >= Int(limit), rows.prefix(10).contains(where: { visible.contains($0.id) }) { limit += portion }
         }
         // By the place and not by the last letter: that one may be taller than the screen.
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
+        .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
         .scrollDismissesKeyboard(.interactively)
-        .background(Ink.ground)
-        .overlay { if rows?.isEmpty == true { Quietness(talk: talk).transition(.opacity) } }
-        .overlay(alignment: .bottomTrailing) {
-            if !atEnd {
-                Button(said("to_latest"), systemImage: "chevron.down") {
-                    aim = nil
-                    down()
-                }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .padding(16)
-                    .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .animation(.leap, value: atEnd)
-        // Under a circle that is being made VoiceOver must not find the letters either.
-        .accessibilityHidden(staged)
-        .overlay { if talk.ready { Staged(chat: id) } }
-        .safeAreaBar(edge: .top) {
-            if seeking {
-                Seek(chat: id) { aim = $0 } close: { withAnimation(.glide) { seeking = false } }.transition(.move(edge: .top).combined(with: .opacity))
-            } else if let pin = pins.last {
-                Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
-            }
-        }
-        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, seeking: seeking, reply: $reply, over: $over) }
-        .modifier(Saving(file: $lent))
-        .modifier(Mapping(at: $mapped))
-        // Nothing sounds on and nothing is recorded once the chat is out of sight.
-        .onDisappear {
-            // But not what the next page has begun to play by then: a voice for one viewing would be lost.
-            if player.letter != nil || player.playing == core.studio.reviews[id]?.blob { player.stop() }
-            if cinema.letter != nil { cinema.stop() }
-            core.studio.rest()
-        }
-        .onChange(of: core.closed) { if core.closed { player.stop() } }
-        .environment(\.openURL, OpenURLAction { url in
-            leaving = url
-            return .handled
-        })
-        .onChange(of: leaving) {
-            // Our own links lead to a page of ours.
-            guard let link = leaving?.absoluteString, link.hasPrefix("msgr") else { return }
-            (leaving, core.arrived) = (nil, link)
-            core.go(.open)
-        }
-        .alert(said("open_site"), isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, presenting: leaving) { site in
-            Button(said("open")) { UIApplication.shared.open(site) }
-            Button(said("copy")) { core.copy(site.absoluteString) }
-            Button(said("cancel"), role: .cancel) {}
-        } message: { site in
-            // The address may be long, so it comes last.
-            Text([said("site_about"), name(of: site).map { said("site_name", $0) }, site.absoluteString].compactMap(\.self).joined(separator: "\n\n"))
-        }
-        .sheet(item: $pack) { PackPage(place: $0.place) }
-        .alert(said("sticker_add_sure"), isPresented: Binding { keeping != nil } set: { if !$0 { keeping = nil } }, presenting: keeping) { m in
-            Button(said("sticker_add")) {
-                Task {
-                    guard await core.ask({ [id] in try $0.addSticker(chat: id, seq: m.seq) }) != nil else { return }
-                    core.sets += 1
-                    core.say(said("sticker_added"))
+    }
+
+    private func page(_ talk: Talk) -> some View {
+        ZStack { if let rows { list(rows, talk) } else { Color.clear } }
+            .background(Ink.ground)
+            .overlay { if rows?.isEmpty == true { Quietness(talk: talk).transition(.opacity) } }
+            .overlay(alignment: .bottomTrailing) {
+                if !atEnd {
+                    Button(said("to_latest"), systemImage: "chevron.down") {
+                        aim = nil
+                        down()
+                    }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
+                        .padding(16)
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
-            Button(said("cancel"), role: .cancel) {}
-        } message: { _ in
-            Text(said("sticker_add_about"))
-        }
-        .sheet(item: $reacting) { m in
-            Board(marked: Set(m.reactions.filter(\.mine).map(\.emoji))) { core.react(id, m, $0) }
-        }
-        .sure(said("delete_here"), said(deletion(talk)), said("delete"), Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
-            if let m = deleting { core.tell { [id] in try $0.removeLetter(chat: id, seq: m.seq) } }
-        }
+            .animation(.leap, value: atEnd)
+            // Under a circle that is being made VoiceOver must not find the letters either.
+            .accessibilityHidden(staged)
+            .overlay { if talk.ready { Staged(chat: id) } }
+            .safeAreaBar(edge: .top) {
+                if seeking {
+                    Seek(chat: id) { aim = $0 } close: { withAnimation(.glide) { seeking = false } }.transition(.move(edge: .top).combined(with: .opacity))
+                } else if let pin = pins.last {
+                    Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
+                }
+            }
+            .safeAreaBar(edge: .bottom) { Bottom(talk: talk, seeking: seeking, reply: $reply, over: $over) }
+            .modifier(Saving(file: $lent))
+            .modifier(Mapping(at: $mapped))
+            // Nothing sounds on and nothing is recorded once the chat is out of sight.
+            .onDisappear {
+                // But not what the next page has begun to play by then: a voice for one viewing would be lost.
+                if player.letter != nil || player.playing == core.studio.reviews[id]?.blob { player.stop() }
+                if cinema.letter != nil { cinema.stop() }
+                core.studio.rest()
+            }
+            .onChange(of: core.closed) { if core.closed { player.stop() } }
+            .environment(\.openURL, OpenURLAction { url in
+                leaving = url
+                return .handled
+            })
+            .onChange(of: leaving) {
+                // Our own links lead to a page of ours.
+                guard let link = leaving?.absoluteString, link.hasPrefix("msgr") else { return }
+                (leaving, core.arrived) = (nil, link)
+                core.go(.open)
+            }
+            .alert(said("open_site"), isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, presenting: leaving) { site in
+                Button(said("open")) { UIApplication.shared.open(site) }
+                Button(said("copy")) { core.copy(site.absoluteString) }
+                Button(said("cancel"), role: .cancel) {}
+            } message: { site in
+                // The address may be long, so it comes last.
+                Text([said("site_about"), name(of: site).map { said("site_name", $0) }, site.absoluteString].compactMap(\.self).joined(separator: "\n\n"))
+            }
+            .sheet(item: $pack) { PackPage(place: $0.place) }
+            .alert(said("sticker_add_sure"), isPresented: Binding { keeping != nil } set: { if !$0 { keeping = nil } }, presenting: keeping) { m in
+                Button(said("sticker_add")) {
+                    Task {
+                        guard await core.ask({ [id] in try $0.addSticker(chat: id, seq: m.seq) }) != nil else { return }
+                        core.sets += 1
+                        core.say(said("sticker_added"))
+                    }
+                }
+                Button(said("cancel"), role: .cancel) {}
+            } message: { _ in
+                Text(said("sticker_add_about"))
+            }
+            .sheet(item: $reacting) { m in
+                Board(marked: Set(m.reactions.filter(\.mine).map(\.emoji))) { core.react(id, m, $0) }
+            }
+            .sure(said("delete_here"), said(deletion(talk)), said("delete"), Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
+                if let m = deleting { core.tell { [id] in try $0.removeLetter(chat: id, seq: m.seq) } }
+            }
     }
 
     /// A circle that is being made or looked through lies over the letters.
@@ -1082,7 +1087,7 @@ private struct Writer: View {
                     }
                     .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
                     Trigger(
-                        sign: sends ? "arrow.up" : core.settings.circle ? "video.fill" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, tap: tap,
+                        sign: sends ? "arrow.up" : core.settings.circle ? "video.fill" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, now: { take }, tap: tap,
                         hold: plain && !sends ? { record() } : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
                         .accessibilityActions { if plain, !sends { Button(said(core.settings.circle ? "to_voice" : "to_circle"), action: tap) } }
                         .accessibilityIdentifier(sends ? "send" : "mic")
