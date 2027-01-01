@@ -9275,6 +9275,17 @@ public func isChannel(link: String) -> Bool  {
 })
 }
 /**
+ * Whether a former database is still being overwritten: until then its real password opens what is left of it, and the
+ * program must not be stopped.
+ */
+public func isErasing() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_msgr_fn_func_is_erasing(uniffiCallStatus
+    )
+})
+}
+/**
  * The biggest file that can be sent at all.
  */
 public func largest() -> Int64  {
@@ -9475,6 +9486,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_func_is_channel() != 16696) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_func_is_erasing() != 22991) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_func_largest() != 65021) {

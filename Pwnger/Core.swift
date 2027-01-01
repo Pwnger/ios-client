@@ -862,7 +862,11 @@ final class Core {
             old.lock()
             // Nobody will fetch what was lent from a closed database.
             Self.clean()
-            Task { @MainActor in giveBack() }
+            Task { @MainActor in
+                // Until the former database has been overwritten its password opens what is left of it.
+                while isErasing() { try? await Task.sleep(for: .milliseconds(300)) }
+                giveBack()
+            }
         }
     }
 

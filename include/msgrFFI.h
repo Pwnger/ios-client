@@ -1191,6 +1191,12 @@ int32_t uniffi_msgr_fn_func_heaviest_pack(RustCallStatus *_Nonnull out_status
 int8_t uniffi_msgr_fn_func_is_channel(RustBuffer link, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_IS_ERASING
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_IS_ERASING
+int8_t uniffi_msgr_fn_func_is_erasing(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_LARGEST
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_LARGEST
 int64_t uniffi_msgr_fn_func_largest(RustCallStatus *_Nonnull out_status
@@ -1582,6 +1588,12 @@ uint16_t uniffi_msgr_checksum_func_heaviest_pack(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_IS_CHANNEL
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_IS_CHANNEL
 uint16_t uniffi_msgr_checksum_func_is_channel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_IS_ERASING
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_IS_ERASING
+uint16_t uniffi_msgr_checksum_func_is_erasing(void
     
 );
 #endif
