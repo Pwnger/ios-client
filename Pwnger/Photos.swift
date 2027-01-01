@@ -14,7 +14,7 @@ private struct Framed: ViewModifier {
     }
 }
 
-/// A photo in a chat. Blurred, if the person wants that, it is opened by a tap: nobody makes it out over a shoulder.
+/// A photo or a film in a chat. Blurred, if the person wants that, it is opened by a tap: nobody makes it out over a shoulder.
 struct Picturing: View {
     let letter: Letter
     let blob: Int64
@@ -23,6 +23,8 @@ struct Picturing: View {
     let ready: Bool
     let chat: Int64
     let veiled: Bool
+    /// How long it is, if it is a film.
+    var ms: Int64?
     let open: () -> Void
     @Environment(Core.self) private var core
     @Environment(\.flights) private var flights
@@ -44,16 +46,19 @@ struct Picturing: View {
                 ProgressView()
             } else if veiled {
                 Image(systemName: "eye.slash").font(.title3).padding(12).overPicture(true)
+            } else if ms != nil {
+                PlaySign()
             }
         }
         .modifier(Framed(width: width, height: height))
+        .overlay(alignment: .topLeading) { if let ms { Text(length(ms)).font(.caption2.monospacedDigit()).padding(.horizontal, 8).padding(.vertical, 3).overPicture(true).padding(8) } }
         .flies(blob, flights)
         .animation(.glide, value: image == nil)
         .animation(.glide, value: veiled)
         .onTapGesture { if image != nil { open() } }
         .task(id: ready) {
             guard ready, image == nil else { return }
-            image = await core.picture(blob, side: 1024)
+            image = ms == nil ? await core.picture(blob, side: 1024) : await core.still(blob)
             if !Task.isCancelled { damaged = image == nil }
         }
     }
@@ -139,22 +144,17 @@ struct Sealed: View {
 
     /// It has come and has not been looked at.
     static func open(_ m: Letter) -> Bool {
-        switch m.content {
-        // Only what can be shown: what is opened is gone.
-        case .photo(_, _, _, let ready), .voice(_, _, let ready): !m.outgoing && !m.spent && ready
-        default: false
-        }
+        if case .file = m.content { return false }
+        return m.once && !m.outgoing && !m.spent && m.content.here == true
     }
 
-    private var open: Bool { Self.open(letter) }
-
-    private var state: String {
-        let waits = !letter.outgoing && letter.content.file?.ready == false
-        if open { return "once_open" }
-        return letter.fate == .failed || letter.fate == .cancelled || waits || letter.outgoing ? "once" : "once_gone"
+    static func state(_ m: Letter) -> String {
+        if open(m) { return "once_open" }
+        return m.fate == .failed || m.fate == .cancelled || m.outgoing || m.content.here == false ? "once" : "once_gone"
     }
 
     var body: some View {
+        let (open, state) = (Self.open(letter), Self.state(letter))
         HStack(spacing: 12) {
             Image(systemName: "1.circle").font(.title2).symbolVariant(open ? .fill : .none).foregroundStyle(open ? Ink.primary : Ink.faint)
             VStack(alignment: .leading, spacing: 1) {
@@ -169,7 +169,7 @@ struct Sealed: View {
 }
 
 /// Something dark over the whole screen with a picture on it. The signs over it are of glass.
-private struct Dark<Inner: View>: View {
+struct Dark<Inner: View>: View {
     @ViewBuilder let inner: Inner
 
     var body: some View {
@@ -210,20 +210,26 @@ struct PhotoPage: View {
 struct OncePage: View {
     let chat: Int64
     let seq: Int64
-    let sound: Bool
+    let what: Single
     @Environment(Core.self) private var core
 
-    private var page: Page { .once(chat, seq: seq, sound: sound) }
+    private var page: Page { .once(chat, seq: seq, what) }
 
     var body: some View {
-        Dark { if sound { Listening(page: page) } else { Glimpse(page: page) } }
+        Dark {
+            switch what {
+            case .photo: Glimpse(page: page)
+            case .sound: Listening(page: page)
+            case .film, .circle: Premiere(page: page, circle: what == .circle)
+            case .spot: Spotted(page: page)
+            }
+        }
         .safeAreaBar(edge: .bottom) {
-            Text(said(sound ? "once_ending" : "once_closing")).font(.subheadline).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 12).glassEffect(.regular, in: .capsule).padding(16)
+            Text(said(what == .sound ? "once_ending" : "once_closing")).font(.subheadline).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 12).glassEffect(.regular, in: .capsule).padding(16)
         }
         // Its time may run out while it is open.
         .task { await core.watch(chat) { [chat, seq] in try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { core.leave(page) } } }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .awake()
     }
 }
 

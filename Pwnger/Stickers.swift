@@ -182,14 +182,18 @@ private struct Pick: View {
 /// What goes with the only emoji in the field.
 struct Matching: View {
     let text: String
-    let send: (StickerPlace) -> Void
+    /// A sticker, and the text it goes with.
+    let send: (StickerPlace, String) -> Void
     @Environment(Core.self) private var core
     @State private var fits: [StickerFit] = []
+    @State private var found = ""
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 4) { ForEach(fits, id: \.place) { fit in Pick(fit: fit, rounds: 1) { send(fit.place) }.transition(.scale.combined(with: .opacity)) } }.padding(.horizontal, 8)
+            LazyHStack(spacing: 4) { ForEach(fits, id: \.place) { fit in Pick(fit: fit, rounds: 1) { send(fit.place, found) }.transition(.scale.combined(with: .opacity)) } }.padding(.horizontal, 8)
         }
+        // They still belong to what stood there before.
+        .disabled(found != text)
         .scrollIndicators(.hidden)
         .frame(height: fits.isEmpty ? 0 : small + 16)
         .glassEffect(fits.isEmpty ? .identity : .regular, in: .rect(cornerRadius: 24, style: .continuous))
@@ -198,7 +202,7 @@ struct Matching: View {
             // Long words are no name of a sticker.
             guard !text.isBlank, text.count <= 40 else { return fits = [] }
             let now = await core.ask { [text] in try $0.matchingStickers(text: text) } ?? []
-            if !Task.isCancelled { fits = now }
+            if !Task.isCancelled { (fits, found) = (now, text) }
         }
     }
 }

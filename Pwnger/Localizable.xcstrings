@@ -103,6 +103,23 @@
         }
       }
     },
+    "accuracy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accuracy: ±%lld m"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точность: ±%lld м"
+          }
+        }
+      }
+    },
     "actions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -184,6 +201,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Восстанавливая, вы подтверждаете, что вам есть 16 лет, и принимаете условия и политику приватности. Гарантий нет, за свои действия и соблюдение законов отвечаете только вы."
+          }
+        }
+      }
+    },
+    "all_but" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All contacts except those marked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все контакты, кроме отмеченных"
           }
         }
       }
@@ -273,6 +307,40 @@
         }
       }
     },
+    "audience" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who sees your stories"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кто видит ваши истории"
+          }
+        }
+      }
+    },
+    "audience_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is about stories you publish from now on. Those already published do not change."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это о тех историях, которые вы опубликуете дальше. Уже опубликованные не изменятся."
+          }
+        }
+      }
+    },
     "avoid_entry" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -337,6 +405,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назад"
+          }
+        }
+      }
+    },
+    "backup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервная копия"
+          }
+        }
+      }
+    },
+    "backup_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file holds your chats, attachments, contacts and network settings. It does not hold disappearing messages, attachments for one viewing, recordings you have not sent and the settings of this phone. Only your 24 words open it. Nobody can add a message to it or change anything: the app notices and refuses the backup."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В файле переписка, вложения, контакты и настройки сети. В него не попадают исчезающие сообщения, вложения на один просмотр, неотправленные записи и настройки этого телефона. Открыть его можно только вашими 24 словами. Дописать в него сообщение или что-то изменить нельзя: приложение заметит и не откроет копию."
+          }
+        }
+      }
+    },
+    "backup_limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then delete the app on the old phone: two copies of one identity get in each other's way. Contacts and messages that appeared after the backup was saved will not come back. If you lead a channel, save the backup after your last post: otherwise its readers will stop getting new ones."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После этого удалите приложение на старом телефоне: две копии одной личности мешают друг другу. Контакты и сообщения, появившиеся после сохранения копии, в ней не вернутся. Если вы ведёте канал, сохраняйте копию после последней записи: иначе читатели перестанут получать новые."
+          }
+        }
+      }
+    },
+    "backup_line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All chats in one encrypted file"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все чаты одним зашифрованным файлом"
+          }
+        }
+      }
+    },
+    "backup_restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To get your chats back, choose “I have 24 words” on the new phone, enter them and pick this file. It replaces everything: it cannot be merged into chats you have already started. The app reconnects with your contacts by itself when they are online."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы вернуть переписку, на новом телефоне выберите «У меня есть 24 слова», введите их и укажите этот файл. Он заменяет всё целиком: добавить его к уже начатой переписке нельзя. С собеседниками приложение свяжется само, когда они будут в сети."
+          }
+        }
+      }
+    },
+    "backup_saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копия сохранена"
           }
         }
       }
@@ -460,6 +630,23 @@
         }
       }
     },
+    "both_cameras" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both cameras at once"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обе камеры сразу"
+          }
+        }
+      }
+    },
     "broken_about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -473,6 +660,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Канал не продолжает того, что вы уже прочитали: владелец вернул старую копию или показывает разным людям разное. Новые записи не загружаются. Спросите у владельца, что случилось. Чтобы начать заново, удалите канал и откройте ссылку снова."
+          }
+        }
+      }
+    },
+    "bundle_opened" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages for you: %1$lld, to pass on: %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Писем вам: %1$lld, на передачу: %2$lld"
+          }
+        }
+      }
+    },
+    "bundle_saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bundle saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пачка сохранена"
+          }
+        }
+      }
+    },
+    "by_file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As a file"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлом"
+          }
+        }
+      }
+    },
+    "by_file_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save a bundle, carry it to another device and open it there. Only the addressee can read it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраните пачку, перенесите её на другое устройство и откройте там. Прочесть её сможет только адресат."
           }
         }
       }
@@ -677,6 +932,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сменить"
+          }
+        }
+      }
+    },
+    "change_list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить список"
           }
         }
       }
@@ -919,6 +1191,23 @@
         }
       }
     },
+    "choose_copy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I have a backup file"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть файл резервной копии"
+          }
+        }
+      }
+    },
     "choose_photo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1072,6 +1361,59 @@
         }
       }
     },
+    "contact_count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld contact"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld contacts"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld контакт"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld контакта"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld контактов"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld контакта"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "contact_name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1085,6 +1427,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Как назвать контакт"
+          }
+        }
+      }
+    },
+    "contacts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакты"
           }
         }
       }
@@ -1119,6 +1478,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скопировать"
+          }
+        }
+      }
+    },
+    "copy_chosen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File chosen"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл выбран"
           }
         }
       }
@@ -1803,6 +2179,40 @@
         }
       }
     },
+    "delete_list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить список"
+          }
+        }
+      }
+    },
+    "delete_list_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The contacts stay. Stories will no longer be shown or hidden by this list."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакты останутся. Истории больше не будут показываться или скрываться по этому списку."
+          }
+        }
+      }
+    },
     "delete_post" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1816,6 +2226,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сообщение исчезнет только из этого чата на вашем телефоне. В канале оно останется, и читатели его по-прежнему увидят."
+          }
+        }
+      }
+    },
+    "delete_story" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the story"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить историю"
+          }
+        }
+      }
+    },
+    "delete_story_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It disappears from the mailbox and from everybody who is online. Those who have already seen it may have kept it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Она исчезнет из почтового ящика и у всех, кто в сети. Те, кто её уже видел, могли её сохранить."
+          }
+        }
+      }
+    },
+    "delete_story_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the story?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить историю?"
           }
         }
       }
@@ -2672,6 +3133,23 @@
         }
       }
     },
+    "flip_camera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch camera"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другая камера"
+          }
+        }
+      }
+    },
     "forgot" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3093,6 +3571,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скрыть пароль"
+          }
+        }
+      }
+    },
+    "hold_circle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to record a circle. Slide up to record without holding"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживайте, чтобы записать кружок. Вверх — запись без удержания"
           }
         }
       }
@@ -3726,6 +4221,23 @@
         }
       }
     },
+    "lift_to_lock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide up to lock"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вверх — закрепить"
+          }
+        }
+      }
+    },
     "link" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3845,6 +4357,23 @@
         }
       }
     },
+    "list_name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name of the list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название списка"
+          }
+        }
+      }
+    },
     "list_title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3862,6 +4391,40 @@
         }
       }
     },
+    "lists" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lists"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списки"
+          }
+        }
+      }
+    },
+    "lists_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only you see the lists. If you have hidden chats, mark those people while the chats are shown: the counts here do not mention them."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списки видите только вы. Если у вас есть скрытые чаты, отмечайте этих людей, пока чаты показаны: здешние числа о них не говорят."
+          }
+        }
+      }
+    },
     "live_about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3875,6 +4438,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Если вы рядом, пусть собеседник наведёт камеру своего приложения прямо на этот экран: вы сразу проверите друг друга, и сверять код потом не надо. С отправленной ссылкой или снимком экрана так не выйдет."
+          }
+        }
+      }
+    },
+    "locating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding out where you are…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Определяем, где вы…"
           }
         }
       }
@@ -4028,6 +4608,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Создать профиль"
+          }
+        }
+      }
+    },
+    "making" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing to send: %lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готовим к отправке: %lld %%"
+          }
+        }
+      }
+    },
+    "maps_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The map you choose will learn this place."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карта, которую вы выберете, узнает это место."
           }
         }
       }
@@ -4221,6 +4835,23 @@
         }
       }
     },
+    "move_window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the small window; pull its edge to resize it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Второе окно можно двигать, а за край — менять размер"
+          }
+        }
+      }
+    },
     "my_stickers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4255,6 +4886,40 @@
         }
       }
     },
+    "nearby" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without internet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без интернета"
+          }
+        }
+      }
+    },
+    "nearby_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages travel without a network too: the phone exchanges them with neighbours over Bluetooth while the app is open"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Письма доходят и без сети: пока приложение открыто, телефон обменивается ими с соседями по Bluetooth"
+          }
+        }
+      }
+    },
     "nearby_count" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4268,6 +4933,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "рядом: %lld"
+          }
+        }
+      }
+    },
+    "nearby_exchange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exchange with devices nearby"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обмен с устройствами рядом"
+          }
+        }
+      }
+    },
+    "nearby_exchange_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over Bluetooth. Everyone around can see that the app is running"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По Bluetooth. Все вокруг увидят, что приложение запущено"
+          }
+        }
+      }
+    },
+    "nearby_line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over Bluetooth or as a file"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По Bluetooth или файлом"
+          }
+        }
+      }
+    },
+    "nearby_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth is not allowed for Pwnger. You can allow it in the settings of the phone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pwnger не может использовать Bluetooth. Это разрешается в настройках телефона"
           }
         }
       }
@@ -4391,6 +5124,23 @@
         }
       }
     },
+    "new_list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый список"
+          }
+        }
+      }
+    },
     "new_password" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4425,6 +5175,23 @@
         }
       }
     },
+    "new_story" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New story"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая история"
+          }
+        }
+      }
+    },
     "newer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4438,6 +5205,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Позже"
+          }
+        }
+      }
+    },
+    "next_story" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next story"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая история"
           }
         }
       }
@@ -4744,6 +5528,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Телефон сейчас не даёт звук, например из-за звонка. Сообщение не открыто"
+          }
+        }
+      }
+    },
+    "no_spot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No access to the location"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступа к местоположению"
           }
         }
       }
@@ -5105,6 +5906,23 @@
         }
       }
     },
+    "one_camera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One camera"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одна камера"
+          }
+        }
+      }
+    },
     "online" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5156,6 +5974,23 @@
         }
       }
     },
+    "only_these" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only those marked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только отмеченные"
+          }
+        }
+      }
+    },
     "open" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5190,6 +6025,23 @@
         }
       }
     },
+    "open_bundle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a bundle"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть пачку"
+          }
+        }
+      }
+    },
     "open_link" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5203,6 +6055,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открыть ссылку или код"
+          }
+        }
+      }
+    },
+    "open_map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on a map"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть на карте"
           }
         }
       }
@@ -5224,6 +6093,23 @@
         }
       }
     },
+    "open_story" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the story"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть историю"
+          }
+        }
+      }
+    },
     "own_sticker" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5237,6 +6123,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стикер из картинки"
+          }
+        }
+      }
+    },
+    "own_stories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your stories"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши истории"
           }
         }
       }
@@ -5751,6 +6654,23 @@
         }
       }
     },
+    "place" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Место в записи"
+          }
+        }
+      }
+    },
     "play" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5781,6 +6701,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пункт"
+          }
+        }
+      }
+    },
+    "previous_story" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous story"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущая история"
           }
         }
       }
@@ -5853,6 +6790,23 @@
         }
       }
     },
+    "publish" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publish"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опубликовать"
+          }
+        }
+      }
+    },
     "qr_code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5866,6 +6820,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "QR-код"
+          }
+        }
+      }
+    },
+    "quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Качество"
           }
         }
       }
@@ -6159,6 +7130,23 @@
         }
       }
     },
+    "restored" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your chats are back. Delete the app on the old phone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переписка вернулась. Удалите приложение на старом телефоне"
+          }
+        }
+      }
+    },
     "restoring" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6223,6 +7211,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сохранить"
+          }
+        }
+      }
+    },
+    "save_backup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save backup"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить копию"
+          }
+        }
+      }
+    },
+    "save_bundle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save a bundle"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить пачку"
           }
         }
       }
@@ -6346,6 +7368,23 @@
         }
       }
     },
+    "send_video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить видео"
+          }
+        }
+      }
+    },
     "sent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6431,6 +7470,40 @@
         }
       }
     },
+    "share_net" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share internet with people nearby"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делиться интернетом с людьми рядом"
+          }
+        }
+      }
+    },
+    "share_net_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their encrypted messages, photos and voice will use your internet, up to 200 MB a day. You cannot read them or see who they are for"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Их зашифрованные письма, фото и голос пойдут через ваш интернет, до 200 МБ в сутки. Прочесть их и узнать адресата вы не сможете"
+          }
+        }
+      }
+    },
     "shared_groups" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6444,6 +7517,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вы останетесь вместе в группах и будете видеть там сообщения друг друга"
+          }
+        }
+      }
+    },
+    "shoot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take photo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снять"
           }
         }
       }
@@ -6512,6 +7602,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показать пароль"
+          }
+        }
+      }
+    },
+    "show_to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show to"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать"
           }
         }
       }
@@ -6648,6 +7755,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Геопозиция"
+          }
+        }
+      }
+    },
+    "spot_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location is turned off in the phone settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Местоположение выключено в настройках телефона"
           }
         }
       }
@@ -6892,6 +8016,110 @@
         }
       }
     },
+    "stories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stories"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Истории"
+          }
+        }
+      }
+    },
+    "stories_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A story lives for 24 hours. Only contacts who had been added by the time you published it can open it, and you see who watched it and when."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История живёт 24 часа. Открыть её могут только те, кто был в контактах, когда вы её публиковали, а вы видите, кто и когда её посмотрел."
+          }
+        }
+      }
+    },
+    "stories_new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld новая"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld новые"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld новых"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld новой"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stories_of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stories: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Истории: %@"
+          }
+        }
+      }
+    },
     "story_answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6926,6 +8154,161 @@
         }
       }
     },
+    "story_circle_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A circle of up to a minute. Before it is published you will see it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кружок длиной до минуты. Перед публикацией вы его увидите."
+          }
+        }
+      }
+    },
+    "story_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It cannot be loaded now: neither the mailbox of the author nor the author answers."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас её не загрузить: не отвечают ни почтовый ящик автора, ни сам автор."
+          }
+        }
+      }
+    },
+    "story_going" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On its way to the mailbox: %lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправляется в почтовый ящик: %lld %%"
+          }
+        }
+      }
+    },
+    "story_heavy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too heavy for a story even when strongly compressed. Try a shorter one."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Даже после сильного сжатия слишком тяжело для истории. Попробуйте покороче."
+          }
+        }
+      }
+    },
+    "story_many" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long. Stories that still fit now: %lld."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком длинное: сейчас поместится ещё историй: %lld."
+          }
+        }
+      }
+    },
+    "story_over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The story is gone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этой истории больше нет"
+          }
+        }
+      }
+    },
+    "story_parts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "It will go as %lld story."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "It will go as %lld stories, a minute each."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пойдёт %lld историей."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пойдёт %lld историями по минуте."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пойдёт %lld историями по минуте."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Пойдёт %lld истории."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "story_reacted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6956,6 +8339,144 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Реакция на вашу историю"
+          }
+        }
+      }
+    },
+    "story_readers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld contact will see it"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld contacts will see it"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Увидит %lld контакт"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Увидят %lld контакта"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Увидят %lld контактов"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Увидят %lld контакта"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "story_reply" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply to the story"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответить на историю"
+          }
+        }
+      }
+    },
+    "story_seen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seen by %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посмотрели %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "story_sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to the chat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправлено в чат"
+          }
+        }
+      }
+    },
+    "story_size" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be compressed to about %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сожмётся примерно до %@."
+          }
+        }
+      }
+    },
+    "story_video_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A long one goes as several stories, a minute each"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длинное пойдёт несколькими историями по минуте"
           }
         }
       }
@@ -7062,6 +8583,23 @@
         }
       }
     },
+    "to_circle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to video circles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к видеокружкам"
+          }
+        }
+      }
+    },
     "to_keyboard" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7130,6 +8668,23 @@
         }
       }
     },
+    "to_voice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to voice messages"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к голосовым"
+          }
+        }
+      }
+    },
     "too_big" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7164,6 +8719,23 @@
         }
       }
     },
+    "try_again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попробовать ещё раз"
+          }
+        }
+      }
+    },
     "turn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7177,6 +8749,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повернуть"
+          }
+        }
+      }
+    },
+    "turn_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить"
           }
         }
       }
@@ -7455,6 +9044,23 @@
         }
       }
     },
+    "video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео"
+          }
+        }
+      }
+    },
     "video_of" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7570,6 +9176,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кто отметил"
+          }
+        }
+      }
+    },
+    "window_bigger" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make the window bigger"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увеличить окно"
+          }
+        }
+      }
+    },
+    "window_corner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the window to another corner"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окно в другой угол"
+          }
+        }
+      }
+    },
+    "window_smaller" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make the window smaller"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уменьшить окно"
           }
         }
       }

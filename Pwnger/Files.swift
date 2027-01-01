@@ -39,9 +39,9 @@ struct Preparing: View {
                 .frame(width: 24, height: 24)
                 .animation(.glide, value: making.part)
                 .accessibilityHidden(true)
-            Text(said("copying", Int(making.part * 100))).font(.subheadline).contentTransition(.numericText(value: making.part)).animation(.glide, value: making.part)
+            Text(said(making.anew ? "making" : "copying", Int(making.part * 100))).font(.subheadline).contentTransition(.numericText(value: making.part)).animation(.glide, value: making.part)
             Spacer(minLength: 0)
-            Button(said("cancel"), systemImage: "xmark") { making.cancel() }.labelStyle(.iconOnly).foregroundStyle(Ink.faint)
+            if !making.sealed { Button(said("cancel"), systemImage: "xmark") { making.cancel() }.labelStyle(.iconOnly).foregroundStyle(Ink.faint).transition(.scale.combined(with: .opacity)) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -110,14 +110,19 @@ private final class Guide: @unchecked Sendable { let way = NSFileCoordinator() }
 /// Asks the system where a file is to be saved and moves our open copy there.
 struct Saving: ViewModifier {
     @Binding var file: URL?
+    /// What is said when it is there.
+    var done = "saved_open"
     @Environment(Core.self) private var core
+    /// The one the system has been given: the binding forgets it first.
+    @State private var given: URL?
 
     func body(content: Self.Content) -> some View {
-        content.fileMover(isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, files: file.map { [$0] } ?? []) { done in
-            core.say(said((try? done.get()) == nil ? "file_failed" : "saved_open"))
-            Core.takeBack()
+        content.fileMover(isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, files: file.map { [$0] } ?? []) { end in
+            core.say(said((try? end.get()) == nil ? "file_failed" : done))
+            if let given { Core.takeBack(given) }
         } onCancellation: {
-            Core.takeBack()
+            if let given { Core.takeBack(given) }
         }
+        .onChange(of: file) { if let file { given = file } }
     }
 }

@@ -34,16 +34,24 @@
 			</array>
 		</dict>
 	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>om</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>To exchange messages with people nearby when there is no internet</string>
 	<key>NSCameraUsageDescription</key>
-	<string>To read the code of a contact and to take a photo for a chat</string>
+	<string>To read the code of a contact, and to take photos and record circles for your chats and stories</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>To open your messages without typing the password</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>To send your location to a chat when you ask for it</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>To record a voice message</string>
+	<string>To record voice messages and the sound of circles</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>To keep a photo from a chat in your gallery</string>
+	<string>To keep photos and videos from your chats in your gallery</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Unbounded.ttf</string>

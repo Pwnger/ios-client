@@ -15,6 +15,9 @@ struct StartPage: View {
     @State private var password = ""
     @State private var again = ""
     @State private var words = ""
+    /// A backup to take the chats from, and whether it is being chosen.
+    @State private var copy: Gift?
+    @State private var choosing = false
     @State private var trouble = ""
     @State private var shake = 0
     @State private var asked = false
@@ -89,6 +92,14 @@ struct StartPage: View {
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
                     .boxed()
+                HStack {
+                    Button(said(copy == nil ? "choose_copy" : "copy_chosen"), systemImage: copy == nil ? "square.and.arrow.down" : "checkmark") { choosing = true }
+                        .contentTransition(.symbolEffect(.replace)).buttonStyle(.glass).controlSize(.large)
+                    if copy != nil { Button(said("remove"), systemImage: "xmark") { copy = nil }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).transition(.scale.combined(with: .opacity)) }
+                }
+                .disabled(core.entering)
+                .animation(.leap, value: copy == nil)
+                .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { if let file = try? $0.get() { copy = Gift(file) } }
             }
             Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil)
             if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
@@ -105,6 +116,8 @@ struct StartPage: View {
             }
             if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
         }
+        // A large copy takes minutes.
+        .awake(core.entering)
     }
 
     private func unlatch() {
@@ -121,7 +134,7 @@ struct StartPage: View {
 
     /// What was typed for one way is not carried over into another.
     private func change(_ to: Way?) {
-        (password, again, words, trouble) = ("", "", "", "")
+        (password, again, words, trouble, copy) = ("", "", "", "", nil)
         way = to
     }
 
@@ -142,7 +155,7 @@ struct StartPage: View {
         trouble = now == .unlock ? "" : problem(password, again).map { said($0) } ?? ""
         Task {
             if trouble.isEmpty {
-                trouble = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil)) ?? ""
+                trouble = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy)) ?? ""
                 if trouble.isEmpty { return change(nil) }
             }
             shake += 1

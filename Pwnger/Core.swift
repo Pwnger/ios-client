@@ -12,24 +12,39 @@ enum Page: Hashable {
     case media(Int64, Kept)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
+    /// A film of a letter across the whole screen.
+    case watch(Int64, seq: Int64, blob: Int64)
     /// A letter for one viewing, or for one hearing.
-    case once(Int64, seq: Int64, sound: Bool = false)
+    case once(Int64, seq: Int64, Single = .photo)
+    /// The stories of a contact.
+    case tales(Int64)
+    /// Our own ones, one of them, and who has seen it.
+    case own
+    case mine(Int64)
+    case viewers(Int64)
+    /// A circle for a story.
+    case shoot
+    /// Who sees our stories, and a list of people for that.
+    case audience
+    case roster(Int64?)
     case invite
     case open
     case newGroup
     case newChannel
     case link
     case network
+    case nearby
     case settings
     case profile
     case password
     case duress
     case words
+    case backup
 
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .once(let id, _, _): id
+        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .watch(let id, _, _), .once(let id, _, _), .tales(let id): id
         default: nil
         }
     }
@@ -39,6 +54,9 @@ enum Page: Hashable {
     /// Says nothing of any chat, so it stays when the hidden ones are hidden again.
     var outlives: Bool { self == .invite || self == .profile || self == .open }
 }
+
+/// What is opened for one time.
+enum Single { case photo, sound, film, circle, spot }
 
 /// Device settings. Stored unencrypted: there is nothing personal here.
 @MainActor @Observable
@@ -51,6 +69,8 @@ final class Settings {
     var noShots: Bool { didSet { file.set(noShots, forKey: "noShots") } }
     /// A photo in a chat opens by a tap.
     var blur: Bool { didSet { file.set(blur, forKey: "blur") } }
+    /// The round button records circles and not voices.
+    var circle: Bool { didSet { file.set(circle, forKey: "circle") } }
     /// The profile that was opened last.
     var profile: Int { didSet { file.set(profile, forKey: "profile") } }
 
@@ -59,6 +79,7 @@ final class Settings {
         askAfter = file.integer(forKey: "askAfter")
         noShots = file.bool(forKey: "noShots")
         blur = file.bool(forKey: "blur")
+        circle = file.bool(forKey: "circle")
         profile = file.integer(forKey: "profile")
     }
 }
@@ -202,7 +223,10 @@ final class Core {
     @ObservationIgnored private var looked: Int64?
     /// The last reading of the chats failed, or something was taken out of it: the next one reads all of them.
     @ObservationIgnored private var missed = false
-    @ObservationIgnored private var left: ContinuousClock.Instant?
+    private var left: ContinuousClock.Instant?
+    /// Nobody looks at the pages: the app has left the screen, or the lock lies over them.
+    var away: Bool { gone || hidden }
+    var gone: Bool { left != nil }
     /// The small pictures of the chats: a row that comes back to the screen does not wait for its photo.
     @ObservationIgnored let pictures: NSCache<NSString, AnyObject> = {
         let all = NSCache<NSString, AnyObject>()
@@ -217,6 +241,7 @@ final class Core {
 
     private let folder: URL
     /// The database may think for seconds, and the threads that Swift shares between all tasks must not wait for it.
+    private let slow = DispatchQueue(label: "slow", qos: .userInitiated)
     private let desk = DispatchQueue(label: "desk", qos: .userInitiated, attributes: .concurrent)
     /// Writes one at a time: otherwise an old draft could land on top of a new one.
     private let lane = DispatchQueue(label: "lane", qos: .userInitiated)
@@ -237,10 +262,8 @@ final class Core {
     }
 
     /// A new identity, or an old one by its words.
-    func create(_ password: String, words: String?) async -> String? {
+    func create(_ password: String, words: String?, copy: Gift? = nil) async -> String? {
         let me = me
-        // Behind it lies the password of a database that is gone.
-        unfasten()
         do {
             // What lies in it takes over the protection: while the phone is locked, a file that was open goes on, a closed one stays closed.
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
@@ -252,7 +275,13 @@ final class Core {
         } catch {
             return said("internal")
         }
-        return await enter { [place] in
+        let wrong = await enter { [place] in
+            if let words, let copy {
+                let box = Opening()
+                try copy.read { box.session = try Session.restore(path: place, password: password, words: words, from: $0.path(percentEncoded: false)) }
+                guard let new = box.session else { throw Unread() }
+                return (new, nil)
+            }
             let new = try Session.create(path: place, password: password, words: words)
             guard words == nil else { return (new, nil) }
             do {
@@ -267,7 +296,15 @@ final class Core {
                 throw error
             }
         }
+        guard wrong == nil else { return wrong }
+        // Behind it lies the password of a database that is gone. Not before: a mistake in the words leaves the old one where it was.
+        unfasten()
+        if copy != nil { say(said("restored")) }
+        return nil
     }
+
+    /// Written once on another thread and read after that has ended.
+    private final class Opening: @unchecked Sendable { var session: Session? }
 
     private func enter(_ work: @escaping @Sendable () throws -> Session) async -> String? {
         await enter { (try work(), nil) }
@@ -286,7 +323,7 @@ final class Core {
             fresh = words
             let old = new.replaced()
             if old { latch.forget(name) }
-            start(new)
+            start(new, left: before != departures)
             // The page of the entrance is still going away, and it must not show what has happened.
             if old {
                 Task {
@@ -319,6 +356,9 @@ final class Core {
     func fasten(_ password: String) async -> Bool {
         let (whose, now) = (name, session)
         let done = await latch.keep(whose, password)
+        // Its dialog still covers us for a moment, and what is said then nobody hears.
+        let before = departures
+        while covered, before == departures, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         // It takes a while, and the database may have been closed or erased meanwhile.
         guard let now, session === now else {
             latch.forget(whose)
@@ -338,9 +378,14 @@ final class Core {
         let before = departures
         switch await latch.read(name) {
         case .password(let password):
-            // It was typed while the system was asking.
+            // The screen was left meanwhile: whoever is there now has not been looked at.
+            guard before == departures else {
+                look()
+                return nil
+            }
+            // Open, only the lock lay over it, or the password was typed while the system was asking.
             guard session == nil else {
-                if before == departures { hidden = false }
+                hidden = false
                 look()
                 return nil
             }
@@ -352,7 +397,7 @@ final class Core {
         }
     }
 
-    private func start(_ new: Session) {
+    private func start(_ new: Session, left: Bool) {
         let ear = Ear()
         session = new
         exists = true
@@ -370,7 +415,8 @@ final class Core {
                 try? await Task.sleep(for: .milliseconds(60))
             }
         }
-        if covered { leave() }
+        // Covered alone says nothing: the dialog of the system for the face covers us too.
+        if covered, left { leave() }
     }
 
     private func refresh(_ chats: Set<Int64>) async {
@@ -427,7 +473,13 @@ final class Core {
         switch done {
         case .success(let answer): return answer
         case .failure(let error):
-            if case Trouble.Erased = error { lock() } else { say(text(of: error)) }
+            if case Trouble.Erased = error {
+                // What lies behind the face opened the old database.
+                unfasten()
+                lock()
+            } else {
+                say(text(of: error))
+            }
             return nil
         }
     }
@@ -448,6 +500,7 @@ final class Core {
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
         let before = departures
+        unfasten()
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
         if before == departures || session == nil { hidden = false }
@@ -458,7 +511,7 @@ final class Core {
     private func text(of error: any Error) -> String {
         switch error as? Trouble {
         case .Said(let message), .Erased(let message): message
-        case nil: said(error is Unread ? "file_failed" : "internal")
+        case nil: if let error = error as? Crowded { said("story_many", error.free) } else { said(error is Unread ? "file_failed" : error is Heavy ? "story_heavy" : "internal") }
         }
     }
 
@@ -488,6 +541,9 @@ final class Core {
 
     /// One after another, in the order they were asked for.
     func inLine<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: lane, work) }
+
+    /// Films, one after another: it may take minutes.
+    func slowly<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: slow, work) }
 
     /// In line behind a letter that is just being sent: its text must not come back as a draft.
     func draft(_ chat: Int64) async -> Words? {
@@ -572,7 +628,7 @@ final class Core {
         pending[chat] = nil
         let done: Void? = await inLine { s in
             try? s.keepDraft(chat: chat, words: words)
-            try s.sendText(chat: chat, to: to, words: words)
+            try s.sendText(chat: chat, to: s.still(chat, to), words: words)
         }
         let gone = done != nil
         // The storage may be full: then the text is nowhere but in the field.
@@ -611,6 +667,8 @@ final class Core {
             _ = await off(lane) {}
             while !over.withLock({ $0 }), left != nil, .now < end {
                 try? await Task.sleep(for: .milliseconds(500))
+                // A circle that was being filmed is still written to its end.
+                if studio.take != nil { continue }
                 guard await ask({ $0.isBusy() }) == true else { break }
             }
             giveBack()

@@ -1,4 +1,3 @@
-import AVFAudio
 import SwiftUI
 
 /// How many letters to show at once and how many to add on the way up.
@@ -35,12 +34,17 @@ struct ChatPage: View {
     @State private var leaving: URL?
     /// Our open copy of a file that is being saved.
     @State private var lent: URL?
+    /// A place that is about to be opened on a map.
+    @State private var mapped: Point?
     /// A set of stickers from a letter.
     @State private var pack: Shown?
     /// Somebody's sticker that may become one of ours.
     @State private var keeping: Letter?
     @State private var seeking = false
+    /// Something that the entry has opened lies over the letters.
+    @State private var over = false
     @Environment(Player.self) private var player
+    @Environment(Cinema.self) private var cinema
 
     init(id: Int64, at: Int64?) {
         self.id = id
@@ -73,6 +77,12 @@ struct ChatPage: View {
                 }
                 // Invited once more: that has a badge of its own.
                 .onChange(of: talk.membership) { (read, low) = ([], nil) }
+                // Nobody writes here any more, and the button that would stop a recording is gone.
+                .onChange(of: talk.ready) {
+                    guard !talk.ready else { return }
+                    over = false
+                    if core.studio.take?.chat == id { core.studio.rest() }
+                }
                 .onChange(of: Watching(seen: seen, rows: rows, membership: talk.membership, here: here), initial: true) { report() }
         }
     }
@@ -118,6 +128,9 @@ struct ChatPage: View {
             }
         }
         .animation(.leap, value: atEnd)
+        // Under a circle that is being made VoiceOver must not find the letters either.
+        .accessibilityHidden(staged)
+        .overlay { if talk.ready { Staged(chat: id) } }
         .safeAreaBar(edge: .top) {
             if seeking {
                 Seek(chat: id) { aim = $0 } close: { withAnimation(.glide) { seeking = false } }.transition(.move(edge: .top).combined(with: .opacity))
@@ -125,11 +138,14 @@ struct ChatPage: View {
                 Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
             }
         }
-        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply) }
+        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply, over: $over) }
         .modifier(Saving(file: $lent))
+        .modifier(Mapping(at: $mapped))
         // Nothing sounds on and nothing is recorded once the chat is out of sight.
         .onDisappear {
-            player.stop()
+            // But not what the next page has begun to play by then: a voice for one viewing would be lost.
+            if player.letter != nil || player.playing == core.studio.reviews[id]?.blob { player.stop() }
+            if cinema.letter != nil { cinema.stop() }
             core.studio.rest()
         }
         .onChange(of: core.closed) { if core.closed { player.stop() } }
@@ -170,6 +186,13 @@ struct ChatPage: View {
         .sure(said("delete_here"), said(deletion(talk)), said("delete"), Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
             if let m = deleting { core.tell { [id] in try $0.removeLetter(chat: id, seq: m.seq) } }
         }
+    }
+
+    /// A circle that is being made or looked through lies over the letters.
+    private var staged: Bool {
+        guard core.talks?.first(where: { $0.id == id })?.ready == true else { return false }
+        if let take = core.studio.take, take.chat == id { return take.film != nil }
+        return core.studio.reviews[id].map { $0.circle && !$0.damaged } ?? false
     }
 
     /// The letters that an address is written with may look like those of another one.
@@ -247,10 +270,17 @@ struct ChatPage: View {
     /// What a tap on an attachment does.
     private func open(_ m: Letter) {
         if Sealed.open(m) {
-            let sound = if case .voice = m.content { true } else { false }
-            return core.go(.once(id, seq: m.seq, sound: sound))
+            let what: Single = switch m.content {
+            case .voice: .sound
+            case .video: .film
+            case .circle: .circle
+            case .place: .spot
+            default: .photo
+            }
+            return core.go(.once(id, seq: m.seq, what))
         }
         switch m.content {
+        case .spot: return mapped = Point(m.content)
         case .pack(_, _, _, true): return pack = Shown(place: .letter(id, seq: m.seq))
         // Somebody's sticker is looked at, and then it can be kept. Our own is ours already.
         case .ownSticker(_, _, _, _, true):
@@ -265,7 +295,10 @@ struct ChatPage: View {
         }
         guard !m.once, case (let blob, true)? = m.content.file else { return }
         switch m.content {
-        case .photo: if core.settings.blur, !bare.contains(m.seq) { bare.insert(m.seq) } else { core.go(.photo(id, seq: m.seq, blob: blob)) }
+        case .photo, .video:
+            if core.settings.blur, !bare.contains(m.seq) { return _ = bare.insert(m.seq) }
+            if case .photo = m.content { core.go(.photo(id, seq: m.seq, blob: blob)) } else { core.go(.watch(id, seq: m.seq, blob: blob)) }
+        case .circle: if cinema.shows(blob) { cinema.toggle() } else { cinema.open(blob, letter: m.seq) }
         case .voice: if player.playing == blob { player.stop() } else { player.play(blob, letter: m.seq) { await core.ask { try $0.voice(blob: blob) } } }
         case .file: save(m)
         default: break
@@ -278,10 +311,14 @@ struct ChatPage: View {
         Task {
             switch m.content {
             case .photo: await core.save(photo: blob)
+            case .video, .circle: await core.save(film: blob)
             case .voice:
                 let time = Date(timeIntervalSince1970: Double(m.timeMs) / 1000).formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .current))
-                lent = await core.lend(blob, as: "\(said("voice")) \(time).wav", sound: true)
-            case .file(_, let name, _, _): lent = await core.lend(blob, as: name)
+                let new = await core.lend(blob, as: "\(said("voice")) \(time).wav", sound: true)
+                lent = Core.first(lent, new)
+            case .file(_, let name, _, _):
+                let new = await core.lend(blob, as: name)
+                lent = Core.first(lent, new)
             default: break
             }
         }
@@ -289,8 +326,9 @@ struct ChatPage: View {
 
     private func take(_ letters: [Letter]) {
         let new = Row.all(letters)
-        // Deleted, or its time is over: it must not sound on.
-        if let heard = player.letter, !letters.contains(where: { $0.seq == heard }) { player.stop() }
+        // Deleted, or its time is over: it must not sound on. What has only fallen out of this page goes on.
+        if let heard = player.letter, !letters.contains(where: { $0.seq == heard }) { Task { if await gone(heard), player.letter == heard { player.stop() } } }
+        if let seen = cinema.letter, !letters.contains(where: { $0.seq == seen }) { Task { if await gone(seen), cinema.letter == seen { cinema.stop() } } }
         guard let old = rows else { return rows = new }
         // So many have come at once that what is being read would fall out of the page: a longer one is read first.
         if !atEnd, new.count >= Int(limit), let top = visible.min(), let first = new.first, top < first.id { return limit *= 2 }
@@ -302,6 +340,8 @@ struct ChatPage: View {
         withAnimation(.leap) { rows = new }
         if follows, new.last?.id != old.last?.id { down() }
     }
+
+    private func gone(_ seq: Int64) async -> Bool { await core.ask { [id] in try $0.isHere(chat: id, seq: seq) } == false }
 
     private func down() { withAnimation(still ? nil : .glide) { place.scrollTo(edge: .bottom) } }
 
@@ -346,7 +386,7 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && reacting == nil && pack == nil && !over && !staged && (atEnd || place.edge != .bottom)
     }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
@@ -458,8 +498,15 @@ private struct Bubble: View {
     private static let edge = 56.0
 
     private var m: Letter { row.letter }
-    /// A photo fills its bubble up to the edges.
-    private var picture: Bool { if case .photo = m.content { !m.once } else { false } }
+    /// A photo or a film fills its bubble up to the edges.
+    private var picture: Bool {
+        switch m.content {
+        case .photo, .video: !m.once
+        default: false
+        }
+    }
+    /// The whole letter is what it shows, without a bubble around it.
+    private var clear: Bool { m.content.isSticker || m.content.isCircle && !m.once }
     private var ink: Color { m.outgoing ? Ink.onPrimarySoft : Color.primary }
 
     private var shape: UnevenRoundedRectangle {
@@ -502,7 +549,13 @@ private struct Bubble: View {
         VStack(alignment: .leading, spacing: 4) {
             SwiftUI.Group {
                 if row.first, !m.outgoing, let from = m.from { Text(from).font(.caption.weight(.semibold)).foregroundStyle(Ink.primary) }
-                if let tale = m.tale { Text(m.about(tale)).font(.caption).foregroundStyle(Ink.faint) }
+                if let tale = m.tale {
+                    HStack(spacing: 8) {
+                        // Only out of what lies here: whoever answers sends no picture of it.
+                        if let scene = tale.scene { Thumb(content: scene, width: 34, height: 46) }
+                        Text(m.about(tale)).font(.caption).foregroundStyle(Ink.faint)
+                    }
+                }
             }
             .padding(.horizontal, picture ? 8 : 0)
             if let quote = m.quote {
@@ -516,7 +569,7 @@ private struct Bubble: View {
         .padding(.horizontal, picture ? 4 : 12)
         .padding(.vertical, picture ? 4 : 8)
         .foregroundStyle(ink)
-        .background(m.content.isSticker ? Color.clear : m.outgoing ? Ink.primarySoft : Ink.theirs, in: shape)
+        .background(clear ? Color.clear : m.outgoing ? Ink.primarySoft : Ink.theirs, in: shape)
         .contentShape(shape)
         .modifier(Seen(id: m.seq, all: $bodies))
         .onLongPressGesture(minimumDuration: 0.3) { open = true }
@@ -547,12 +600,13 @@ private struct Bubble: View {
         switch m.content {
         case .pack(_, _, _, let ready): ready
         case .ownSticker(_, _, _, _, let ready): ready && !m.outgoing
+        case .spot: !m.once || Sealed.open(m)
         default: Sealed.open(m) || !m.once && m.content.kept
         }
     }
 
     /// It has a file that is still on its way.
-    private var attached: Bool { m.content.file.map { !$0.ready || m.percent != nil } ?? false }
+    private var attached: Bool { m.content.here.map { !$0 || m.percent != nil } ?? false }
 
     private var veiled: Bool { if case .text(let words, _, _, _) = m.content { !bare && words.marks.contains(where: \.hidden) } else { false } }
 
@@ -567,7 +621,7 @@ private struct Bubble: View {
                 return people.isEmpty ? list.points[i] : "\(list.points[i]), \(said("ticked_by", people.map(\.called).joined(separator: ", ")))"
             }).joined(separator: ". ")
         } else {
-            m.content.gist
+            m.once ? "\(m.content.gist), \(said(Sealed.state(m)))" : m.content.gist
         }
         let lost = m.answers && m.quote == nil ? "\(said("reply")), \(said("no_original")). " : ""
         let missed = m.missed > 0 ? "\(said("missed", m.missed)). " : ""
@@ -593,7 +647,7 @@ private struct Bubble: View {
                     footing
                 }
             }
-        case .photo where m.once, .voice where m.once:
+        case .photo where m.once, .voice where m.once, .video where m.once, .circle where m.once, .place:
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Sealed(letter: m, chat: talk.id)
                 footing
@@ -601,7 +655,13 @@ private struct Bubble: View {
             .onTapGesture { if opens { act(.open) } }
         case .photo(let blob, let width, let height, let ready):
             Picturing(letter: m, blob: blob, width: width, height: height, ready: ready, chat: talk.id, veiled: core.settings.blur && !bare) { act(.open) }
-                .overlay(alignment: .bottomTrailing) { footing.padding(.horizontal, 8).padding(.vertical, 4).foregroundStyle(.white).background(.black.opacity(0.45), in: .capsule).padding(8) }
+                .overlay(alignment: .bottomTrailing) { stamp }
+        case .video(let blob, let width, let height, let ms, _, let ready):
+            Picturing(letter: m, blob: blob, width: width, height: height, ready: ready, chat: talk.id, veiled: core.settings.blur && !bare, ms: ms) { act(.open) }
+                .overlay(alignment: .bottomTrailing) { stamp }
+        case .circle(let blob, let ms, _, let ready):
+            Circling(letter: m, blob: blob, ms: ms, ready: ready, chat: talk.id, veiled: core.settings.blur) { act(.open) }
+                .overlay(alignment: .bottomTrailing) { loose(length(ms)) }
         case .voice(let blob, let ms, let ready):
             Voicing(letter: m, blob: blob, ms: ms, ready: ready, chat: talk.id, open: { act(.open) }) { footing }
         case .file(_, let name, let size, let ready):
@@ -612,7 +672,7 @@ private struct Bubble: View {
         case .sticker, .ownSticker:
             VStack(alignment: .trailing, spacing: 4) {
                 Stuck(letter: m, chat: talk.id, veiled: core.settings.blur && !bare && !m.outgoing) { act(.open) }
-                footing.padding(.horizontal, 8).padding(.vertical, 3).foregroundStyle(Color.primary).background(Ink.theirs, in: .capsule)
+                loose()
             }
         case .pack(_, let name, let count, let ready):
             VStack(alignment: .trailing, spacing: 2) {
@@ -621,13 +681,28 @@ private struct Bubble: View {
             }
         case .checklist(let list):
             Points(letter: m, list: list, chat: talk.id, may: talk.reacts) { footing }
-        default:
-            // shortcut: all but films, circles and places is shown here so far, of the rest the line tells what it is; the next step shows them.
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Label(m.content.gist, systemImage: m.content.sign).font(.subheadline)
-                footing
+        case .spot:
+            if let at = Point(m.content) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Pinned(at: at).contentShape(.rect).onTapGesture { act(.open) }
+                    footing
+                }
             }
+        // The lines of the chat itself stand between the bubbles.
+        case .joined, .left, .timer, .called, .pinned: EmptyView()
         }
+    }
+
+    /// The time on top of a picture.
+    private var stamp: some View { footing.padding(.horizontal, 8).padding(.vertical, 4).foregroundStyle(.white).background(.black.opacity(0.45), in: .capsule).padding(8) }
+
+    /// The same where there is no bubble under it.
+    private func loose(_ before: String? = nil) -> some View {
+        HStack(spacing: 6) {
+            if let before { Text(before).font(.caption2.monospacedDigit()) }
+            footing
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3).foregroundStyle(Color.primary).background(Ink.theirs, in: .capsule)
     }
 
     private var footing: some View {
@@ -647,17 +722,8 @@ private extension Content {
     /// A file that has come and can be taken out of here.
     var kept: Bool {
         switch self {
-        case .photo(_, _, _, true), .voice(_, _, true), .file(_, _, _, true): true
+        case .photo(_, _, _, true), .voice(_, _, true), .file(_, _, _, true), .video(_, _, _, _, _, true), .circle(_, _, _, true): true
         default: false
-        }
-    }
-
-    var sign: String {
-        switch self {
-        case .video: "film"
-        case .circle: "video.circle"
-        case .spot, .place: "mappin.and.ellipse"
-        default: "text.bubble"
         }
     }
 }
@@ -935,10 +1001,11 @@ private struct Pull: UIGestureRecognizerRepresentable {
 private struct Bottom: View {
     let talk: Talk
     @Binding var reply: Letter?
+    @Binding var over: Bool
 
     var body: some View {
         SwiftUI.Group {
-            if case .crowd(let g) = talk.kind, g.standing == .invited { Invited(talk: talk) } else if talk.ready { Writer(talk: talk, reply: $reply) } else { Silence(talk: talk) }
+            if case .crowd(let g) = talk.kind, g.standing == .invited { Invited(talk: talk) } else if talk.ready { Writer(talk: talk, reply: $reply, over: $over) } else { Silence(talk: talk) }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
@@ -948,8 +1015,10 @@ private struct Bottom: View {
 private struct Writer: View {
     let talk: Talk
     @Binding var reply: Letter?
+    @Binding var over: Bool
     @Environment(Core.self) private var core
     @Environment(Player.self) private var player
+    @Environment(Cinema.self) private var cinema
     @State private var words = Words(text: "", marks: [])
     /// No writing before the draft is loaded: it would land on top of the typed text.
     @State private var ready = false
@@ -974,7 +1043,7 @@ private struct Writer: View {
     var body: some View {
         VStack(spacing: 8) {
             ForEach(core.studio.makings.filter { $0.chat == talk.id }) { Preparing(making: $0) }
-            if plain { Matching(text: text) { stick($0, instead: true) } }
+            if plain { Matching(text: text) { stick($0, instead: $1) } }
             GlassEffectContainer(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -991,8 +1060,9 @@ private struct Writer: View {
                     }
                     .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
                     Trigger(
-                        sign: sends ? "arrow.up" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, tap: tap,
+                        sign: sends ? "arrow.up" : core.settings.circle ? "video.fill" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, tap: tap,
                         hold: plain && !sends ? { record() } : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
+                        .accessibilityActions { if plain, !sends { Button(said(core.settings.circle ? "to_voice" : "to_circle"), action: tap) } }
                         .accessibilityIdentifier(sends ? "send" : "mic")
                         .disabled(busy)
                 }
@@ -1005,6 +1075,7 @@ private struct Writer: View {
         .animation(.glide, value: reply?.seq)
         .animation(.leap, value: core.studio.makings.count)
         .onChange(of: reply?.seq) { _, now in if now != nil, plain { here = true } }
+        .onChange(of: listing) { over = listing }
         // The keyboard takes its place back.
         .onChange(of: here) { if here { tray = false } }
         .onChange(of: plain) { if !plain { tray = false } }
@@ -1051,7 +1122,13 @@ private struct Writer: View {
                 .accessibilityIdentifier("panel")
                 .padding(.trailing, text.isEmpty ? 0 : 6)
             // With text typed there is no clip: a miss on it would lead away from the message.
-            Attach(talk: talk, shown: text.isEmpty, send: photo, give: { gift in
+            Attach(talk: talk, shown: text.isEmpty, over: $over, spot: { [to = reply?.seq] lat, lon, accuracy, once in
+                core.tell { [id = talk.id] s in try s.sendSpot(chat: id, to: s.still(id, to), lat: lat, lon: lon, accuracy: accuracy, once: once) }
+                reply = nil
+            }, send: photo, film: { clip, quality, once in
+                core.studio.send(clip, quality, once: once, talk.id, to: reply?.seq)
+                reply = nil
+            }, give: { gift in
                 core.studio.send(gift, talk.id, to: reply?.seq)
                 reply = nil
             }, list: { listing = true }, stick: { file in
@@ -1065,13 +1142,14 @@ private struct Writer: View {
 
     private func show(_ now: Panel) { (panel, here, tray) = (now, false, true) }
 
-    /// `instead` — of the sign that has brought it up.
-    private func stick(_ place: StickerPlace, instead: Bool = false) {
-        let (to, was) = (reply?.seq, words)
+    /// `instead` — of the text that has brought it up.
+    private func stick(_ place: StickerPlace, instead: String? = nil) {
+        let to = reply?.seq
         Task {
             guard await core.ask({ [id = talk.id] s in try s.sendSticker(chat: id, to: s.still(id, to), place: place) }) != nil else { return }
             if reply?.seq == to { reply = nil }
-            if instead, words == was { words = Words(text: "", marks: []) }
+            // More may have been typed since.
+            if let instead, text == instead { words = Words(text: "", marks: []) }
         }
     }
 
@@ -1080,22 +1158,22 @@ private struct Writer: View {
         if review != nil {
             let to = reply?.seq
             player.stop()
+            cinema.pause()
             Task { if await core.studio.send(talk.id, to: to), reply?.seq == to { reply = nil } }
             return
         }
-        if sends { send() } else { core.say(said("hold_voice")) }
+        if sends { return send() }
+        // A tap turns the microphone into a camera and back, and says what to do with it.
+        core.settings.circle.toggle()
+        core.say(said(core.settings.circle ? "hold_circle" : "hold_voice"))
     }
 
-    /// Begins to record. The first time the system asks whether we may, and the finger has to come back.
     private func record() -> Bool {
-        switch AVAudioApplication.shared.recordPermission {
-        case .granted:
-            player.stop()
-            return core.studio.record(talk.id)
-        case .undetermined: Task { if await !AVAudioApplication.requestRecordPermission() { core.say(said("no_mic")) } }
-        default: core.say(said("no_mic"))
-        }
-        return false
+        let circle = core.settings.circle
+        guard core.mayRecord(circle: circle) else { return false }
+        player.stop()
+        cinema.stop()
+        return core.studio.record(talk.id, circle: circle)
     }
 
     private func end(_ how: After) {

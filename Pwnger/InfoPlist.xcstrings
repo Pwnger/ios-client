@@ -1,19 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To exchange messages with people nearby when there is no internet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы обмениваться письмами с людьми рядом, когда нет интернета"
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To read the code of a contact and to take a photo for a chat"
+            "value" : "To read the code of a contact, and to take photos and record circles for your chats and stories"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы прочитать код собеседника и сделать фото для беседы"
+            "value" : "Чтобы читать коды собеседников, снимать фото и записывать кружки для бесед и историй"
           }
         }
       }
@@ -35,19 +52,36 @@
         }
       }
     },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To send your location to a chat when you ask for it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы отправить вашу геопозицию в чат, когда вы об этом попросите"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To record a voice message"
+            "value" : "To record voice messages and the sound of circles"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы записать голосовое сообщение"
+            "value" : "Чтобы записывать голосовые сообщения и звук кружков"
           }
         }
       }
@@ -58,13 +92,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To keep a photo from a chat in your gallery"
+            "value" : "To keep photos and videos from your chats in your gallery"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы сохранить фото из беседы в вашу галерею"
+            "value" : "Чтобы сохранять фото и видео из бесед в вашу галерею"
           }
         }
       }

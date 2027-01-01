@@ -12,6 +12,8 @@ struct HomePage: View {
     @State private var found: [Finding]?
     @State private var hiding: Talk?
     @State private var deleting: Talk?
+    @State private var tales: [Int64: [Bool]] = [:]
+    @State private var own: [Own] = []
 
     private var words: String { typed.trimmingCharacters(in: .whitespaces) }
 
@@ -54,6 +56,8 @@ struct HomePage: View {
             ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { create }
         }
+        .task { await core.watch(Core.tales) { Dictionary(grouping: try $0.stories(), by: \.contact).mapValues { $0.map(\.seen) } } then: { now in withAnimation(.leap) { tales = now } } }
+        .task { await core.watch(Core.tales) { try $0.ownStories() } then: { now in withAnimation(.glide) { own = now } } }
         .sheet(item: $hiding) { Hiding(chat: $0.id) }
         .erasing($deleting)
         .task(id: [words, "\(opened)"]) { await search() }
@@ -65,6 +69,7 @@ struct HomePage: View {
     private func list(_ talks: [Talk]) -> some View {
         List {
             if let wrong { Warning(wrong).plainRow() }
+            if let last = own.last { Button { core.go(.own) } label: { Ours(last: last) }.plainRow() }
             ForEach(talks) { entry($0) }
         }
         .listStyle(.plain)
@@ -83,7 +88,10 @@ struct HomePage: View {
     }
 
     private func entry(_ talk: Talk) -> some View {
-        Button { core.go(.chat(talk.id)) } label: { Entry(talk: talk) }
+        let seen = tales[talk.id] ?? []
+        return Button { core.go(.chat(talk.id)) } label: { Entry(talk: talk, ringed: !seen.isEmpty) }
+            // Beside the row and not in it: a button inside of another one would get no taps.
+            .overlay(alignment: .leading) { if !seen.isEmpty { Halo(seen: seen, label: said("stories_of", talk.title)) { core.go(.tales(talk.id)) }.flies(-talk.id, space).padding(.leading, 13).transition(.scale.combined(with: .opacity)) } }
             .contextMenu { actions(talk) }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) { actions(talk) }
             .plainRow()
@@ -110,6 +118,7 @@ struct HomePage: View {
             Button(said("open_link"), systemImage: "qrcode.viewfinder") { core.go(.open) }
             Button(said("new_group"), systemImage: "person.3") { core.go(.newGroup) }
             Button(said("new_channel"), systemImage: "megaphone") { core.go(.newChannel) }
+            Button(said("new_story"), systemImage: "circle.dashed.inset.filled") { core.go(.own) }
         } label: {
             Label(said("add"), systemImage: "plus")
         }
@@ -182,6 +191,8 @@ private struct Nobody: View {
 /// A conversation in the list.
 private struct Entry: View {
     let talk: Talk
+    /// A ring of stories lies around the face.
+    let ringed: Bool
 
     private var line: String {
         if case .crowd(let g) = talk.kind, g.standing == .invited { return talk.standing }
@@ -190,7 +201,7 @@ private struct Entry: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Face(talk: talk, size: 52)
+            Face(talk: talk, size: ringed ? 42 : 52).frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
                 Named(talk: talk).font(.headline)
                 Text(line).font(.subheadline).foregroundStyle(Ink.faint).lineLimit(1).contentTransition(.opacity)

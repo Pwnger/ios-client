@@ -6,7 +6,7 @@ struct PwngerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Root().environment(delegate.core).environment(delegate.player).tint(Ink.primary)
+            Root().environment(delegate.core).environment(delegate.player).environment(delegate.cinema).tint(Ink.primary)
         }
     }
 }
@@ -20,6 +20,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
     let core = Core()
     #endif
     private(set) lazy var player = Player(core)
+    private(set) lazy var cinema = Cinema(core, player)
     private lazy var shade = Shade(core)
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -36,13 +37,14 @@ final class Delegate: NSObject, UIApplicationDelegate {
             return giveBack
         }
         core.studio.listen = Microphone.open
+        core.studio.film = { Filmer() }
+        core.studio.press = Press.make
         core.latch = .keychain
         #if DEBUG
         // The machines of the tests have no microphone.
         if ProcessInfo.processInfo.environment["PWNGER_TONE"] != nil { core.studio.listen = tone }
         #endif
-        // What was left of a save that the end of the program broke off.
-        Core.takeBack()
+        Core.clean()
         shade.watch()
         return true
     }
@@ -248,6 +250,8 @@ private struct Notice: View {
 
 private struct Inside: View {
     @Environment(Core.self) private var core
+    @Environment(Cinema.self) private var cinema
+    @Environment(Player.self) private var player
     @Namespace private var space
 
     var body: some View {
@@ -259,13 +263,23 @@ private struct Inside: View {
                 case .about(let id): AboutPage(id: id)
                 case .media(let chat, let kind): MediaPage(chat: chat, kind: kind)
                 case .photo(let chat, let seq, let blob): PhotoPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
-                case .once(let chat, let seq, let sound): OncePage(chat: chat, seq: seq, sound: sound)
+                case .watch(let chat, let seq, let blob): WatchPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
+                case .once(let chat, let seq, let what): OncePage(chat: chat, seq: seq, what: what)
+                case .tales(let contact): TalesPage(contact: contact).navigationTransition(.zoom(sourceID: -contact, in: space))
+                case .own: OwnPage()
+                case .mine(let seq): MinePage(seq: seq)
+                case .viewers(let seq): ViewersPage(seq: seq)
+                case .shoot: ShootPage()
+                case .audience: AudiencePage()
+                case .roster(let id): RosterPage(id: id)
+                case .backup: BackupPage()
                 case .invite: InvitePage()
                 case .open: OpenPage()
                 case .newGroup: NewGroupPage()
                 case .newChannel: NewChannelPage()
                 case .link: LinkPage().navigationTransition(.zoom(sourceID: HomePage.beacon, in: space))
                 case .network: NetworkPage()
+                case .nearby: NearbyPage()
                 case .settings: SettingsPage()
                 case .profile: ProfilePage()
                 case .password: PasswordPage()
@@ -277,5 +291,14 @@ private struct Inside: View {
         .environment(\.flights, space)
         .fullScreenCover(isPresented: Binding { core.fresh != nil } set: { if !$0 { core.fresh = nil } }) { FreshWords() }
         .task { if core.arrived != nil { core.go(.open) } }
+        .modifier(OnAir())
+        .onChange(of: core.closed) {
+            guard core.closed else { return }
+            cinema.pause()
+            player.stop()
+        }
+        // It holds the database it reads from.
+        .onChange(of: core.session.map(ObjectIdentifier.init)) { cinema.stop() }
+        .onDisappear { cinema.stop() }
     }
 }
