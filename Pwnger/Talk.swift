@@ -161,6 +161,16 @@ extension Content {
     }
 }
 
+extension Content {
+    /// It is the whole letter, without a bubble around it.
+    var isSticker: Bool {
+        switch self {
+        case .sticker, .ownSticker: true
+        default: false
+        }
+    }
+}
+
 extension Letter: Identifiable {
     public var id: Int64 { seq }
 
@@ -241,12 +251,12 @@ extension [Row] {
     }
 }
 
-private extension Letter {
+extension Letter {
     /// Somebody's disappearing letter whose time has not started.
     var unseen: Bool { !outgoing && lasts > 0 && dueMs == nil }
 
     /// Nothing has to come after such a letter before it can be read.
-    var over: Bool {
+    fileprivate var over: Bool {
         if fate == .failed || fate == .cancelled { return true }
         return switch content {
         case .text, .spot, .checklist, .sticker: true
@@ -368,5 +378,25 @@ extension Words {
         for i in place.location..<place.upperBound { all[i] = has ? all[i] & ~look.bit : all[i] | look.bit }
         let edges = all.indices.filter { $0 == 0 || all[$0] != all[$0 - 1] } + [all.count]
         return Words(text: text, marks: zip(edges, edges.dropFirst()).filter { all[$0.0] != 0 }.map { Mark($0..<$1, all[$0]) })
+    }
+}
+
+// MARK: What has been sent
+
+/// What has been sent in a chat, each kind on a page of its own.
+enum Kept: String, CaseIterable, Hashable {
+    case photos, videos, sounds, files
+
+    var title: String { said(self == .photos ? "photos" : self == .videos ? "videos" : self == .sounds ? "sounds" : "kept_files") }
+    var sign: String { self == .photos ? "photo" : self == .videos ? "film" : self == .sounds ? "waveform" : "doc" }
+
+    func holds(_ what: Content) -> Bool {
+        switch what {
+        case .photo: self == .photos
+        case .video, .circle: self == .videos
+        case .voice: self == .sounds
+        case .file: self == .files
+        default: false
+        }
     }
 }

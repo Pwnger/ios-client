@@ -94,12 +94,22 @@ struct StartPage: View {
             if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
             if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
             Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
+            if now == .unlock, core.latched {
+                Button(said("latch_go", knownBy ?? "Face ID"), systemImage: knownBy == "Touch ID" ? "touchid" : "faceid", action: unlatch)
+                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering)
+                    .opensByItself(unlatch)
+            }
             if now == .restore {
                 Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
                 Papers()
             }
             if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
         }
+    }
+
+    private func unlatch() {
+        guard !core.entering else { return }
+        Task { trouble = await core.unlatch() ?? "" }
     }
 
     private func erase() {

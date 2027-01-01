@@ -137,6 +137,23 @@
         }
       }
     },
+    "add_pack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a set from a file"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить набор из файла"
+          }
+        }
+      }
+    },
     "agree" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -177,13 +194,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask for password or fingerprint"
+            "value" : "Lock after I leave the app"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Спрашивать пароль или отпечаток"
+            "value" : "Блокировать после выхода из приложения"
           }
         }
       }
@@ -456,6 +473,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Канал не продолжает того, что вы уже прочитали: владелец вернул старую копию или показывает разным людям разное. Новые записи не загружаются. Спросите у владельца, что случилось. Чтобы начать заново, удалите канал и откройте ссылку снова."
+          }
+        }
+      }
+    },
+    "by_password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести пароль"
           }
         }
       }
@@ -932,6 +966,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кружок %@"
+          }
+        }
+      }
+    },
+    "clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить"
           }
         }
       }
@@ -2041,6 +2092,23 @@
         }
       }
     },
+    "duress_latch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ opens the real messages, so it will be turned off here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ открывает настоящие сообщения, поэтому вход по нему выключится."
+          }
+        }
+      }
+    },
     "duress_off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2224,6 +2292,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "С возвращением"
+          }
+        }
+      }
+    },
+    "erase_sign" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erase"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стереть"
           }
         }
       }
@@ -3267,6 +3352,23 @@
         }
       }
     },
+    "kept_files" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы"
+          }
+        }
+      }
+    },
     "language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3297,6 +3399,159 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ru"
+          }
+        }
+      }
+    },
+    "latch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open with %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывать по %@"
+          }
+        }
+      }
+    },
+    "latch_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password stays on this phone in its protected store. Whoever the phone recognises as you opens the messages"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль останется на телефоне в его защищённом хранилище. Кого телефон примет за вас, тот откроет сообщения"
+          }
+        }
+      }
+    },
+    "latch_ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open your messages"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть ваши сообщения"
+          }
+        }
+      }
+    },
+    "latch_duress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have a duress password, but %@ opens the real messages. Forcing a face or a finger is easier than forcing a password out of you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У вас есть пароль под принуждением, но %@ открывает настоящие сообщения. Лицо или палец приложить силой легче, чем выпытать пароль."
+          }
+        }
+      }
+    },
+    "latch_go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open with %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть по %@"
+          }
+        }
+      }
+    },
+    "latch_lost" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The faces or fingers the phone knows have changed. Enter the password and turn this on again in the settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лица или пальцы, известные телефону, изменились. Введите пароль и включите этот вход в настройках заново"
+          }
+        }
+      }
+    },
+    "latch_none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not set up on this phone, or Pwnger may not use it. Both can be changed in the settings of the phone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ на телефоне не настроен, или Pwnger не может им пользоваться. И то и другое меняется в настройках телефона"
+          }
+        }
+      }
+    },
+    "latch_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening with %@ is off now: turn it on again in the settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход по %@ теперь выключен: включите его в настройках заново"
+          }
+        }
+      }
+    },
+    "latch_password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password is needed once: from then on %@ replaces it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль нужен один раз: дальше его заменит %@"
           }
         }
       }
@@ -3664,13 +3919,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This keeps other people out of the open app: the connection stays up, messages keep arriving, and the keys stay in the phone's memory. Picking a photo or a file does not count as leaving if you are back within a minute."
+            "value" : "This keeps other people out of the open app. The keys stay in the phone's memory until you log out or iOS closes the app."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Это защита от чужих рук: связь не рвётся, сообщения приходят и дальше, а ключи остаются в памяти телефона. Выбор фото или файла не считается уходом, если вернуться за минуту."
+            "value" : "Так посторонние не попадут в открытое приложение. Ключи остаются в памяти телефона, пока вы не выйдете или iOS не закроет приложение."
           }
         }
       }
@@ -3739,6 +3994,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ящик не отвечает"
+          }
+        }
+      }
+    },
+    "make_pack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a set in the browser"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать набор в браузере"
           }
         }
       }
@@ -3949,6 +4221,23 @@
         }
       }
     },
+    "my_stickers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My stickers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мои стикеры"
+          }
+        }
+      }
+    },
     "name_later" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4132,6 +4421,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новый пароль ещё раз"
+          }
+        }
+      }
+    },
+    "newer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Newer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позже"
           }
         }
       }
@@ -4561,6 +4867,23 @@
         }
       }
     },
+    "nothing_here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is nothing here yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь пока ничего нет"
+          }
+        }
+      }
+    },
     "nothing_to_paste" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4642,6 +4965,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Старый пароль"
+          }
+        }
+      }
+    },
+    "older" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Older"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раньше"
           }
         }
       }
@@ -4884,6 +5224,108 @@
         }
       }
     },
+    "own_sticker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sticker from a picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стикер из картинки"
+          }
+        }
+      }
+    },
+    "pack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sticker set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набор стикеров"
+          }
+        }
+      }
+    },
+    "pack_add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to my stickers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить к моим стикерам"
+          }
+        }
+      }
+    },
+    "pack_added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The set is among your stickers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набор теперь среди ваших стикеров"
+          }
+        }
+      }
+    },
+    "pack_full" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полное имя"
+          }
+        }
+      }
+    },
+    "pack_full_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The digits are counted from the file itself: two sets with the same digits are the same."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цифры посчитаны по самому файлу: если они у двух наборов одинаковы, это один и тот же набор."
+          }
+        }
+      }
+    },
     "pack_of" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4897,6 +5339,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Набор стикеров: %1$@"
+          }
+        }
+      }
+    },
+    "pack_open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть набор"
+          }
+        }
+      }
+    },
+    "pack_remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать набор"
+          }
+        }
+      }
+    },
+    "pack_remove_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stickers sent earlier stay in the chats."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправленные раньше стикеры останутся в чатах."
+          }
+        }
+      }
+    },
+    "pack_remove_sure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the set?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать набор?"
+          }
+        }
+      }
+    },
+    "pack_send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to a chat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить в чат"
           }
         }
       }
@@ -5118,6 +5645,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фото поставлено %@"
+          }
+        }
+      }
+    },
+    "photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото"
           }
         }
       }
@@ -5819,6 +6363,23 @@
         }
       }
     },
+    "sent_here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What has been sent here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что здесь отправляли"
+          }
+        }
+      }
+    },
     "settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6040,6 +6601,40 @@
         }
       }
     },
+    "smiles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смайлики"
+          }
+        }
+      }
+    },
+    "sounds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аудио"
+          }
+        }
+      }
+    },
     "spot" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6121,6 +6716,161 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стикер"
+          }
+        }
+      }
+    },
+    "sticker_add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить"
+          }
+        }
+      }
+    },
+    "sticker_add_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be in the panel by the field, under “My stickers”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он будет в панели у поля ввода, в разделе «Мои стикеры»."
+          }
+        }
+      }
+    },
+    "sticker_add_sure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the sticker to yours?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить стикер к своим?"
+          }
+        }
+      }
+    },
+    "sticker_added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sticker is among yours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стикер среди ваших"
+          }
+        }
+      }
+    },
+    "sticker_count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sticker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stickers"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld стикер"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld стикера"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld стикеров"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld стикера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sticker_remove_sure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the sticker?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать стикер?"
+          }
+        }
+      }
+    },
+    "stickers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stickers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стикеры"
           }
         }
       }
@@ -6308,6 +7058,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название"
+          }
+        }
+      }
+    },
+    "to_keyboard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавиатура"
           }
         }
       }
@@ -6701,6 +7468,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видео %@"
+          }
+        }
+      }
+    },
+    "videos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео"
           }
         }
       }

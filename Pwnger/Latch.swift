@@ -1,0 +1,129 @@
+import LocalAuthentication
+import Security
+import SwiftUI
+
+/// What the phone knows its owner by, if it knows any such thing.
+var knownBy: String? {
+    let context = LAContext()
+    // Asked for the answer only: the kind is known after it.
+    _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+    return switch context.biometryType {
+    case .faceID: "Face ID"
+    case .touchID: "Touch ID"
+    default: nil
+    }
+}
+
+extension Latch {
+    /// The password lies in the keychain of this phone, and no copy of it leaves it. The secure chip gives it out only after the
+    /// face or the finger, and destroys it as soon as another one is added to the phone or the passcode is taken off.
+    static let keychain = Latch(
+        has: { name in
+            let silent = LAContext()
+            silent.interactionNotAllowed = true
+            return [errSecSuccess, errSecInteractionNotAllowed].contains(SecItemCopyMatching(item(name, [kSecUseAuthenticationContext: silent]), nil))
+        },
+        keep: { name, password in
+            SecItemDelete(item(name))
+            // Seen once by the one who turns it on: that it works, and that the program may.
+            guard let context = await confirmed(),
+                let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
+            else { return false }
+            var secret = Data(password.utf8)
+            defer { secret.resetBytes(in: 0..<secret.count) }
+            return SecItemAdd(item(name, [kSecValueData: secret, kSecAttrAccessControl: guarded, kSecUseAuthenticationContext: context]), nil) == errSecSuccess
+        },
+        read: { name in
+            guard let context = await confirmed() else { return .refused }
+            var found: CFTypeRef?
+            switch SecItemCopyMatching(item(name, [kSecReturnData: true, kSecUseAuthenticationContext: context]), &found) {
+            case errSecSuccess: return (found as? Data).flatMap { String(data: $0, encoding: .utf8) }.map(Found.password) ?? .lost
+            case errSecItemNotFound: return .lost
+            default: return .refused
+            }
+        },
+        forget: { name in SecItemDelete(item(name)) }
+    )
+
+    private static func item(_ name: String, _ more: [CFString: Any] = [:]) -> CFDictionary {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "latch", kSecAttrAccount: name].merging(more) { $1 } as CFDictionary
+    }
+
+    /// The dialog of the system. `nil` — the person has refused, or was not recognized.
+    private static func confirmed() async -> LAContext? {
+        let context = LAContext()
+        context.localizedFallbackTitle = said("by_password")
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: said("latch_ask"))) == true ? context : nil
+    }
+}
+
+/// Opens by itself, once after each time the program was away.
+private struct Opens: ViewModifier {
+    let work: () -> Void
+    @Environment(Core.self) private var core
+    @State private var asked: Int?
+
+    func body(content: Self.Content) -> some View {
+        content.onChange(of: core.latched && !core.covered && !core.taken && !core.byHand && !core.entering, initial: true) { _, may in
+            guard may, asked != core.departures else { return }
+            asked = core.departures
+            work()
+        }
+    }
+}
+
+extension View {
+    func opensByItself(_ work: @escaping () -> Void) -> some View { modifier(Opens(work: work)) }
+}
+
+/// Opening with the face or the finger. To keep the password, it has to be entered once more.
+struct Fastening: View {
+    let duress: Bool
+    @Environment(Core.self) private var core
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var trouble = ""
+    @State private var busy = false
+    @FocusState private var at: Int?
+
+    var body: some View {
+        let by = knownBy ?? "Face ID"
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Image(systemName: by == "Touch ID" ? "touchid" : "faceid").font(.system(size: 64)).foregroundStyle(Ink.primary).symbolEffect(.bounce, value: busy).accessibilityHidden(true)
+                    Text(said("latch_password", by)).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
+                    if duress { Warning(said("latch_duress", by)) }
+                    Secret(said("password"), $password, $at, done: keep)
+                    if !trouble.isEmpty { Wrong(trouble) }
+                    Main(said("save"), busy: busy, enabled: !password.isEmpty, action: keep)
+                }
+                .padding(24)
+            }
+            .page(said("latch", by))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("close"), systemImage: "xmark") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func keep() {
+        guard !busy, !password.isEmpty else { return }
+        busy = true
+        Task {
+            // Taken once: the field may be edited while it is being checked.
+            let typed = password
+            let answer = await core.ask(typed) { try $0.checkPassword(password: $1) }
+            if case .wrong(let what) = answer { trouble = what }
+            if answer == .done {
+                if await core.fasten(typed) {
+                    // It is turned on for the sake of the question at the entrance.
+                    if core.settings.askAfter < 0 { core.settings.askAfter = 0 }
+                } else {
+                    core.say(said("latch_none", knownBy ?? "Face ID"))
+                }
+                dismiss()
+            }
+            busy = false
+        }
+    }
+}

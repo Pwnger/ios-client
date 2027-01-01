@@ -35,6 +35,11 @@ struct ChatPage: View {
     @State private var leaving: URL?
     /// Our open copy of a file that is being saved.
     @State private var lent: URL?
+    /// A set of stickers from a letter.
+    @State private var pack: Shown?
+    /// Somebody's sticker that may become one of ours.
+    @State private var keeping: Letter?
+    @State private var seeking = false
     @Environment(Player.self) private var player
 
     init(id: Int64, at: Int64?) {
@@ -47,6 +52,7 @@ struct ChatPage: View {
             page(talk)
                 .toolbar {
                     ToolbarItem(placement: .principal) { top(talk) }
+                    ToolbarItem(placement: .topBarTrailing) { Button(said("search"), systemImage: "magnifyingglass") { withAnimation(.glide) { seeking = true } } }
                     if timer > 0 {
                         ToolbarItem(placement: .topBarTrailing) { Button(said("fading"), systemImage: "timer") { core.go(.about(id)) } }
                     }
@@ -113,7 +119,9 @@ struct ChatPage: View {
         }
         .animation(.leap, value: atEnd)
         .safeAreaBar(edge: .top) {
-            if let pin = pins.last {
+            if seeking {
+                Seek(chat: id) { aim = $0 } close: { withAnimation(.glide) { seeking = false } }.transition(.move(edge: .top).combined(with: .opacity))
+            } else if let pin = pins.last {
                 Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
             }
         }
@@ -142,6 +150,19 @@ struct ChatPage: View {
         } message: { site in
             // The address may be long, so it comes last.
             Text([said("site_about"), name(of: site).map { said("site_name", $0) }, site.absoluteString].compactMap(\.self).joined(separator: "\n\n"))
+        }
+        .sheet(item: $pack) { PackPage(place: $0.place) }
+        .alert(said("sticker_add_sure"), isPresented: Binding { keeping != nil } set: { if !$0 { keeping = nil } }, presenting: keeping) { m in
+            Button(said("sticker_add")) {
+                Task {
+                    guard await core.ask({ [id] in try $0.addSticker(chat: id, seq: m.seq) }) != nil else { return }
+                    core.sets += 1
+                    core.say(said("sticker_added"))
+                }
+            }
+            Button(said("cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(said("sticker_add_about"))
         }
         .sheet(item: $reacting) { m in
             Board(marked: Set(m.reactions.filter(\.mine).map(\.emoji))) { core.react(id, m, $0) }
@@ -228,6 +249,19 @@ struct ChatPage: View {
         if Sealed.open(m) {
             let sound = if case .voice = m.content { true } else { false }
             return core.go(.once(id, seq: m.seq, sound: sound))
+        }
+        switch m.content {
+        case .pack(_, _, _, true): return pack = Shown(place: .letter(id, seq: m.seq))
+        // Somebody's sticker is looked at, and then it can be kept. Our own is ours already.
+        case .ownSticker(_, _, _, _, true):
+            guard !m.outgoing else { return }
+            if core.settings.blur, !bare.contains(m.seq) {
+                bare.insert(m.seq)
+            } else {
+                Task { if await core.ask({ [id] in try $0.hasSticker(chat: id, seq: m.seq) }) == false { keeping = m } }
+            }
+            return
+        default: break
         }
         guard !m.once, case (let blob, true)? = m.content.file else { return }
         switch m.content {
@@ -482,7 +516,7 @@ private struct Bubble: View {
         .padding(.horizontal, picture ? 4 : 12)
         .padding(.vertical, picture ? 4 : 8)
         .foregroundStyle(ink)
-        .background(m.outgoing ? Ink.primarySoft : Ink.theirs, in: shape)
+        .background(m.content.isSticker ? Color.clear : m.outgoing ? Ink.primarySoft : Ink.theirs, in: shape)
         .contentShape(shape)
         .modifier(Seen(id: m.seq, all: $bodies))
         .onLongPressGesture(minimumDuration: 0.3) { open = true }
@@ -509,7 +543,13 @@ private struct Bubble: View {
     }
 
     /// There is something to look at, to hear or to save.
-    private var opens: Bool { Sealed.open(m) || !m.once && m.content.kept }
+    private var opens: Bool {
+        switch m.content {
+        case .pack(_, _, _, let ready): ready
+        case .ownSticker(_, _, _, _, let ready): ready && !m.outgoing
+        default: Sealed.open(m) || !m.once && m.content.kept
+        }
+    }
 
     /// It has a file that is still on its way.
     private var attached: Bool { m.content.file.map { !$0.ready || m.percent != nil } ?? false }
@@ -569,10 +609,20 @@ private struct Bubble: View {
                 Filed(letter: m, name: name, size: size, ready: ready, chat: talk.id).contentShape(.rect).onTapGesture { act(.open) }
                 footing
             }
+        case .sticker, .ownSticker:
+            VStack(alignment: .trailing, spacing: 4) {
+                Stuck(letter: m, chat: talk.id, veiled: core.settings.blur && !bare && !m.outgoing) { act(.open) }
+                footing.padding(.horizontal, 8).padding(.vertical, 3).foregroundStyle(Color.primary).background(Ink.theirs, in: .capsule)
+            }
+        case .pack(_, let name, let count, let ready):
+            VStack(alignment: .trailing, spacing: 2) {
+                Parcel(letter: m, name: name, count: count, ready: ready, chat: talk.id).contentShape(.rect).onTapGesture { act(.open) }
+                footing
+            }
         case .checklist(let list):
             Points(letter: m, list: list, chat: talk.id, may: talk.reacts) { footing }
         default:
-            // shortcut: text, photos, voices, files and lists are opened here so far, of the rest the line tells what it is; the next step shows them.
+            // shortcut: all but films, circles and places is shown here so far, of the rest the line tells what it is; the next step shows them.
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Label(m.content.gist, systemImage: m.content.sign).font(.subheadline)
                 footing
@@ -607,7 +657,6 @@ private extension Content {
         case .video: "film"
         case .circle: "video.circle"
         case .spot, .place: "mappin.and.ellipse"
-        case .sticker, .ownSticker, .pack: "face.smiling"
         default: "text.bubble"
         }
     }
@@ -907,6 +956,12 @@ private struct Writer: View {
     @State private var busy = false
     @State private var here = false
     @State private var listing = false
+    @State private var pen = Pen()
+    /// The panel in place of the keyboard, and which one it was last.
+    @State private var tray = false
+    @State private var panel = Panel.smiles
+    /// As tall as the keyboard was.
+    @State private var tall = 300.0
 
     private var text: String { words.text }
     private var take: Take? { core.studio.take.flatMap { $0.chat == talk.id ? $0 : nil } }
@@ -919,6 +974,7 @@ private struct Writer: View {
     var body: some View {
         VStack(spacing: 8) {
             ForEach(core.studio.makings.filter { $0.chat == talk.id }) { Preparing(making: $0) }
+            if plain { Matching(text: text) { stick($0, instead: true) } }
             GlassEffectContainer(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -941,12 +997,23 @@ private struct Writer: View {
                         .disabled(busy)
                 }
             }
+            if tray { Tray(now: $panel, tall: tall, insert: pen.insert, erase: pen.erase) { stick($0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
+        .animation(.glide, value: tray)
         .animation(.leap, value: plain)
         .animation(.leap, value: text.isEmpty)
         .animation(.glide, value: reply?.seq)
         .animation(.leap, value: core.studio.makings.count)
         .onChange(of: reply?.seq) { _, now in if now != nil, plain { here = true } }
+        // The keyboard takes its place back.
+        .onChange(of: here) { if here { tray = false } }
+        .onChange(of: plain) { if !plain { tray = false } }
+        .task {
+            for await note in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {
+                // Without the edge below, where nothing of ours is either.
+                if here, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect { tall = min(max(frame.height - 34, 260), 420) }
+            }
+        }
         // What is typed must not go into a field that nobody sees.
         .onChange(of: plain || take?.locked == false) { _, now in if !now { here = false } }
         // Shown again after another page, it knows better than the database what has been typed.
@@ -965,15 +1032,46 @@ private struct Writer: View {
 
     private var entry: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            Entry(words: $words, here: $here, enabled: ready)
+            Field(words: $words, here: $here, enabled: ready, pen: pen)
                 .overlay(alignment: .topLeading) {
-                    if text.isEmpty { Text(said("message")).foregroundStyle(Ink.faint).lineLimit(1).padding(Entry.inset).allowsHitTesting(false).accessibilityHidden(true) }
+                    if text.isEmpty { Text(said("message")).foregroundStyle(Ink.faint).lineLimit(1).padding(Field.inset).allowsHitTesting(false).accessibilityHidden(true) }
                 }
+            Image(systemName: tray ? "keyboard" : "face.smiling")
+                .contentTransition(.symbolEffect(.replace))
+                .font(.title3)
+                .foregroundStyle(Ink.faint)
+                .frame(width: 40, height: 48)
+                .contentShape(.rect)
+                .onTapGesture { if tray { here = true } else { show(panel) } }
+                .onLongPressGesture(minimumDuration: 0.3) { show(.stickers) }
+                .accessibilityElement()
+                .accessibilityLabel(said(tray ? "to_keyboard" : "smiles"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: said("stickers")) { show(.stickers) }
+                .accessibilityIdentifier("panel")
+                .padding(.trailing, text.isEmpty ? 0 : 6)
             // With text typed there is no clip: a miss on it would lead away from the message.
             Attach(talk: talk, shown: text.isEmpty, send: photo, give: { gift in
                 core.studio.send(gift, talk.id, to: reply?.seq)
                 reply = nil
-            }, list: { listing = true })
+            }, list: { listing = true }, stick: { file in
+                let to = reply?.seq
+                guard await core.ask({ [id = talk.id] s in try s.sendOwnSticker(chat: id, to: s.still(id, to), file: file) }) != nil else { return false }
+                if reply?.seq == to { reply = nil }
+                return true
+            })
+        }
+    }
+
+    private func show(_ now: Panel) { (panel, here, tray) = (now, false, true) }
+
+    /// `instead` — of the sign that has brought it up.
+    private func stick(_ place: StickerPlace, instead: Bool = false) {
+        let (to, was) = (reply?.seq, words)
+        Task {
+            guard await core.ask({ [id = talk.id] s in try s.sendSticker(chat: id, to: s.still(id, to), place: place) }) != nil else { return }
+            if reply?.seq == to { reply = nil }
+            if instead, words == was { words = Words(text: "", marks: []) }
         }
     }
 

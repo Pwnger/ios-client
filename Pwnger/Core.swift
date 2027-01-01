@@ -8,6 +8,8 @@ enum Page: Hashable {
     case chat(Int64, at: Int64? = nil)
     /// Details about a contact, group or channel.
     case about(Int64)
+    /// What has been sent in a chat.
+    case media(Int64, Kept)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
     /// A letter for one viewing, or for one hearing.
@@ -27,7 +29,7 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .photo(let id, _, _), .once(let id, _, _): id
+        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .once(let id, _, _): id
         default: nil
         }
     }
@@ -117,6 +119,16 @@ private final class Sight: Watched {
     func end() { here.withLock { $0 = false } }
 }
 
+/// What keeps the password of a database behind the face or the finger of its owner. There is one for each profile, by its name.
+struct Latch: Sendable {
+    enum Found: Equatable, Sendable { case password(String), refused, lost }
+
+    var has: @Sendable (String) -> Bool = { _ in false }
+    var keep: @Sendable (String, String) async -> Bool = { _, _ in false }
+    var read: @Sendable (String) async -> Found = { _ in .refused }
+    var forget: @Sendable (String) -> Void = { _ in }
+}
+
 /// The open database and what the screens see of it. All heavy work runs off the main thread.
 @MainActor @Observable
 final class Core {
@@ -163,6 +175,13 @@ final class Core {
     private(set) var exists = false
     /// How many times there was something to hide, or a chat was hidden: what was counted before is wrong now.
     private(set) var concealed = 0
+    /// Grows with every change of our stickers.
+    var sets = 0
+    @ObservationIgnored var latch = Latch() { didSet { latched = latch.has(name) } }
+    /// The face or the finger opens this profile.
+    private(set) var latched = false
+    /// Closed by the person: no point in calling them back at once.
+    private(set) var byHand = false
     /// How many times the program has left the screen: what was asked for before must not show up after.
     private(set) var departures = 0
 
@@ -208,7 +227,8 @@ final class Core {
         exists = FileManager.default.fileExists(atPath: place)
     }
 
-    private var place: String { folder.appending(path: profile == 1 ? "messages" : "messages\(profile)").path(percentEncoded: false) }
+    private var name: String { profile == 1 ? "messages" : "messages\(profile)" }
+    private var place: String { folder.appending(path: name).path(percentEncoded: false) }
 
     // MARK: The way in
 
@@ -219,6 +239,8 @@ final class Core {
     /// A new identity, or an old one by its words.
     func create(_ password: String, words: String?) async -> String? {
         let me = me
+        // Behind it lies the password of a database that is gone.
+        unfasten()
         do {
             // What lies in it takes over the protection: while the phone is locked, a file that was open goes on, a closed one stays closed.
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
@@ -262,7 +284,16 @@ final class Core {
         case .success(let (new, words)):
             me = Me(step: me.step)
             fresh = words
+            let old = new.replaced()
+            if old { latch.forget(name) }
             start(new)
+            // The page of the entrance is still going away, and it must not show what has happened.
+            if old {
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    latched = latch.has(name)
+                }
+            }
             // The screen was left while the database was being opened: for how long, nobody has counted.
             if before != departures, settings.askAfter >= 0 { hidden = true }
             return nil
@@ -276,11 +307,49 @@ final class Core {
         guard !entering else { return }
         entering = true
         lock()
+        unfasten()
         let done = await off(lane) { [place] in try msgrDestroy(place) }
         entering = false
         me = Me()
         exists = FileManager.default.fileExists(atPath: place)
         if case .failure(let error) = done { say(text(of: error)) }
+    }
+
+    /// Keeps the password behind the face or the finger. It has been checked. `false` — the phone does not give that.
+    func fasten(_ password: String) async -> Bool {
+        let (whose, now) = (name, session)
+        let done = await latch.keep(whose, password)
+        // It takes a while, and the database may have been closed or erased meanwhile.
+        guard let now, session === now else {
+            latch.forget(whose)
+            return false
+        }
+        latched = done
+        return done
+    }
+
+    func unfasten() {
+        latch.forget(name)
+        latched = false
+    }
+
+    /// Opens with the face or the finger. Returns what is wrong; nothing is if the person has refused.
+    func unlatch() async -> String? {
+        let before = departures
+        switch await latch.read(name) {
+        case .password(let password):
+            // It was typed while the system was asking.
+            guard session == nil else {
+                if before == departures { hidden = false }
+                look()
+                return nil
+            }
+            return await unlock(password)
+        case .refused: return nil
+        case .lost:
+            unfasten()
+            return said("latch_lost")
+        }
     }
 
     private func start(_ new: Session) {
@@ -522,6 +591,7 @@ final class Core {
     /// The app has left the screen. iOS stops it soon: what was begun is finished in the time the system gives.
     func leave() {
         covered = true
+        byHand = false
         departures += 1
         hush()
         studio.rest()
@@ -621,7 +691,10 @@ final class Core {
         return true
     }
 
-    func lock() { lock(keepsCover: false) }
+    func lock() {
+        byHand = true
+        lock(keepsCover: false)
+    }
 
     /// Wipes the keys and everything shown from memory.
     private func lock(keepsCover: Bool) {

@@ -2,11 +2,12 @@ import SwiftUI
 
 /// The field for a message. The field of SwiftUI knows plain text only, so this is the one underneath it: the styles stand in the
 /// menu that the system shows over selected words.
-struct Entry: UIViewRepresentable {
+struct Field: UIViewRepresentable {
     @Binding var words: Words
     /// The cursor is here.
     @Binding var here: Bool
     let enabled: Bool
+    let pen: Pen
 
     static let inset = EdgeInsets(top: 13, leading: 18, bottom: 13, trailing: 18)
     private static let lines = 6.0
@@ -25,6 +26,7 @@ struct Entry: UIViewRepresentable {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.accessibilityLabel = said("message")
         field.accessibilityIdentifier = "entry"
+        pen.field = field
         return field
     }
 
@@ -54,12 +56,12 @@ struct Entry: UIViewRepresentable {
 
     @MainActor
     final class Hand: NSObject, UITextViewDelegate {
-        fileprivate var entry: Entry
+        fileprivate var entry: Field
         /// What stands in the field.
         fileprivate var shown = Words(text: "", marks: [])
         fileprivate var size = 0.0
 
-        fileprivate init(_ entry: Entry) { self.entry = entry }
+        fileprivate init(_ entry: Field) { self.entry = entry }
 
         fileprivate func put(_ words: Words, _ field: UITextView) {
             shown = words
@@ -126,6 +128,17 @@ struct Entry: UIViewRepresentable {
             return UIMenu(children: [UIMenu(title: said("format"), image: UIImage(systemName: "bold.italic.underline"), children: looks)] + suggestedActions)
         }
     }
+}
+
+/// Writes into the field from outside: what stands beside it puts its signs where the cursor was.
+@MainActor
+final class Pen {
+    fileprivate weak var field: UITextView?
+
+    func insert(_ text: String) { if field?.isEditable == true { field?.insertText(text) } }
+
+    /// Takes away what is selected or the whole sign before the cursor.
+    func erase() { if field?.isEditable == true { field?.deleteBackward() } }
 }
 
 private extension NSAttributedString.Key {

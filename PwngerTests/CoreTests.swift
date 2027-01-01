@@ -1,9 +1,21 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Pwnger
 
 private let password = "correct horse battery"
+
+/// A set by the letter of §9.9 of the specification, written without the core. All its stickers show the same picture, a strict file
+/// that was made for a letter.
+private func pack(_ name: String, _ stickers: [(word: String, emoji: [String])], of picture: Data) -> Data {
+    func text(_ t: String) -> Data { Data([UInt8(t.utf8.count)]) + Data(t.utf8) }
+    var all = Data("pwngerStick\u{1}".utf8) + [UInt8(stickers.count)] + text(name)
+    for (word, emoji) in stickers { all += [UInt8(picture.count >> 16)] + text(word) + [UInt8(emoji.count)] + emoji.map(text).joined() }
+    all += Data(count: 8192 - all.count)
+    for _ in stickers { all += picture }
+    return all
+}
 
 /// Two people in one process: the one in front of the program and a friend, over the network of the tests.
 @MainActor
@@ -436,6 +448,86 @@ struct CoreTests {
         let ticked = try await until("it is ticked there") { try two.theirs().last { !$0.ticks.isEmpty } }
         #expect(ticked.ticked(1).map(\.mine) == [false] && ticked.ticked(0).isEmpty)
         #expect(paper.list.lines == "Trip\n• Tickets\n• Map")
+    }
+
+    @Test func theFaceOpensUntilItMustNot() async throws {
+        let two = try await Two.met()
+        let core = two.core
+        // A keychain that knows its owner.
+        let kept = Mutex<[String: String]>([:])
+        core.latch = Latch(
+            has: { name in kept.withLock { $0[name] != nil } }, keep: { name, password in kept.withLock { $0[name] = password } ; return true },
+            read: { name in kept.withLock { $0[name] }.map(Latch.Found.password) ?? .lost }, forget: { name in kept.withLock { $0[name] = nil } })
+        #expect(!core.latched)
+        #expect(await core.fasten(password) && core.latched)
+
+        // Over the open database it only lifts the curtain.
+        core.settings.askAfter = 0
+        defer { core.settings.askAfter = -1 }
+        core.leave()
+        core.comeBack()
+        #expect(core.hidden)
+        #expect(await core.unlatch() == nil && !core.hidden)
+        core.lock()
+        #expect(core.byHand && core.latched)
+        #expect(await core.unlatch() == nil && core.session != nil)
+
+        // Another face was added to the phone: the keychain has dropped the password.
+        core.lock()
+        kept.withLock { $0 = [:] }
+        #expect(await core.unlatch() == said("latch_lost") && !core.latched && core.session == nil)
+
+        // The password of duress takes the real one away with the messages.
+        #expect(await core.unlock(password) == nil)
+        #expect(await core.ask(password) { try $0.setDuress(password: $1, duress: "another long password") } == .done)
+        #expect(await core.fasten(password))
+        core.lock()
+        #expect(await core.unlock("another long password") == nil)
+        #expect(kept.withLock { $0.isEmpty })
+        #expect(core.latched, "the page that is going away still shows it")
+        try await until("it is seen") { core.latched ? nil : true }
+    }
+
+    @Test func stickersGoAndStay() async throws {
+        let two = try await Two.met()
+        let sets = try #require(await two.core.ask { try $0.stickerSets() })
+        let first = try #require(sets.first?.stickers.first)
+        let gone: Void? = await two.core.ask { [id = two.them] in try $0.sendSticker(chat: id, to: nil, place: first.place) }
+        #expect(gone != nil)
+        let came = try await until("the sticker has come") { try two.theirs().last { $0.content.isSticker } }
+        guard case .sticker(let set, let number, _) = came.content else { return }
+        let reel = try #require(ourSticker(set: set, number: number))
+        let shot = try #require(reel.still(side: 72))
+        #expect(shot.picture.rgba.count == Int(shot.picture.width * shot.picture.height) * 4 && max(shot.picture.width, shot.picture.height) <= 72)
+        #expect(!Kept.allCases.contains { $0.holds(came.content) })
+    }
+
+    @Test func aSetIsKeptAndPassedOn() async throws {
+        let two = try await Two.met()
+        let circle = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAACVBMVEX////jAH/kAH+zjGRqAAAAAXRSTlMAQObYZgAAAPdJREFUaN7tmUsWgkAQA03d/9DqVkV+XcMbXmfjrosMinTyeLRaI5WEt16f9bP5VtTpdYzl6SUMtsi7+pOIzeMPHhT7ZF7+ERMckT1/BwFcArgEcAngEsAlgEtIASCygb8WwCWkCBDZwKKFlAEiG1iwADLBBqQUENnALws2IMgEZgeUn9Dn9whkCw1YA0QA5F4AkG9CA64H9O9g/XndT9PrAfp/8vyvLeVnlPu9/Pr7wfwrlL9l+nuyvun7WYWetvh5kZ946Zmdnzr6uamf/PrZtZ+++/2B34D4HY7fQg3o0XYgTvSZ1umMa2MH9MkjGvERnX5rZj0B4XArtQmF/yIAAAAASUVORK5CYII="))
+        let away: Void? = await two.core.ask { [id = two.them] in try $0.sendOwnSticker(chat: id, to: nil, file: circle) }
+        #expect(away != nil)
+        let own = try #require(try await two.ours().last)
+        guard case .ownSticker(let blob, _, _, _, _) = own.content else { return #expect(Bool(false), "no sticker") }
+        let stored = await two.core.ask { try $0.readFile(blob: blob, at: 0, len: Int32($0.fileSize(blob: blob))) }
+        let picture = try #require(stored)
+        let raw = pack("Dots", [("Dot", ["🔴"]), ("Point", ["🔴", "📍"])], of: picture)
+        try two.friend.sendSet(chat: two.us, to: nil, pack: openPack(name: nil, file: raw))
+        let came = try await until("the set has come") { try await two.ours().last { if case .pack(_, "Dots", 2, true) = $0.content { true } else { false } } }
+
+        let inside = await two.core.ask { [id = two.them] in try $0.setIn(chat: id, seq: came.seq) }
+        let set = try #require(inside)
+        #expect(set.stickers().map(\.name) == ["Dot", "Point"])
+        _ = await two.core.ask { try $0.addSet(pack: set) }
+        let fits = await two.core.ask { try $0.matchingStickers(text: "📍") }
+        #expect(fits?.contains { $0.about.name == "Point" } == true)
+        // The copy for the phone is the very same file, and its name carries its hash.
+        let file = try #require(await two.core.lend(set))
+        #expect(try Data(contentsOf: file) == raw)
+        #expect(file.lastPathComponent == "\(set.full()).pwngerStick")
+        #expect(throws: Never.self) { try openPack(name: file.lastPathComponent, file: raw) }
+        #expect(throws: Trouble.self) { try openPack(name: "Dots__\(String(repeating: "0", count: 30)).pwngerStick", file: raw) }
+        Core.takeBack()
     }
 }
 

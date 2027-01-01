@@ -307,21 +307,27 @@ struct Attach: View {
     let send: (Data, Bool) async -> Bool
     let give: (Gift) -> Void
     let list: () -> Void
+    /// Takes a picture that is to become a sticker.
+    let stick: (Data) async -> Bool
     @Environment(Core.self) private var core
     @State private var choosing = false
     @State private var filing = false
     @State private var looking = false
     @State private var picked: PhotosPickerItem?
     @State private var chosen: Chosen?
+    /// What is picked becomes a sticker and not a photo.
+    @State private var sticking = false
+    @State private var wrapped: Wrapped?
     @State private var busy = false
 
     var body: some View {
         HStack(spacing: 0) {
             if shown {
                 Menu {
-                    Button(said("gallery"), systemImage: "photo.on.rectangle") { choosing = true }
+                    Button(said("gallery"), systemImage: "photo.on.rectangle") { (sticking, choosing) = (false, true) }
                     if Camera.here { Button(said("camera"), systemImage: "camera", action: look) }
                     Button(said("file"), systemImage: "doc") { filing = true }
+                    Button(said("own_sticker"), systemImage: "face.smiling") { (sticking, choosing) = (true, true) }
                     if talk.vanishes { Button(said("checklist"), systemImage: "checklist", action: list) }
                 } label: {
                     Image(systemName: busy ? "ellipsis" : "paperclip").contentTransition(.symbolEffect(.replace)).font(.title3).foregroundStyle(Ink.faint).frame(width: 44, height: 48).contentShape(.rect)
@@ -340,7 +346,7 @@ struct Attach: View {
             guard let now = picked else { return }
             busy = true
             let raw = try? await now.loadTransferable(type: Data.self)
-            if !Task.isCancelled { await take(raw) }
+            if !Task.isCancelled { if sticking { await wrap(raw) } else { await take(raw) } }
             (busy, picked) = (false, nil)
         }
         .fullScreenCover(isPresented: $looking) {
@@ -350,12 +356,18 @@ struct Attach: View {
             }
             .ignoresSafeArea()
         }
+        .sheet(item: $wrapped) { Wrapping(picture: $0, send: stick) }
         .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: talk.vanishes, send: send) }
     }
 
     /// The first time the system asks whether we may.
     private func look() {
         Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
+    }
+
+    private func wrap(_ raw: Data?) async {
+        guard let raw, let (new, seen) = await Task.detached(operation: { sticky(raw).map { ($0, Opened(image: opened($0, side: 1024))) } }).value, let image = seen.image else { return core.say(said("damaged")) }
+        wrapped = Wrapped(raw: new, image: image)
     }
 
     private func take(_ raw: Data?) async {
