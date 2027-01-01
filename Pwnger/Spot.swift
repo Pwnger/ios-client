@@ -53,15 +53,14 @@ struct Pinned: View {
     }
 }
 
-/// Asks which map is to show a place: that one learns of it.
+/// Asks which map is to show a place: that one learns of it. Not by `openURL`: in a chat that one asks about every link.
 struct Mapping: ViewModifier {
     @Binding var at: Point?
-    @Environment(\.openURL) private var open
 
     func body(content: Self.Content) -> some View {
         content.confirmationDialog(said("open_map"), isPresented: Binding { at != nil } set: { if !$0 { at = nil } }, titleVisibility: .visible, presenting: at) { at in
-            if let organic = URL(string: at.organic), UIApplication.shared.canOpenURL(organic) { Button("Organic Maps") { open(organic) } }
-            ForEach(at.maps, id: \.name) { map in Button(map.name) { if let address = URL(string: map.address) { open(address) } } }
+            if let organic = URL(string: at.organic), UIApplication.shared.canOpenURL(organic) { Button("Organic Maps") { UIApplication.shared.open(organic) } }
+            ForEach(at.maps, id: \.name) { map in Button(map.name) { if let address = URL(string: map.address) { UIApplication.shared.open(address) } } }
             Button(said("cancel"), role: .cancel) {}
         } message: { _ in
             Text(said("maps_about"))
@@ -113,7 +112,6 @@ struct Locating: View {
     let send: (Double, Double, Int32, Bool) -> Void
     @Environment(Core.self) private var core
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var open
     @State private var best: CLLocation?
     /// The phone stands still, and no news are to be expected.
     @State private var still = false
@@ -136,7 +134,7 @@ struct Locating: View {
                     }
                     .accessibilityIdentifier("send-spot")
                 } else {
-                    Main(said("turn_on")) { if let own = URL(string: UIApplication.openSettingsURLString) { open(own) } }
+                    Main(said("turn_on")) { if let own = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(own) } }
                 }
             }
             .padding(24)

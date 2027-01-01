@@ -99,6 +99,8 @@ struct Field: UIViewRepresentable {
             }
             shown = Words(text: field.text, marks: marks)
             entry.words = shown
+            // The cursor has moved before the text was read, so its look was looked up in the old one.
+            field.typingAttributes = Self.style(shown.looks(typed: field.selectedRange))
         }
 
         func textViewDidChange(_ field: UITextView) { read(field) }

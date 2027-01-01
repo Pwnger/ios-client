@@ -2963,6 +2963,23 @@
         }
       }
     },
+    "fading_letter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disappearing message"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исчезающее сообщение"
+          }
+        }
+      }
+    },
     "fading_off" : {
       "extractionState" : "manual",
       "localizations" : {

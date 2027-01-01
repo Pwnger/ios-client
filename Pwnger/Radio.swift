@@ -334,7 +334,12 @@ struct NearbyPage: View {
             }
             .disabled(core.status == nil)
             Section {
-                Button(said("save_bundle"), systemImage: "square.and.arrow.up") { Task { lent = await core.lendBundle() } }
+                Button(said("save_bundle"), systemImage: "square.and.arrow.up") { 
+                    Task {
+                        let new = await core.lendBundle()
+                        lent = Core.first(lent, new)
+                    }
+                 }
                 Button(said("open_bundle"), systemImage: "square.and.arrow.down") { choosing = true }
             } header: {
                 Text(said("by_file"))

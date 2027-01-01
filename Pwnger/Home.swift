@@ -8,7 +8,8 @@ struct HomePage: View {
     let space: Namespace.ID
     @Environment(Core.self) private var core
     @State private var typed = ""
-    @State private var opened = false
+    /// The words that were the password of hidden chats.
+    @State private var opened: String?
     @State private var found: [Finding]?
     @State private var hiding: Talk?
     @State private var deleting: Talk?
@@ -60,9 +61,9 @@ struct HomePage: View {
         .task { await core.watch(Core.tales) { try $0.ownStories() } then: { now in withAnimation(.glide) { own = now } } }
         .sheet(item: $hiding) { Hiding(chat: $0.id) }
         .erasing($deleting)
-        .task(id: [words, "\(opened)"]) { await search() }
+        .task(id: words) { await search() }
         .onChange(of: [core.concealed, core.departures]) {
-            (typed, opened, found, deleting) = ("", false, nil, nil)
+            (typed, opened, found, deleting) = ("", nil, nil, nil)
         }
     }
 
@@ -129,7 +130,7 @@ struct HomePage: View {
     // MARK: The search through all chats
 
     private var results: some View {
-        let chats = (core.talks ?? []).filter { opened && $0.hidden || $0.title.localizedStandardContains(words) }
+        let chats = (core.talks ?? []).filter { opened == words && $0.hidden || $0.title.localizedStandardContains(words) }
         return List {
             ForEach(chats) { entry($0) }
             ForEach(found ?? [], id: \.self) { hit in
@@ -156,7 +157,8 @@ struct HomePage: View {
             return
         }
         // Neither the answer nor its time shows whether there are hidden chats.
-        if await core.reveal(words, veils: veils) { opened = true }
+        let words = words
+        if await core.reveal(words, veils: veils) { opened = words }
         await core.watch(nil) { [words] in try $0.search(words: words, chat: nil) } then: {
             found = $0
             // The whole database is read each time, and a file on its way is news many times a second.

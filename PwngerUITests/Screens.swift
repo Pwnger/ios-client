@@ -42,7 +42,7 @@ final class Screens: XCTestCase {
     }
 
     override func setUp() async throws {
-        continueAfterFailure = false
+        continueAfterFailure = true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         setenv("MSGR_LAB", folder.path(percentEncoded: false), 1)
         friend = try Session.create(path: folder.appending(path: "friend").path(percentEncoded: false), password: password, words: nil)
@@ -67,19 +67,30 @@ final class Screens: XCTestCase {
     }
 
     @discardableResult
-    private func see(_ what: XCUIElement, _ line: UInt = #line) -> XCUIElement {
-        if !what.waitForExistence(timeout: 30) {
-            shot("lost")
-            XCTFail("not on the screen: \(what)\n\(app.debugDescription)", line: line)
-        }
-        return what
+    private func see(_ what: XCUIElement, _ line: UInt = #line) throws -> XCUIElement {
+        if what.waitForExistence(timeout: 30) { return what }
+        throw Lost(what: "\(what) in line \(line)")
     }
 
-    private func tap(_ key: String, _ line: UInt = #line) { see(app.buttons[said(key)].firstMatch, line).tap() }
+    private func tap(_ key: String, _ line: UInt = #line) throws { try see(app.buttons[said(key)].firstMatch, line).tap() }
 
-    private func type(_ text: String, into field: XCUIElement, _ line: UInt = #line) {
-        see(field, line).tap()
+    private func type(_ text: String, into field: XCUIElement, _ line: UInt = #line) throws {
+        try see(field, line).tap()
         field.typeText(text)
+    }
+
+    /// One obstacle must not hide the next: the program starts anew, and the way goes on.
+    private func part(_ name: String, chat: Bool = true, _ way: () throws -> Void) throws {
+        do { try way() } catch {
+            shot("lost-\(name)")
+            XCTFail("\(name): \(error)\n\(app.debugDescription)")
+            app.terminate()
+            app.launch()
+            try type(password, into: app.secureTextFields[said("password")])
+            try tap("unlock")
+            try see(app.buttons["beacon"])
+            if chat { try see(button("Alice")).tap() }
+        }
     }
 
     /// Something that comes to the friend over the network.
@@ -88,7 +99,6 @@ final class Screens: XCTestCase {
             if let got = try ready() { return got }
             RunLoop.current.run(until: .now + 0.1)
         }
-        shot("lost")
         throw Lost(what: what)
     }
 
@@ -96,50 +106,53 @@ final class Screens: XCTestCase {
         app.launch()
 
         // The first start.
-        see(app.buttons[said("go_on")])
+        try see(app.buttons[said("go_on")])
         RunLoop.current.run(until: .now + 2)
         shot("01-welcome")
-        tap("go_on")
-        see(app.buttons[said("accept_and_go")])
+        try tap("go_on")
+        try see(app.buttons[said("accept_and_go")])
         RunLoop.current.run(until: .now + 2)
         shot("02-facts")
-        see(app.buttons[said("privacy_policy")]).tap()
-        see(app.buttons[said("close")]).tap()
-        see(button(said("asleep"))).tap()
+        try see(app.buttons[said("privacy_policy")]).tap()
+        try see(app.buttons[said("close")]).tap()
+        try see(button(said("asleep"))).tap()
         RunLoop.current.run(until: .now + 2)
         shot("03-asleep")
-        tap("accept_and_go")
-        type("Robin", into: app.textFields[said("your_name")])
+        try tap("accept_and_go")
+        try type("Robin", into: app.textFields[said("your_name")])
         shot("04-profile")
         app.swipeDown()
-        tap("make_profile")
-        type(password, into: app.secureTextFields[said("password")])
-        type(password, into: app.secureTextFields[said("password_again")])
+        try tap("make_profile")
+        try type(password, into: app.secureTextFields[said("password")])
+        try type(password, into: app.secureTextFields[said("password_again")])
         shot("05-password")
-        tap("create")
-        see(app.staticTexts[said("words_title")])
+        try tap("create")
+        try see(app.staticTexts[said("words_title")])
         // The words themselves are random, and nobody will ever use these.
         shot("06-words")
-        // The switch itself is at the end of the line.
-        see(app.switches[said("words_written")].firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        tap("go_on")
+        app.swipeUp()
+        // The switch itself stands inside the line with its words.
+        let written = try see(app.switches[said("words_written")].firstMatch)
+        written.switches.firstMatch.tap()
+        XCTAssertEqual(written.value as? String, "1", "it does not turn")
+        try tap("go_on")
         XCTAssertTrue(app.staticTexts[said("words_title")].waitForNonExistence(timeout: 30))
-        see(app.buttons["add"])
+        try see(app.buttons["add"])
         shot("07-empty")
 
         // A friend gives a link.
         let invitation = try friend.invite(name: "Robin")
         // The link starts the app anew and waits until the password is in.
         app.open(URL(string: invitation.link)!)
-        type(password, into: app.secureTextFields[said("password")])
-        tap("unlock")
-        type("Alice", into: app.textFields[said("contact_name")])
+        try type(password, into: app.secureTextFields[said("password")])
+        try tap("unlock")
+        try type("Alice", into: app.textFields[said("contact_name")])
         shot("08-open")
         app.swipeDown()
-        tap("accept")
-        type(tongue == "ru" ? "Привет! Ты уже дома?" : "Hi! Are you home yet?", into: named("entry"))
+        try tap("accept")
+        try type(tongue == "ru" ? "Привет! Ты уже дома?" : "Hi! Are you home yet?", into: named("entry"))
         shot("09-typing")
-        see(app.buttons["send"]).tap()
+        try see(app.buttons["send"]).tap()
         let first = try until("the first letter") { try friend.messages(chat: invitation.contact, limit: 10).last }
         try friend.react(chat: invitation.contact, seq: first.seq, emoji: "👍")
         try friend.sendText(
@@ -149,7 +162,7 @@ final class Screens: XCTestCase {
         try friend.sendText(
             chat: invitation.contact, to: nil,
             words: Words(text: secret, marks: [Mark(start: digits, end: digits + 4, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
-        let veiled = see(button(String(secret.prefix(8))))
+        let veiled = try see(button(String(secret.prefix(8))))
         RunLoop.current.run(until: .now + 1)
         XCTAssertFalse(veiled.label.contains("4816"), "the hidden words are read aloud")
         // Beside the hidden words nothing is uncovered.
@@ -157,34 +170,42 @@ final class Screens: XCTestCase {
         XCTAssertFalse(veiled.label.contains("4816"), "a tap on the other words uncovered them")
         shot("10-chat")
         veiled.press(forDuration: 1)
-        see(app.buttons[said("reply")])
+        try see(app.buttons[said("reply")])
         RunLoop.current.run(until: .now + 1)
         shot("11-deeds")
-        tap("show_hidden")
+        try tap("show_hidden")
         RunLoop.current.run(until: .now + 1)
         XCTAssertTrue(veiled.label.contains("4816"), "the hidden words stay hidden")
         shot("12-uncovered")
         veiled.swipeLeft()
-        see(app.buttons[said("no_reply")])
+        try see(app.buttons[said("no_reply")])
         shot("13-reply")
-        tap("no_reply")
+        try tap("no_reply")
         // Hidden from the first letter to the last: a tap on it uncovers it.
         try friend.sendText(
             chat: invitation.contact, to: nil,
             words: Words(text: "31415926535", marks: [Mark(start: 0, end: 11, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
         let whole = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alice: ' AND NOT label CONTAINS %@", String(secret.prefix(8)))).element(boundBy: 1)
-        see(whole).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
-        see(button("31415926535"))
-        try photos(with: invitation.contact)
-        try voices(with: invitation.contact)
-        try films(with: invitation.contact)
-        try places(with: invitation.contact)
-        try lists(with: invitation.contact)
-        try stickers(with: invitation.contact)
-        try look(in: invitation.contact)
+        try see(whole).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        try see(button("31415926535"))
+        let friendly = invitation.contact
+        try part("photos") { try photos(with: friendly) }
+        try part("voices") { try voices(with: friendly) }
+        try part("films") { try films(with: friendly) }
+        try part("places") { try places(with: friendly) }
+        try part("lists") { try lists(with: friendly) }
+        try part("stickers") { try stickers(with: friendly) }
+        try part("search") { try look(in: friendly) }
+        try part("about", chat: false) { try about() }
+        try part("stories", chat: false) { try stories(of: friendly) }
+        try part("pages", chat: false) { try pages() }
+        try part("file", chat: false) { try file(from: friendly) }
+    }
+
+    private func about() throws {
 
         // Who it is.
-        see(app.buttons["top"]).tap()
+        try see(app.buttons["top"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("14-about")
         button("\(said("photos")): ").tap()
@@ -198,53 +219,58 @@ final class Screens: XCTestCase {
         back()
 
         // The other pages.
-        see(app.buttons["beacon"])
+        try see(app.buttons["beacon"])
         shot("15-chats")
-        try stories(of: invitation.contact)
-        app.buttons["beacon"].tap()
+    }
+
+    private func pages() throws {
+        try see(app.buttons["beacon"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("16-connection")
-        see(button(said("nearby"))).tap()
-        see(button(said("save_bundle")))
+        try see(button(said("nearby"))).tap()
+        try see(button(said("save_bundle")))
         RunLoop.current.run(until: .now + 1)
         shot("71-nearby")
         back()
-        see(app.buttons["network_settings"]).tap()
+        try see(app.buttons["network_settings"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("17-network")
         back()
-        see(app.buttons["settings"]).tap()
+        try see(app.buttons["settings"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("18-settings")
-        see(button(said("backup"))).tap()
-        see(app.buttons[said("save_backup")])
+        try see(button(said("backup"))).tap()
+        try see(app.buttons[said("save_backup")])
         RunLoop.current.run(until: .now + 1)
         shot("70-backup")
         back()
-        see(button(said("profile"))).tap()
+        try see(button(said("profile"))).tap()
         RunLoop.current.run(until: .now + 1)
         shot("19-profile")
         back()
         back()
         back()
-        see(app.buttons["add"]).tap()
-        tap("invite")
+        try see(app.buttons["add"]).tap()
+        try tap("invite")
         RunLoop.current.run(until: .now + 1)
         shot("20-invite")
         back()
+    }
+
+    private func file(from chat: Int64) throws {
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
         RunLoop.current.run(until: .now + 1)
         shot("21-chats-dark")
-        see(button("Alice")).tap()
+        try see(button("Alice")).tap()
         RunLoop.current.run(until: .now + 1)
         shot("22-chat-dark")
 
         // A file is saved to where the person says: the system asks for that on a page of its own.
         let blob = try friend.newFile()
         try friend.writeFile(blob: blob, at: 0, data: Data(repeating: 7, count: 48_000))
-        try friend.sendFile(chat: invitation.contact, to: nil, blob: blob, shape: .file(name: tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"), once: false)
-        let file = see(button(tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"))
+        try friend.sendFile(chat: chat, to: nil, blob: blob, shape: .file(name: tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"), once: false)
+        let file = try see(button(tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"))
         RunLoop.current.run(until: .now + 2)
         shot("37-file")
         file.tap()
@@ -258,7 +284,7 @@ final class Screens: XCTestCase {
         shot("42-smiles")
         app.segmentedControls.buttons[said("stickers")].tap()
         let all = try XCTUnwrap(friend.stickerSets().first).stickers
-        let first = see(app.buttons["\(all[0].about.name) \(all[0].about.emoji.joined())"].firstMatch)
+        let first = try see(app.buttons["\(all[0].about.name) \(all[0].about.emoji.joined())"].firstMatch)
         RunLoop.current.run(until: .now + 2)
         shot("43-stickers")
         first.tap()
@@ -266,8 +292,8 @@ final class Screens: XCTestCase {
         // The only emoji in the field brings up what goes with it.
         named("panel").tap()
         let like = try XCTUnwrap(friend.matchingStickers(text: "👍").first).about
-        type("👍", into: named("entry"))
-        let fit = see(app.buttons["\(like.name) \(like.emoji.joined())"].firstMatch)
+        try type("👍", into: named("entry"))
+        let fit = try see(app.buttons["\(like.name) \(like.emoji.joined())"].firstMatch)
         RunLoop.current.run(until: .now + 1)
         shot("44-suggested")
         fit.tap()
@@ -283,22 +309,22 @@ final class Screens: XCTestCase {
         guard case .ownSticker(let blob, _, _, _, _) = try friend.messages(chat: chat, limit: 1).last?.content else { return XCTFail("no sticker") }
         let raw = try pack("Dots", [("Dot", ["🔴"]), ("Point", ["📍"]), ("Ball", ["🏀"])], of: friend.readFile(blob: blob, at: 0, len: Int32(friend.fileSize(blob: blob))))
         try friend.sendSet(chat: chat, to: nil, pack: openPack(name: nil, file: raw))
-        let set = see(button(said("pack_of").replacing("%1$@", with: "Dots")))
+        let set = try see(button(said("pack_of").replacing("%1$@", with: "Dots")))
         RunLoop.current.run(until: .now + 2)
         shot("45-set-in-chat")
         set.tap()
-        see(app.buttons[said("pack_add")])
+        try see(app.buttons[said("pack_add")])
         RunLoop.current.run(until: .now + 1)
         shot("46-set")
-        tap("pack_add")
-        see(app.buttons[said("pack_remove")])
-        tap("close")
+        try tap("pack_add")
+        try see(app.buttons[said("pack_remove")])
+        try tap("close")
     }
 
     private func look(in chat: Int64) throws {
-        tap("search")
-        type("4816", into: see(app.textFields[said("search")]))
-        see(app.staticTexts["1/1"])
+        try tap("search")
+        try type("4816", into: see(app.textFields[said("search")]))
+        try see(app.staticTexts["1/1"])
         RunLoop.current.run(until: .now + 1.5)
         shot("49-search")
         app.buttons[said("close")].firstMatch.tap()
@@ -308,7 +334,7 @@ final class Screens: XCTestCase {
         let ru = tongue == "ru"
         let list = Listed(title: ru ? "В дорогу" : "For the road", points: ru ? ["Билеты", "Вода", "Карта города", "Зарядка"] : ["Tickets", "Water", "City map", "Charger"])
         try friend.sendList(chat: chat, to: nil, list: list)
-        let here = see(button(list.title))
+        let here = try see(button(list.title))
         let sent = try XCTUnwrap(friend.messages(chat: chat, limit: 1).last)
         try friend.tick(chat: chat, seq: sent.seq, point: 1, on: true)
         // The third point, by its place: to those who do not see it the letter is a single thing.
@@ -318,7 +344,7 @@ final class Screens: XCTestCase {
         shot("39-list-in-chat")
 
         app.buttons["attach"].tap()
-        tap("checklist")
+        try tap("checklist")
         let food = ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]
         for n in food.indices {
             app.textFields.matching(NSPredicate(format: "placeholderValue == %@", said("point"))).element(boundBy: n).tap()
@@ -330,12 +356,12 @@ final class Screens: XCTestCase {
         try last(chat, "our list") { if case .checklist(let list) = $0 { list.points.count == 3 } else { false } }
 
         // A word is made bold in the menu that stands over it.
-        let entry = see(named("entry"))
-        type(ru ? "Это важно" : "Mind this", into: entry)
+        let entry = try see(named("entry"))
+        try type(ru ? "Это важно" : "Mind this", into: entry)
         entry.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).doubleTap()
-        see(named(said("format"))).tap()
+        try see(named(said("format"))).tap()
         shot("41-format")
-        see(named(said("bold"))).tap()
+        try see(named(said("bold"))).tap()
         named("send").tap()
         try last(chat, "a bold word") { if case .text(let words, _, _, _) = $0 { words.marks.first?.bold == true } else { false } }
     }
@@ -348,7 +374,7 @@ final class Screens: XCTestCase {
         }
         try speech.finish()
         try friend.sendVoice(chat: chat, to: nil, fromMs: 0, toMs: .max, once: false)
-        let voice = see(button("Alice: \(said("voice_of").prefix { $0 != "%" })"))
+        let voice = try see(button("Alice: \(said("voice_of").prefix { $0 != "%" })"))
         RunLoop.current.run(until: .now + 1.5)
         shot("32-voice-in-chat")
         voice.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
@@ -356,25 +382,25 @@ final class Screens: XCTestCase {
         shot("33-voice-plays")
 
         // The first time the phone asks whether we may, and the finger comes back after that.
-        let mic = see(named("mic"))
+        let mic = try see(named("mic"))
         mic.press(forDuration: 1)
-        see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
+        try see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
         let middle = mic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         middle.press(forDuration: 1, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -140)))
-        see(app.buttons[said("stop")])
+        try see(app.buttons[said("stop")])
         RunLoop.current.run(until: .now + 2)
         shot("34-recording")
-        tap("stop")
-        see(app.buttons[said("discard")])
+        try tap("stop")
+        try see(app.buttons[said("discard")])
         RunLoop.current.run(until: .now + 1.5)
         let end = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", said("trim"))).element(boundBy: 1)
-        see(end).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.95)))
+        try see(end).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.95)))
         shot("35-review")
         named("send").tap()
         try last(chat, "our voice") { if case .voice(_, _, true) = $0 { true } else { false } }
         // A finger that is lifted sends at once.
         let count = try friend.messages(chat: chat, limit: 100).count
-        see(named("mic")).press(forDuration: 1.5)
+        try see(named("mic")).press(forDuration: 1.5)
         _ = try until("another one") { try friend.messages(chat: chat, limit: 100).count > count ? true : nil }
         RunLoop.current.run(until: .now + 1)
         shot("36-voice-sent")
@@ -392,18 +418,18 @@ final class Screens: XCTestCase {
     private func films(with chat: Int64) throws {
         // A tap turns the microphone into a camera, and a finger that goes up leaves it running.
         named("mic").tap()
-        let camera = see(named("mic")).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let camera = try see(named("mic")).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         camera.press(forDuration: 1, thenDragTo: camera.withOffset(CGVector(dx: 0, dy: -140)))
-        tap("both_cameras")
-        see(app.buttons[said("one_camera")])
+        try tap("both_cameras")
+        try see(app.buttons[said("one_camera")])
         RunLoop.current.run(until: .now + 2)
         shot("50-circle-filmed")
-        tap("flip_camera")
+        try tap("flip_camera")
         RunLoop.current.run(until: .now + 1)
-        tap("stop")
-        let window = see(named(said("move_window")))
+        try tap("stop")
+        let window = try see(named(said("move_window")))
         RunLoop.current.run(until: .now + 1.5)
-        tap("play")
+        try tap("play")
         RunLoop.current.run(until: .now + 1.5)
         shot("51-circle-review")
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.73, dy: 0.73)).press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)))
@@ -422,32 +448,32 @@ final class Screens: XCTestCase {
             try friend.sendFile(chat: chat, to: nil, blob: copy, shape: shape, once: once)
         }
         try back(.circle(ms: ms), once: false)
-        let round = see(button("Alice: \(said("circle_of").prefix { $0 != "%" })"))
+        let round = try see(button("Alice: \(said("circle_of").prefix { $0 != "%" })"))
         RunLoop.current.run(until: .now + 2)
         shot("53-circle-in-chat")
         round.tap()
         RunLoop.current.run(until: .now + 1.2)
         shot("54-circle-plays")
         try back(.video(width: 480, height: 480, ms: ms), once: false)
-        let video = see(button("Alice: \(said("video_of").prefix { $0 != "%" })"))
+        let video = try see(button("Alice: \(said("video_of").prefix { $0 != "%" })"))
         RunLoop.current.run(until: .now + 2)
         shot("55-video-in-chat")
         video.tap()
-        see(app.buttons[said("pause")])
+        try see(app.buttons[said("pause")])
         RunLoop.current.run(until: .now + 1)
         shot("56-video")
-        tap("to_phone")
-        see(app.staticTexts[said("saved_open")])
+        try tap("to_phone")
+        try see(app.staticTexts[said("saved_open")])
         self.back()
 
         // It is the last one in the gallery now.
-        see(app.buttons["attach"]).tap()
-        tap("video")
+        try see(app.buttons["attach"]).tap()
+        try tap("video")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'video' OR label BEGINSWITH[c] 'видео'"))
-        see(all.firstMatch)
+        try see(all.firstMatch)
         RunLoop.current.run(until: .now + 2)
         all.element(boundBy: all.count - 1).tap()
-        let go = see(named("send-film"))
+        let go = try see(named("send-film"))
         RunLoop.current.run(until: .now + 1.5)
         shot("57-send-video")
         go.tap()
@@ -460,34 +486,34 @@ final class Screens: XCTestCase {
         _ = try until("the film for one viewing") { sealed.count > 1 ? true : nil }
         RunLoop.current.run(until: .now + 2)
         sealed.element(boundBy: sealed.count - 1).tap()
-        see(app.staticTexts[said("once_closing")])
+        try see(app.staticTexts[said("once_closing")])
         RunLoop.current.run(until: .now + 1.5)
         shot("59-film-once")
         self.back()
-        see(app.buttons["attach"])
+        try see(app.buttons["attach"])
         story = film
     }
 
     private func places(with chat: Int64) throws {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(
             coordinate: CLLocationCoordinate2D(latitude: 41.8902, longitude: 12.4922), altitude: 20, horizontalAccuracy: 12, verticalAccuracy: 5, timestamp: .now))
-        see(app.buttons["attach"]).tap()
-        tap("spot")
-        see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
-        let send = see(named("send-spot"))
+        try see(app.buttons["attach"]).tap()
+        try tap("spot")
+        try see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
+        let send = try see(named("send-spot"))
         _ = try until("the phone knows the place") { send.isEnabled ? true : nil }
         RunLoop.current.run(until: .now + 1)
         shot("68-locating")
         send.tap()
         try last(chat, "our place") { if case .spot = $0 { true } else { false } }
         RunLoop.current.run(until: .now + 1)
-        see(button("\(said("you")): \(said("spot"))")).tap()
-        see(app.buttons["OpenStreetMap"])
+        try see(button("\(said("you")): \(said("spot"))")).tap()
+        try see(app.buttons["OpenStreetMap"])
         RunLoop.current.run(until: .now + 1)
         shot("69-maps")
         let cancel = app.buttons[said("cancel")].firstMatch
         if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
-        see(app.buttons["attach"])
+        try see(app.buttons["attach"])
     }
 
     private func stories(of chat: Int64) throws {
@@ -495,7 +521,7 @@ final class Screens: XCTestCase {
         let blob = try friend.newFile()
         try friend.writeFile(blob: blob, at: 0, data: story)
         try friend.publishFiles(parts: [Part(blob: blob, shape: .circle(ms: 3000))], to: friend.whoSees())
-        let ring = see(button(String(format: said("stories_of").replacing("%@", with: "Alice"))))
+        let ring = try see(button(String(format: said("stories_of").replacing("%@", with: "Alice"))))
         _ = try until("both stories") { ring.label.contains("2") ? true : nil }
         RunLoop.current.run(until: .now + 1)
         shot("60-ring")
@@ -505,46 +531,46 @@ final class Screens: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)).tap()
         RunLoop.current.run(until: .now + 2)
         // Typed words hold the story, and it waits under the keyboard.
-        type(tongue == "ru" ? "Красиво!" : "Beautiful!", into: named("story-reply"))
+        try type(tongue == "ru" ? "Красиво!" : "Beautiful!", into: named("story-reply"))
         shot("62-story-circle")
         app.buttons[said("send")].firstMatch.tap()
         _ = try until("the answer to the story") { try friend.messages(chat: chat, limit: 1).last?.tale != nil ? true : nil }
         // At its end the page closes by itself.
-        see(app.buttons["add"]).tap()
-        tap("new_story")
-        see(button(said("circle"))).tap()
-        see(named("shoot")).tap()
+        try see(app.buttons["add"]).tap()
+        try tap("new_story")
+        try see(button(said("circle"))).tap()
+        try see(named("shoot")).tap()
         RunLoop.current.run(until: .now + 2)
         shot("63-story-filmed")
-        tap("stop")
-        see(app.buttons[said("discard")])
+        try tap("stop")
+        try see(app.buttons[said("discard")])
         RunLoop.current.run(until: .now + 1)
-        see(named("shoot")).tap()
+        try see(named("shoot")).tap()
         let ours = try until("our story") { try friend.stories().first }
         try friend.openStory(contact: ours.contact, story: ours.id)
         _ = try until("the whole of it") { if case .ready = try friend.stories().first?.state { true } else { nil } }
         try friend.watchStory(contact: ours.contact, story: ours.id)
-        let count = see(button(said("story_seen").replacing("%1$lld", with: "1").replacing("%2$lld", with: "1")))
+        let count = try see(button(said("story_seen").replacing("%1$lld", with: "1").replacing("%2$lld", with: "1")))
         RunLoop.current.run(until: .now + 1)
         shot("64-own-stories")
         count.tap()
-        see(app.staticTexts["Alice"])
+        try see(app.staticTexts["Alice"])
         RunLoop.current.run(until: .now + 1)
         shot("65-viewers")
         back()
         button(said("audience")).tap()
         RunLoop.current.run(until: .now + 1)
         shot("66-audience")
-        tap("new_list")
-        type(tongue == "ru" ? "Друзья" : "Friends", into: app.textFields["list-name"])
+        try tap("new_list")
+        try type(tongue == "ru" ? "Друзья" : "Friends", into: app.textFields["list-name"])
         app.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         shot("67-list")
         app.swipeDown()
-        tap("save")
-        see(app.switches.matching(NSPredicate(format: "label CONTAINS %@", tongue == "ru" ? "Друзья" : "Friends")).firstMatch)
+        try tap("save")
+        try see(app.switches.matching(NSPredicate(format: "label CONTAINS %@", tongue == "ru" ? "Друзья" : "Friends")).firstMatch)
         back()
         back()
-        see(app.buttons["beacon"])
+        try see(app.buttons["beacon"])
     }
 
     /// An evening over hills.
@@ -569,20 +595,20 @@ final class Screens: XCTestCase {
     private func photos(with chat: Int64) throws {
         let photo = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alice: \(said("photo"))"))
         try friend.sendPhoto(chat: chat, to: nil, file: picture(), once: false)
-        see(photo.firstMatch)
+        try see(photo.firstMatch)
         RunLoop.current.run(until: .now + 1)
         shot("23-photo-in-chat")
         photo.firstMatch.tap()
-        see(app.buttons[said("to_phone")])
+        try see(app.buttons[said("to_phone")])
         RunLoop.current.run(until: .now + 1)
         shot("24-photo")
         app.doubleTap()
         RunLoop.current.run(until: .now + 1)
-        tap("to_phone")
+        try tap("to_phone")
         // The phone asks whether we may, and "no" comes first.
         let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        see(question).buttons.element(boundBy: 1).tap()
-        see(app.staticTexts[said("saved_open")])
+        try see(question).buttons.element(boundBy: 1).tap()
+        try see(app.staticTexts[said("saved_open")])
         back()
 
         try friend.sendPhoto(chat: chat, to: nil, file: picture(), once: true)
@@ -590,43 +616,43 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("25-once-in-chat")
         photo.element(boundBy: 1).tap()
-        see(app.staticTexts[said("once_closing")])
+        try see(app.staticTexts[said("once_closing")])
         RunLoop.current.run(until: .now + 1)
         shot("26-once")
         back()
-        see(app.buttons["attach"])
+        try see(app.buttons["attach"])
 
         // The one that was saved a moment ago is the last one in the gallery.
         app.buttons["attach"].tap()
-        tap("gallery")
+        try tap("gallery")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'photo' OR label BEGINSWITH[c] 'фото'"))
-        see(all.firstMatch)
+        try see(all.firstMatch)
         RunLoop.current.run(until: .now + 2)
         shot("27-gallery")
         all.element(boundBy: all.count - 1).tap()
-        see(named("send-photo"))
-        tap("draw")
-        let board = see(app.images[said("photo")].exists ? app.images[said("photo")] : named(said("photo")))
+        try see(named("send-photo"))
+        try tap("draw")
+        let board = try see(app.images[said("photo")].exists ? app.images[said("photo")] : named(said("photo")))
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 0.05, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
-        see(app.buttons[said("undo")])
+        try see(app.buttons[said("undo")])
         shot("28-draw")
-        tap("turn")
-        tap("crop")
+        try tap("turn")
+        try tap("crop")
         RunLoop.current.run(until: .now + 1)
-        let frame = see(named(said("crop_frame")))
+        let frame = try see(named(said("crop_frame")))
         frame.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).press(forDuration: 0.05, thenDragTo: frame.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)))
         shot("29-crop")
-        tap("close")
-        tap("cancel")
-        tap("once")
-        see(app.staticTexts[said("once_about")])
+        try tap("close")
+        try tap("cancel")
+        try tap("once")
+        try see(app.staticTexts[said("once_about")])
         shot("30-once-chosen")
         named("send-photo").tap()
         _ = try until("our photo") {
             let last = try friend.messages(chat: chat, limit: 1).last
             return if let last, last.once, case .photo(_, let width, let height, true) = last.content, width < height { last } else { nil }
         }
-        see(app.buttons["attach"])
+        try see(app.buttons["attach"])
         RunLoop.current.run(until: .now + 1)
         shot("31-photo-sent")
     }
@@ -638,7 +664,8 @@ final class Screens: XCTestCase {
 
     private func back() {
         let bar = app.navigationBars.firstMatch
-        see(bar).buttons.element(boundBy: 0).tap()
+        _ = bar.waitForExistence(timeout: 30)
+        bar.buttons.element(boundBy: 0).tap()
         RunLoop.current.run(until: .now + 0.6)
     }
 }

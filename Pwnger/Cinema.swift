@@ -269,6 +269,8 @@ extension Core {
         (maker.appliesPreferredTrackTransform, maker.maximumSize) = (true, CGSize(width: 1024, height: 1024))
         let image = try? await maker.image(at: .zero).image
         withExtendedLifetime(feeder) {}
+        // The database may have been closed meanwhile.
+        guard self.session === session else { return nil }
         if let image, before == concealed { pictures.setObject(image, forKey: name, cost: image.bytesPerRow * image.height) }
         return image
     }

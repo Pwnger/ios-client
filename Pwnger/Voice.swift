@@ -31,7 +31,7 @@ nonisolated final class Microphone: @unchecked Sendable {
         into.onTermination = { _ in audio.async { self.end() } }
         // A call, or other headphones: what has been said is kept, and the person decides.
         watching = [AVAudioSession.interruptionNotification, .AVAudioEngineConfigurationChange, AVAudioSession.mediaServicesWereResetNotification].map {
-            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: nil) { _ in into.finish() }
+            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: nil) { note in if note.breaks { into.finish() } }
         }
         engine.prepare()
         guard (try? engine.start()) != nil else {
@@ -144,6 +144,7 @@ final class Player: NSObject {
 
     func stop() {
         work?.cancel()
+        ended = false
         guard playing != nil else { return }
         sound?.stop()
         (sound, playing, letter) = (nil, nil, nil)
@@ -163,7 +164,7 @@ final class Player: NSObject {
     }
 
     /// A call. The system tells it on whatever thread it likes.
-    @objc nonisolated private func broken(_ note: Notification) { Task { @MainActor in cut() } }
+    @objc nonisolated private func broken(_ note: Notification) { if note.breaks { Task { @MainActor in cut() } } }
 
     private func cut() {
         breaks += 1
@@ -175,6 +176,11 @@ final class Player: NSObject {
         guard note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
         Task { @MainActor in cut() }
     }
+}
+
+private extension Notification {
+    /// The system also tells when a call is over, and that breaks nothing off.
+    nonisolated var breaks: Bool { userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt != AVAudioSession.InterruptionType.ended.rawValue }
 }
 
 extension Player: AVAudioPlayerDelegate {
@@ -283,7 +289,7 @@ struct Voicing<Foot: View>: View {
                     Spacer(minLength: 8)
                     foot
                 }
-                .frame(width: Self.width)
+                .frame(minWidth: Self.width)
             }
         }
         .task(id: ready) {
@@ -340,7 +346,7 @@ struct Recording: View {
         }
         .padding(.leading, 18)
         .padding(.trailing, take.locked ? 8 : 18)
-        .frame(height: 48)
+        .frame(minHeight: 48)
         .animation(.leap, value: take.locked)
         .awake()
     }
@@ -389,6 +395,7 @@ struct Reviewing: View {
         // It is being sent as it was decided.
         .disabled(review.busy)
         .task(id: review.blob) { await review.load(core) }
+        .onDisappear { if player.playing == review.blob { player.stop() } }
     }
 }
 
@@ -628,7 +635,11 @@ struct Listening: View {
             if player.breaks == breaks { play() }
         }
         .onChange(of: player.ended) { if player.ended { core.leave(page) } }
-        .onDisappear { player.stop() }
+        .onDisappear {
+            player.stop()
+            // Broken off before it began, it has taken the sound of the phone and played nothing.
+            if core.studio.take == nil { Player.quiet() }
+        }
     }
 
     private func play() {

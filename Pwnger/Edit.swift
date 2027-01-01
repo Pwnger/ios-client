@@ -340,6 +340,6 @@ struct Attach: View {
         .modifier(Choosing(chat: talk.id, mayVanish: talk.vanishes, what: $what, busy: $busy, over: $over, send: send, film: film, stick: stick))
         .modifier(Offer(chat: talk.id, open: $filing, send: give))
         .sheet(isPresented: $locating) { Locating(mayVanish: talk.vanishes, send: spot) }
-        .onChange(of: locating) { over = locating }
+        .onChange(of: locating || filing) { _, now in over = now }
     }
 }

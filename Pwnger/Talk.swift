@@ -184,10 +184,12 @@ extension Letter: Identifiable {
 
     /// The line of a letter in the list of chats.
     var summary: String {
-        if let tale { return "\(about(tale)): \(content.gist)" }
+        if let tale { return "\(about(tale)): \(unseen ? said("fading_letter") : content.gist)" }
         if content.isEvent, case .pinned = content {} else if content.isEvent { return content.gist }
-        guard let who = outgoing ? said("you") : from else { return content.gist }
-        return "\(who): \(content.gist)"
+        // Read here, it would not begin to disappear.
+        let what = unseen ? said("fading_letter") : content.gist
+        guard let who = outgoing ? said("you") : from else { return what }
+        return "\(who): \(what)"
     }
 
     /// What a letter about a story is.

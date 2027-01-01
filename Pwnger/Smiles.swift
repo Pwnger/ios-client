@@ -96,7 +96,7 @@ private struct Signs: View {
 
     private func sign(_ text: String, _ name: String) -> some View {
         Button { pick(text) } label: {
-            Text(text).font(.title).frame(width: 44, height: 44).background(marked.contains(text) ? Ink.warmSoft : .clear, in: .circle)
+            Text(text).font(.title).minimumScaleFactor(0.3).frame(width: 44, height: 44).background(marked.contains(text) ? Ink.warmSoft : .clear, in: .circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
@@ -125,7 +125,7 @@ struct Tray: View {
                         if !typed.isEmpty { Button(said("clear"), systemImage: "xmark.circle.fill") { typed = "" }.labelStyle(.iconOnly).foregroundStyle(Ink.faint) }
                     }
                     .padding(.horizontal, 14)
-                    .frame(height: 40)
+                    .frame(minHeight: 40)
                     .background(Ink.ground.opacity(0.6), in: .capsule)
                     Button(said("erase_sign"), systemImage: "delete.left", action: erase).labelStyle(.iconOnly).foregroundStyle(Ink.faint).frame(width: 40, height: 40)
                 }

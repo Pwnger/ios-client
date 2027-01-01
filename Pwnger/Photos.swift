@@ -116,6 +116,7 @@ struct Passage: View {
                 Button { core.tell(halt.act) } label: {
                     Image(systemName: halt.sign).font(.headline).contentTransition(.symbolEffect(.replace)).frame(width: 48, height: 48).contentShape(.circle)
                 }
+                .accessibilityLabel(said(halt.name))
                 .buttonStyle(.plain)
                 .overlay {
                     // While it waits for the person nothing moves.
