@@ -163,6 +163,8 @@ private struct Truth: View {
                     .padding(.horizontal, 24)
                 }
                 .scrollIndicators(.hidden)
+                // What one agrees to is read above the list and not through it.
+                .scrollEdgeEffectStyle(.hard, for: .bottom)
                 .onScrollPhaseChange { _, now in if now == .interacting { alone = false } }
             }
             .frame(maxWidth: 528)

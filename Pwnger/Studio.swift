@@ -387,7 +387,11 @@ final class Studio {
         // With two cameras the person first decides where the second one goes.
         if film != nil, take.then == .send, whole, let review = reviews[chat] {
             await review.load(core)
-            if review.film?.both == false { gone = await send(chat, to: reply) }
+            if review.film?.both == false {
+                // It may be made anew for a minute, and the cameras are not needed for that.
+                if self.take === take { self.take = nil }
+                gone = await send(chat, to: reply)
+            }
         }
         return gone
     }

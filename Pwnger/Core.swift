@@ -217,7 +217,7 @@ final class Core {
     /// Unfinished text that is not in the database yet, and which one in turn it is: the same words may be typed twice.
     @ObservationIgnored private var pending: [Int64: (words: Words, turn: Int)] = [:]
     /// The list that was written last, until it is sent.
-    @ObservationIgnored private var listing: (chat: Int64, list: Listed)?
+    @ObservationIgnored private var listing: (chat: Int64, list: Listed, turn: Int)?
     @ObservationIgnored private var turns = 0
     /// The chat that the core knows to be before the eyes of the person.
     @ObservationIgnored private var looked: Int64?
@@ -409,8 +409,10 @@ final class Core {
             for await _ in ear.bell {
                 guard let self else { return }
                 let news = ear.take()
-                for chat in news.chats { changes[chat, default: 0] += 1 }
+                // First the chats themselves: the page of one that is gone must not ask for its letters.
                 await refresh(news.chats)
+                guard !Task.isCancelled else { return }
+                for chat in news.chats { changes[chat, default: 0] += 1 }
                 // A batch of messages means one update, not a hundred.
                 try? await Task.sleep(for: .milliseconds(60))
             }
@@ -583,19 +585,23 @@ final class Core {
         guard session != nil else { return }
         // Another chat has one of its own.
         if listing.map({ $0.chat != chat }) ?? false { flush() }
-        listing = (chat, list)
+        turns += 1
+        listing = (chat, list, turns)
         soon()
     }
 
     /// Sends a list, and with it goes its draft. `false` — it has not gone, and the draft is still there.
     func send(_ chat: Int64, to: Int64?, _ list: Listed) async -> Bool {
         let now = session
-        listing = nil
+        if listing?.chat == chat { listing = nil }
         let done: Void? = await inLine { s in
             try s.keepList(chat: chat, list: list)
             try s.sendList(chat: chat, to: s.still(chat, to), list: list)
         }
-        if done == nil, let now, session === now, listing == nil { listing = (chat, list) }
+        if done == nil, let now, session === now, listing == nil {
+            turns += 1
+            listing = (chat, list, turns)
+        }
         return done != nil
     }
 
@@ -608,7 +614,12 @@ final class Core {
     /// In the line at once: a letter that is sent next takes its draft with it.
     private func flush() {
         guard let s = session else { return }
-        if let (chat, list) = listing { lane.async { try? s.keepList(chat: chat, list: list.kept) } }
+        if let (chat, list, turn) = listing {
+            lane.async { [weak self] in
+                guard (try? s.keepList(chat: chat, list: list.kept)) != nil else { return }
+                Task { @MainActor in if let self, self.session === s, self.listing?.turn == turn { self.listing = nil } }
+            }
+        }
         for (chat, draft) in pending {
             lane.async { [weak self, words = draft.words, turn = draft.turn] in
                 // Not written: it is kept, the next attempt or the lock will write it.
@@ -634,6 +645,18 @@ final class Core {
         // The storage may be full: then the text is nowhere but in the field.
         if !gone, let now, session === now, pending[chat] == nil { keep(chat, words) }
         return gone
+    }
+
+    /// Sends a sticker. `instead` — of the text that has brought it up: its draft goes too.
+    func send(_ chat: Int64, to: Int64?, _ place: StickerPlace, instead: String?) async -> Bool {
+        let (now, old) = (session, pending[chat])
+        if let instead, old?.words.text == instead { pending[chat] = nil }
+        let done: Void? = await inLine { s in
+            try s.sendSticker(chat: chat, to: s.still(chat, to), place: place)
+            if instead != nil { try? s.keepDraft(chat: chat, words: Words(text: "", marks: [])) }
+        }
+        if done == nil, let now, session === now, pending[chat] == nil, let old { keep(chat, old.words) }
+        return done != nil
     }
 
     // MARK: Leaving and coming back
@@ -777,8 +800,10 @@ final class Core {
         // In the line at once: what is asked of the files next, like erasing them, has to wait until they are closed.
         lane.async {
             for (chat, draft) in drafts { try? old.keepDraft(chat: chat, words: draft.words) }
-            if let (chat, list) = list { try? old.keepList(chat: chat, list: list.kept) }
+            if let list { try? old.keepList(chat: list.chat, list: list.list.kept) }
             old.lock()
+            // Nobody will fetch what was lent from a closed database.
+            Self.clean()
             Task { @MainActor in giveBack() }
         }
     }

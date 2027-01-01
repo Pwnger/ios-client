@@ -138,7 +138,7 @@ struct ChatPage: View {
                 Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
             }
         }
-        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply, over: $over) }
+        .safeAreaBar(edge: .bottom) { Bottom(talk: talk, seeking: seeking, reply: $reply, over: $over) }
         .modifier(Saving(file: $lent))
         .modifier(Mapping(at: $mapped))
         // Nothing sounds on and nothing is recorded once the chat is out of sight.
@@ -386,7 +386,7 @@ struct ChatPage: View {
     /// Not under another page or a sheet, and not what flies past on the way to somewhere else.
     private var here: Bool {
         guard case .chat(id, _) = core.pages.last else { return false }
-        return !core.closed && aim == nil && reacting == nil && pack == nil && !over && !staged && (atEnd || place.edge != .bottom)
+        return !core.closed && aim == nil && reacting == nil && pack == nil && lent == nil && !over && !staged && (atEnd || place.edge != .bottom)
     }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
@@ -1000,12 +1000,13 @@ private struct Pull: UIGestureRecognizerRepresentable {
 /// The lower edge of a chat: the entry, an invitation to answer, or why one cannot write here.
 private struct Bottom: View {
     let talk: Talk
+    let seeking: Bool
     @Binding var reply: Letter?
     @Binding var over: Bool
 
     var body: some View {
         SwiftUI.Group {
-            if case .crowd(let g) = talk.kind, g.standing == .invited { Invited(talk: talk) } else if talk.ready { Writer(talk: talk, reply: $reply, over: $over) } else { Silence(talk: talk) }
+            if case .crowd(let g) = talk.kind, g.standing == .invited { Invited(talk: talk) } else if talk.ready { Writer(talk: talk, seeking: seeking, reply: $reply, over: $over) } else { Silence(talk: talk) }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
@@ -1014,6 +1015,7 @@ private struct Bottom: View {
 
 private struct Writer: View {
     let talk: Talk
+    let seeking: Bool
     @Binding var reply: Letter?
     @Binding var over: Bool
     @Environment(Core.self) private var core
@@ -1042,7 +1044,9 @@ private struct Writer: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            ForEach(core.studio.makings.filter { $0.chat == talk.id }) { Preparing(making: $0) }
+            let makings = core.studio.makings.filter { $0.chat == talk.id }
+            // Many at once must leave room for the chat itself.
+            if makings.count > 3 { ScrollView { preparing(makings) }.scrollBounceBehavior(.basedOnSize).frame(height: 168) } else { preparing(makings) }
             if plain { Matching(text: text) { stick($0, instead: $1) } }
             GlassEffectContainer(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -1064,7 +1068,7 @@ private struct Writer: View {
                         hold: plain && !sends ? { record() } : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
                         .accessibilityActions { if plain, !sends { Button(said(core.settings.circle ? "to_voice" : "to_circle"), action: tap) } }
                         .accessibilityIdentifier(sends ? "send" : "mic")
-                        .disabled(busy)
+                        .disabled(busy || review?.damaged == true)
                 }
             }
             if tray { Tray(now: $panel, tall: tall, insert: pen.insert, erase: pen.erase) { stick($0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
@@ -1078,6 +1082,7 @@ private struct Writer: View {
         .onChange(of: listing) { over = listing }
         // The keyboard takes its place back.
         .onChange(of: here) { if here { tray = false } }
+        .onChange(of: seeking) { if seeking { tray = false } }
         .onChange(of: plain) { if !plain { tray = false } }
         .task {
             for await note in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {
@@ -1140,13 +1145,18 @@ private struct Writer: View {
         }
     }
 
+    private func preparing(_ makings: [Making]) -> some View { VStack(spacing: 8) { ForEach(makings) { Preparing(making: $0) } } }
+
     private func show(_ now: Panel) { (panel, here, tray) = (now, false, true) }
 
     /// `instead` — of the text that has brought it up.
     private func stick(_ place: StickerPlace, instead: String? = nil) {
+        guard !busy else { return }
+        busy = true
         let to = reply?.seq
         Task {
-            guard await core.ask({ [id = talk.id] s in try s.sendSticker(chat: id, to: s.still(id, to), place: place) }) != nil else { return }
+            defer { busy = false }
+            guard await core.send(talk.id, to: to, place, instead: instead) else { return }
             if reply?.seq == to { reply = nil }
             // More may have been typed since.
             if let instead, text == instead { words = Words(text: "", marks: []) }

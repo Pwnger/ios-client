@@ -17,7 +17,7 @@ struct Filed: View {
             if !ready || letter.percent != nil {
                 Passage(letter: letter, chat: chat)
             } else {
-                Image(systemName: "doc.fill").font(.title3).foregroundStyle(Ink.onPrimary).frame(width: 42, height: 42).background(Ink.primary, in: .rect(cornerRadius: 13, style: .continuous))
+                Image(systemName: "doc.fill").font(.title3).foregroundStyle(Ink.onPrimary).frame(width: 42, height: 42).background(Ink.primary, in: .rect(cornerRadius: 13, style: .continuous)).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.subheadline.weight(.semibold)).lineLimit(2).truncationMode(.middle)
@@ -57,6 +57,7 @@ struct Offer: ViewModifier {
     let send: (Gift) -> Void
     @Environment(Core.self) private var core
     @State private var heavy: [Gift] = []
+    @State private var asking = false
     @State private var advised: Int64 = 0
 
     func body(content: Self.Content) -> some View {
@@ -65,11 +66,21 @@ struct Offer: ViewModifier {
                 guard let files = try? chosen.get() else { return core.say(said("file_failed")) }
                 Task { await weigh(files.map(Gift.init)) }
             }
-            .confirmationDialog(said("heavy"), isPresented: Binding { !heavy.isEmpty } set: { if !$0, !heavy.isEmpty { heavy.removeFirst() } }, titleVisibility: .visible, presenting: heavy.first) { gift in
+            .confirmationDialog(said("heavy"), isPresented: $asking, titleVisibility: .visible, presenting: heavy.first) { gift in
                 Button(said("send_anyway")) { send(gift) }
                 Button(said("cancel"), role: .cancel) {}
             } message: { gift in
                 Text("\(gift.name)\n\n\(said("heavy_about", weight(gift.size ?? 0), weight(advised)))")
+            }
+            .onChange(of: asking) {
+                guard !asking, !heavy.isEmpty else { return }
+                heavy.removeFirst()
+                guard !heavy.isEmpty else { return }
+                // The system asks the next question only when the last one has left the screen.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    asking = !heavy.isEmpty
+                }
             }
     }
 
@@ -81,6 +92,7 @@ struct Offer: ViewModifier {
             let size = gift.size ?? 0
             if size > largest() { core.say(said("too_big")) } else if size > most { heavy.append(gift) } else { send(gift) }
         }
+        if !heavy.isEmpty { asking = true }
     }
 }
 
@@ -119,10 +131,15 @@ struct Saving: ViewModifier {
     func body(content: Self.Content) -> some View {
         content.fileMover(isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, files: file.map { [$0] } ?? []) { end in
             core.say(said((try? end.get()) == nil ? "file_failed" : done))
-            if let given { Core.takeBack(given) }
+            giveBack()
         } onCancellation: {
-            if let given { Core.takeBack(given) }
+            giveBack()
         }
         .onChange(of: file) { if let file { given = file } }
+    }
+
+    private func giveBack() {
+        given.map(Core.takeBack)
+        given = nil
     }
 }

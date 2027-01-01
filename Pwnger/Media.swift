@@ -87,6 +87,8 @@ struct MediaPage: View {
                         lent = Core.first(lent, new)
                     }
                 }
+                .accessibilityElement(children: ready ? .combine : .contain)
+                .accessibilityAddTraits(ready ? .isButton : [])
             default: EmptyView()
             }
             Text([m.outgoing ? said("you") : m.from, moment(m.timeMs)].compactMap(\.self).joined(separator: " · ")).font(.caption2).foregroundStyle(Ink.faint)
@@ -168,7 +170,7 @@ struct Seek: View {
         }
         .labelStyle(.iconOnly)
         .padding(.horizontal, 16)
-        .frame(height: 48)
+        .frame(minHeight: 48)
         .glassEffect(.regular.interactive(), in: .capsule)
         .padding(.horizontal, 12)
         .animation(.glide, value: found)

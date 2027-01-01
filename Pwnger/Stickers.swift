@@ -278,7 +278,7 @@ struct Shelf: View {
                     ForEach(sets, id: \.source) { set in
                         if let first = set.stickers.first?.place {
                             Button { withAnimation(still ? nil : .glide) { place.scrollTo(id: set.source, anchor: .top) } } label: {
-                                Sticking(size: CGSize(width: 34, height: 34), rounds: 0) { await core.ask { try $0.stickerAt(place: first) } }.padding(5)
+                                Sticking(size: CGSize(width: 34, height: 34), rounds: 0) { await core.ask { try $0.stickerAt(place: first) } }.id(first).padding(5)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(set.called)
@@ -397,7 +397,12 @@ struct PackPage: View {
         }
         Section {
             Button(said("pack_send"), systemImage: "paperplane") { passing = true }
-            Button(said("to_phone"), systemImage: "square.and.arrow.down") { Task { lent = await core.lend(pack) } }
+            Button(said("to_phone"), systemImage: "square.and.arrow.down") { 
+                Task {
+                    let new = await core.lend(pack)
+                    lent = Core.first(lent, new)
+                }
+             }
             if let kept, kept >= 0 {
                 Button(said("pack_remove"), systemImage: "trash", role: .destructive) { leaving = true }.tint(Ink.error)
                     .sure(said("pack_remove_sure"), said("pack_remove_about"), said("pack_remove"), $leaving) {

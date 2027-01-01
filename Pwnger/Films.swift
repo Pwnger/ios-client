@@ -495,6 +495,8 @@ struct Choosing: ViewModifier {
     @State private var choosing = false
     @State private var looking = false
     @State private var picked: PhotosPickerItem?
+    /// What the camera has taken.
+    @State private var shot: Data?
     @State private var chosen: Chosen?
     @State private var wrapped: Wrapped?
     @State private var clip: Clip?
@@ -518,12 +520,13 @@ struct Choosing: ViewModifier {
                 }
                 (busy, picked) = (false, nil)
             }
-            .fullScreenCover(isPresented: $looking) {
-                Camera { raw in
-                    looking = false
-                    if let raw { Task { await take(raw) } }
-                }
-                .ignoresSafeArea()
+            // While one page is leaving, the system shows no other.
+            .fullScreenCover(isPresented: $looking, onDismiss: {
+                guard let raw = shot else { return }
+                shot = nil
+                Task { await take(raw) }
+            }) {
+                Camera { raw in (shot, looking) = (raw, false) }.ignoresSafeArea()
             }
             .sheet(item: $wrapped) { Wrapping(picture: $0, send: stick) }
             .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: mayVanish, send: send) }
