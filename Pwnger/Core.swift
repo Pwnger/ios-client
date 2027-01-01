@@ -12,6 +12,8 @@ enum Page: Hashable {
     case media(Int64, Kept)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
+    /// The photo that a contact has set.
+    case portrait(Int64, Portrait)
     /// A film of a letter across the whole screen.
     case watch(Int64, seq: Int64, blob: Int64)
     /// A letter for one viewing, or for one hearing.
@@ -50,7 +52,7 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .watch(let id, _, _), .once(let id, _, _), .tales(let id): id
+        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .portrait(let id, _), .watch(let id, _, _), .once(let id, _, _), .tales(let id): id
         default: nil
         }
     }
@@ -184,6 +186,8 @@ final class Core {
             look()
             if let viewing, pages.last != viewing.page { endViewing() }
             if pages.last != oldValue.last { visits += 1 }
+            // Under another page it waits. Left for good, nothing of it stays open on the disk.
+            if oldValue.contains(.share), !pages.contains(.share) { refuse() }
         }
     }
     /// A language that somebody has written in and that is not here, or the general package: the person is asked about it.
@@ -211,6 +215,8 @@ final class Core {
     var arrived: String?
     /// Files of another program that wait for a chat, and what is on its way to one.
     var offered: [URL] = []
+    /// When one of them could not be taken over.
+    @ObservationIgnored private var broken: ContinuousClock.Instant?
     var handed: Handed?
     /// Our own link that was copied last: we do not offer people their own invitation.
     @ObservationIgnored var copied: String?
@@ -839,6 +845,7 @@ final class Core {
         studio.close()
         takeBackCopied()
         (offered, handed) = ([], nil)
+        Self.setAside()
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)
         saving?.cancel()
@@ -886,6 +893,37 @@ final class Core {
         guard pages.last != page else { return }
         // A link from another app comes over it: a one-time letter does not wait underneath.
         pages = pages.filter { !$0.isOnce } + [page]
+    }
+
+    /// Another program gives us a copy: the system has put it into a folder of ours, where it must not stay.
+    func offer(_ file: URL) {
+        // Nothing else of ours may be moved by an address that comes from outside.
+        guard file.deletingLastPathComponent().lastPathComponent.hasSuffix("Inbox") else { return }
+        // Several come one right after the other, and all of them go or none.
+        if let broken, .now - broken < .seconds(1) {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        guard let own = try? Self.adopt(file) else {
+            broken = .now
+            refuse()
+            leave(.share)
+            Task { [before = session] in
+                // Behind the curtain nobody would see it.
+                while closed, session === before { try? await Task.sleep(for: .milliseconds(300)) }
+                say(said("file_failed"))
+            }
+            return
+        }
+        offered.append(own)
+        // One such page is enough: an earlier one would still offer what has been turned down on this one.
+        if session != nil, pages.last != .share { pages = pages.filter { $0 != .share && !$0.isOnce } + [.share] }
+    }
+
+    /// The person has turned away from what another program has given.
+    func refuse() {
+        offered.forEach(Self.takeBack)
+        offered = []
     }
 
     /// Under another page it goes silently: nobody must find it empty on the way back.

@@ -130,37 +130,37 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you agree, the members will learn the name you enter, your permanent fingerprint and when you are online. The fingerprint identifies you in other groups too."
+            "value" : "If you agree, the members will learn the name you enter, your permanent identifier and when you are online. It is the same in other groups, and people recognise you by it there too."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если согласитесь, участники узнают имя, которое вы введёте, ваш постоянный отпечаток и когда вы в сети. По отпечатку вас узнают и в других группах."
+            "value" : "Если согласитесь, участники узнают имя, которое вы введёте, ваш постоянный идентификатор и когда вы в сети. В других группах он тот же, и там вас тоже по нему узнают."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si aceptas, los miembros conocerán el nombre que escribas y tu huella digital permanente, y sabrán cuándo estás en línea. Tu huella digital también te identifica en otros grupos."
+            "value" : "Si aceptas, los miembros verán el nombre que introduzcas y tu identificador permanente. También sabrán cuándo estás en línea. Tu identificador es el mismo en otros grupos y allí también te reconocerán por él."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अगर आप इनवाइट स्वीकार करते हैं, तो सदस्यों को आपका दर्ज किया हुआ नाम और आपका स्थायी फ़िंगरप्रिंट पता चलेगा। उन्हें यह भी पता चलेगा कि आप कब ऑनलाइन हैं। इस फ़िंगरप्रिंट से दूसरे ग्रुप में भी आपकी पहचान हो सकेगी।"
+            "value" : "अगर आप सहमत हैं, तो सदस्यों को आपका दर्ज किया हुआ नाम और आपकी स्थायी आईडी दिखाई देंगे। उन्हें यह भी पता चलेगा कि आप कब ऑनलाइन होते हैं। दूसरे ग्रुप में भी आपकी आईडी वही रहती है। वहाँ भी लोग इसी आईडी से आपको पहचान लेंगे।"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إذا قبلت الدعوة، فسيعرف الأعضاء الاسم الذي تدخله وبصمة إصبعك الدائمة ومتى تكون متصلا. وسيتعرفون عليك من بصمة إصبعك في مجموعات أخرى أيضا."
+            "value" : "إذا وافقت، فسيرى الأعضاء الاسم الذي تدخله ومعرّفك الدائم. وسيعرفون أيضًا متى تكون متصلًا بالإنترنت. معرّفك هو نفسه في المجموعات الأخرى، وسيتعرّف عليك الناس من خلاله هناك أيضًا."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果你接受邀请，成员就会知道你填写的名字、你的永久指纹以及你何时在线。在其他群聊中，别人也能通过这个指纹认出你。"
+            "value" : "如果你同意，成员将看到你输入的名字和你的永久标识符，也会知道你何时在线。你在其他群聊中的标识符也一样，大家在那里也能凭它认出你。"
           }
         }
       }
@@ -435,7 +435,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आगे बढ़कर आप पुष्टि करते हैं कि आपकी उम्र कम से कम 16 साल है और आप इस्तेमाल की शर्तें और गोपनीयता नीति स्वीकार करते हैं। कोई गारंटी नहीं है। अपने कामों और कानूनों का पालन करने की ज़िम्मेदारी सिर्फ़ आपकी है।"
+            "value" : "आगे बढ़कर आप पुष्टि करते हैं कि आपकी उम्र कम से कम 16 साल है और आप इस्तेमाल की शर्तें और गोपनीयता नीति स्वीकार करते हैं। कोई गारंटी नहीं है। अपने कामों के लिए और कानूनों का पालन करने के लिए सिर्फ़ आप ज़िम्मेदार हैं।"
           }
         },
         "ar" : {
@@ -476,7 +476,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "रीस्टोर करके आप पुष्टि करते हैं कि आपकी उम्र कम से कम 16 साल है और आप इस्तेमाल की शर्तें और गोपनीयता नीति स्वीकार करते हैं। कोई गारंटी नहीं है। अपने कामों और कानूनों का पालन करने की ज़िम्मेदारी सिर्फ़ आपकी है।"
+            "value" : "रीस्टोर करके आप पुष्टि करते हैं कि आपकी उम्र कम से कम 16 साल है और आप इस्तेमाल की शर्तें और गोपनीयता नीति स्वीकार करते हैं। कोई गारंटी नहीं है। अपने कामों के लिए और कानूनों का पालन करने के लिए सिर्फ़ आप ज़िम्मेदार हैं।"
           }
         },
         "ar" : {
@@ -552,7 +552,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear al salir de la aplicación"
+            "value" : "Bloquear tras salir de la aplicación"
           }
         },
         "hi" : {
@@ -693,7 +693,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离开应用后立即"
+            "value" : "离开应用后立即锁定"
           }
         }
       }
@@ -851,7 +851,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "للدخول"
+            "value" : "لعقدة الدخول"
           }
         },
         "zh-Hans" : {
@@ -1050,7 +1050,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "इस फ़ाइल में आपकी चैट, अटैचमेंट, कॉन्टैक्ट और नेटवर्क सेटिंग्स होती हैं। इसमें गायब होने वाले मैसेज, “एक बार देखें” वाले अटैचमेंट, ऐसी रिकॉर्डिंग जो आपने नहीं भेजी हैं और इस फ़ोन की सेटिंग्स शामिल नहीं होतीं। इसे सिर्फ़ आपके रिकवरी के 24 शब्दों से खोला जा सकता है। कोई भी इसमें मैसेज जोड़ या कुछ बदल नहीं सकता। ऐसा करने पर ऐप को पता चल जाएगा और वह बैकअप नहीं खोलेगा।"
+            "value" : "इस फ़ाइल में आपकी चैट, अटैचमेंट, कॉन्टैक्ट और नेटवर्क सेटिंग्स होती हैं। इसमें गायब होने वाले मैसेज, “एक बार देखें” वाले अटैचमेंट, ऐसी रिकॉर्डिंग जो आपने नहीं भेजी हैं और इस फ़ोन की सेटिंग्स शामिल नहीं होतीं। इसे सिर्फ़ आपके रिकवरी के 24 शब्दों से खोला जा सकता है। कोई भी इसमें न तो मैसेज जोड़ सकता है, न ही कुछ बदल सकता है। ऐसा करने पर ऐप को पता चल जाएगा और वह बैकअप नहीं खोलेगा।"
           }
         },
         "ar" : {
@@ -1062,7 +1062,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件中包含你的聊天记录、附件、联系人和网络设置，不包含限时消息、仅可查看一次的附件、尚未发送的录音和录像以及这部手机的设置。只有用你的 24 个助记词才能打开这个文件。任何人都无法往里面添加消息或更改任何内容，否则应用会检测到改动并拒绝打开备份。"
+            "value" : "文件中包含你的聊天记录、附件、联系人和网络设置，不包含限时消息、仅可查看一次的附件、尚未发送的录音和录像以及这部手机的设置。只有用你的 24 个助记词才能打开这个文件。任何人都无法在文件中添加消息或更改任何内容，因为应用会检测到改动并拒绝打开备份。"
           }
         }
       }
@@ -1173,7 +1173,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अपनी चैट वापस पाने के लिए नए फ़ोन पर “मेरे पास 24 शब्द हैं” चुनें, वे शब्द डालें और यह फ़ाइल चुनें। यह फ़ाइल सारा मौजूदा डेटा बदल देती है। इसे पहले से शुरू की गई चैट में नहीं मिलाया जा सकता। आपके कॉन्टैक्ट के ऑनलाइन आते ही ऐप खुद उनसे दोबारा कनेक्ट हो जाएगा।"
+            "value" : "अपनी चैट वापस पाने के लिए नए फ़ोन पर “मेरे पास 24 शब्द हैं” चुनें, वे शब्द डालें और यह फ़ाइल चुनें। यह फ़ाइल सारे मौजूदा डेटा की जगह ले लेती है। इसे पहले से शुरू की गई चैट में नहीं मिलाया जा सकता। आपके कॉन्टैक्ट के ऑनलाइन आते ही ऐप खुद उनसे दोबारा कनेक्ट हो जाएगा।"
           }
         },
         "ar" : {
@@ -1665,7 +1665,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "चैनल की पोस्ट का क्रम वहाँ से आगे नहीं बढ़ रहा जहाँ तक आपने पढ़ा था। मालिक ने पुराना बैकअप रिस्टोर किया है या अलग-अलग लोगों को अलग-अलग पोस्ट दिखा रहा है। नई पोस्ट लोड नहीं की जा रही हैं। मालिक से पूछें कि क्या हुआ। फिर से शुरू करने के लिए चैनल डिलीट करें और लिंक दोबारा खोलें।"
+            "value" : "चैनल की पोस्ट का क्रम वहाँ से आगे नहीं बढ़ रहा जहाँ तक आपने पढ़ा था। मालिक ने पुराना बैकअप रिस्टोर किया है या वह अलग-अलग लोगों को अलग-अलग पोस्ट दिखा रहा है। नई पोस्ट लोड नहीं की जा रही हैं। मालिक से पूछें कि क्या हुआ। फिर से शुरू करने के लिए चैनल डिलीट करें और लिंक दोबारा खोलें।"
           }
         },
         "ar" : {
@@ -1958,7 +1958,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا يمكنك دعوة إلا من هم ضمن جهات اتصالك"
+            "value" : "يمكنك دعوة جهات اتصالك فقط"
           }
         },
         "zh-Hans" : {
@@ -2362,7 +2362,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "लिस्ट बदलें"
+            "value" : "लिस्ट एडिट करें"
           }
         },
         "ar" : {
@@ -3217,7 +3217,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En persona, apunta la cámara al código de la otra persona y pídele que escanee el tuyo. A distancia, compara los dígitos con ella en voz alta. Si coinciden, no hay intermediarios en la conversación. Si no coinciden, no escribas nada importante."
+            "value" : "En persona, apunta la cámara al código de la otra persona y pídele que escanee el tuyo. A distancia, compara los dígitos por voz. Si coinciden, no hay intermediarios en la conversación. Si no coinciden, no escribas nada importante."
           }
         },
         "hi" : {
@@ -3468,13 +3468,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "جهة اتصال واحدة (%lld)"
+                  "value" : "جهات الاتصال: %lld"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "جهتا اتصال (%lld)"
+                  "value" : "جهات الاتصال: %lld"
                 }
               },
               "few" : {
@@ -3899,7 +3899,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tráfico de cobertura"
+            "value" : "Tráfico de camuflaje"
           }
         },
         "hi" : {
@@ -3946,7 +3946,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ऐप समय-समय पर खाली डेटा भेजता है। इससे आपके इंटरनेट सेवा प्रदाता के लिए यह पता लगाना मुश्किल हो जाता है कि मैसेज कब आते-जाते हैं। बैटरी जल्दी खत्म होती है, खासकर मोबाइल डेटा इस्तेमाल करने पर। ब्रिज के ज़रिए कनेक्ट होने पर यह हमेशा चालू रहता है"
+            "value" : "ऐप समय-समय पर खाली डेटा भेजता है। इससे आपके इंटरनेट प्रोवाइडर के लिए यह पता लगाना मुश्किल हो जाता है कि मैसेज कब आते-जाते हैं। बैटरी जल्दी खत्म होती है, खासकर मोबाइल डेटा इस्तेमाल करने पर। ब्रिज के ज़रिए कनेक्ट होने पर यह हमेशा चालू रहता है"
           }
         },
         "ar" : {
@@ -5217,7 +5217,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ग्रुप भंग हो जाएगा और इस डिवाइस से उसके मैसेज और अटैचमेंट मिट जाएँगे।"
+            "value" : "ग्रुप खत्म हो जाएगा और इस डिवाइस से उसके मैसेज और अटैचमेंट मिट जाएँगे।"
           }
         },
         "ar" : {
@@ -5832,7 +5832,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ग्रुप भंग करें"
+            "value" : "ग्रुप खत्म करें"
           }
         },
         "ar" : {
@@ -6365,7 +6365,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "चालू है — यह प्रोफ़ाइल खुलने के बजाय मिट जाती है"
+            "value" : "चालू है — यह पासवर्ड इस प्रोफ़ाइल को खोलने के बजाय मिटा देता है"
           }
         },
         "ar" : {
@@ -6570,7 +6570,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आपका कॉन्टैक्ट इनवाइट स्वीकार करते ही चैट खुल जाएगी"
+            "value" : "जैसे ही आपका कॉन्टैक्ट इनवाइट स्वीकार करेगा, चैट खुल जाएगी"
           }
         },
         "ar" : {
@@ -7020,19 +7020,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "عين واحدة (%lld)"
+                  "value" : "عدد العيون: %lld"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "عينان (%lld)"
+                  "value" : "عدد العيون: %lld"
                 }
               },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "‏%lld أعين"
+                  "value" : "‏%lld عيون"
                 }
               },
               "many" : {
@@ -7056,7 +7056,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 只眼睛"
+                  "value" : "%lld 眼联盟"
                 }
               }
             }
@@ -7825,13 +7825,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ملف واحد (%lld)"
+                  "value" : "عدد الملفات: %lld"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ملفان (%lld)"
+                  "value" : "عدد الملفات: %lld"
                 }
               },
               "few" : {
@@ -8531,37 +8531,37 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only you can change the members, and only from this device. Members learn each other's names and permanent fingerprints."
+            "value" : "Only you can change the members, and only from this device. Members learn each other's names and permanent identifiers."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Список участников меняете только вы и только с этого устройства. Участники узнают имена и постоянные отпечатки друг друга."
+            "value" : "Список участников меняете только вы и только с этого устройства. Участники узнают имена и постоянные идентификаторы друг друга."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo tú puedes cambiar la lista de miembros y solo desde este dispositivo. Cada miembro conocerá los nombres y las huellas digitales permanentes de los demás."
+            "value" : "Solo tú puedes añadir o quitar miembros y solo desde este dispositivo. Cada miembro verá los nombres y los identificadores permanentes de los demás."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सदस्यों की लिस्ट सिर्फ़ आप बदल सकते हैं और सिर्फ़ इसी डिवाइस से। सदस्यों को एक-दूसरे के नाम और स्थायी फ़िंगरप्रिंट पता चलेंगे।"
+            "value" : "सिर्फ़ आप ही सदस्यों को जोड़ या हटा सकते हैं और ऐसा सिर्फ़ इसी डिवाइस से कर सकते हैं। सभी सदस्यों को एक-दूसरे के नाम और स्थायी आईडी दिखाई देंगे।"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أنت وحدك من يمكنه تعديل قائمة الأعضاء، ومن هذا الجهاز فقط. سيعرف الأعضاء أسماء بعضهم البعض وبصمات أصابعهم الدائمة."
+            "value" : "أنت وحدك من يمكنه إضافة الأعضاء أو إزالتهم، ولا يمكنك فعل ذلك إلا من هذا الجهاز. سيرى كل عضو أسماء الأعضاء الآخرين ومعرّفاتهم الدائمة."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只有你能更改成员名单，而且只能在此设备上更改。成员会知道彼此的名字和永久指纹。"
+            "value" : "只有你可以添加或移除成员，而且只能在这台设备上操作。成员可以看到彼此的名字和永久标识符。"
           }
         }
       }
@@ -11624,7 +11624,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "जब आप ऑफ़लाइन होते हैं, तब आपके मैसेज इसमें रहते हैं। मैसेज बॉक्स का मालिक देख सकता है कि मैसेज कब आते हैं, लेकिन यह नहीं कि उन्हें किसने भेजा है या उनमें क्या लिखा है। मैसेज बॉक्स के बिना मैसेज भेजने वाले के डिवाइस पर ही रहते हैं।"
+            "value" : "जब आप ऑफ़लाइन होते हैं, तब आपके मैसेज इसमें रहते हैं। मैसेज बॉक्स के मालिक को दिखता है कि मैसेज कब आते हैं, लेकिन यह नहीं कि उन्हें किसने भेजा है या उनमें क्या लिखा है। मैसेज बॉक्स के बिना वे भेजने वाले के डिवाइस पर ही रहते हैं।"
           }
         },
         "ar" : {
@@ -14028,7 +14028,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "फ़ोन अभी आवाज़ नहीं चला सकता। ऐसा किसी कॉल की वजह से भी हो सकता है। मैसेज नहीं खोला गया है"
+            "value" : "फ़ोन अभी ऑडियो नहीं चला सकता। ऐसा किसी कॉल की वजह से भी हो सकता है। मैसेज नहीं खोला गया है"
           }
         },
         "ar" : {
@@ -14403,7 +14403,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "جارٍ التعارف"
+            "value" : "لم يتم الاتصال بعد"
           }
         },
         "zh-Hans" : {
@@ -14473,7 +14473,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay nada que se pueda pegar en el portapapeles"
+            "value" : "En el portapapeles no hay nada que se pueda pegar"
           }
         },
         "hi" : {
@@ -15375,19 +15375,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abrir paquete"
+            "value" : "Abrir paquete de mensajes"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बंडल खोलें"
+            "value" : "संदेशों का बंडल खोलें"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "فتح حزمة"
+            "value" : "فتح حزمة رسائل"
           }
         },
         "zh-Hans" : {
@@ -15434,7 +15434,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开链接或代码"
+            "value" : "打开链接或二维码"
           }
         }
       }
@@ -15476,6 +15476,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在地图中打开"
+          }
+        }
+      }
+    },
+    "open_photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the photo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть фото"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir foto"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ोटो खोलें"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح الصورة"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开照片"
           }
         }
       }
@@ -16605,7 +16646,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto desde el %@"
+            "value" : "Foto puesta el %@"
           }
         },
         "hi" : {
@@ -16781,7 +16822,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تم التثبيت"
+            "value" : "مثبّت"
           }
         },
         "zh-Hans" : {
@@ -16857,7 +16898,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पिन किया गया मैसेज %2$lld में से %1$lld"
+            "value" : "पिन किया गया मैसेज: %2$lld में से %1$lld"
           }
         },
         "ar" : {
@@ -19645,7 +19686,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आम से धीमा"
+            "value" : "सामान्य से धीमा"
           }
         },
         "ar" : {
@@ -19897,7 +19938,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا يمكن فتح الرسائل بدون كلمة المرور، ولا يمكن استردادها. تعيد لك كلمات الاسترداد الـ24 هويتك، لكنها لا تعيد جهات الاتصال أو الرسائل. إذا كنت قد تتذكر كلمة المرور لاحقا، فاحتفظ بقاعدة البيانات القديمة وستبقى إلى جانب الجديدة."
+            "value" : "لا يمكن فتح الرسائل بدون كلمة المرور، ولا يمكن استرداد كلمة المرور. تعيد لك كلمات الاسترداد الـ24 هويتك، لكنها لا تعيد جهات الاتصال أو الرسائل. إذا كان من الممكن أن تتذكر كلمة المرور لاحقا، فاحتفظ بقاعدة البيانات القديمة. ستبقى إلى جانب الجديدة."
           }
         },
         "zh-Hans" : {
@@ -20300,13 +20341,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ملصق واحد (%lld)"
+                  "value" : "الملصقات: %lld"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ملصقان (%lld)"
+                  "value" : "الملصقات: %lld"
                 }
               },
               "few" : {
@@ -20654,13 +20695,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "قصة جديدة واحدة (%lld)"
+                  "value" : "القصص الجديدة: %lld"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "قصتان جديدتان (%lld)"
+                  "value" : "القصص الجديدة: %lld"
                 }
               },
               "few" : {
@@ -21166,19 +21207,19 @@
               "zero" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "عدد القصص التي ستُنشر: %lld، مدة كل منها دقيقة."
+                  "value" : "عدد القصص التي ستُنشر: %lld."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "سيُنشر في قصة واحدة (%lld)."
+                  "value" : "عدد القصص التي ستُنشر: %lld."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "سيُنشر في قصتين (%lld)، مدة كل منهما دقيقة."
+                  "value" : "عدد القصص التي ستُنشر: %lld، ومدة كل قصة دقيقة."
                 }
               },
               "few" : {
@@ -21397,19 +21438,19 @@
               "zero" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "لن تراها أي جهة اتصال (%lld)"
+                  "value" : "عدد جهات الاتصال التي ستراها: %lld"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ستراها جهة اتصال واحدة (%lld)"
+                  "value" : "عدد جهات الاتصال التي ستراها: %lld"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ستراها جهتا اتصال (%lld)"
+                  "value" : "عدد جهات الاتصال التي ستراها: %lld"
                 }
               },
               "few" : {
@@ -21588,7 +21629,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al comprimirlo, ocupará unos %@."
+            "value" : "Tras la compresión, ocupará aproximadamente %@."
           }
         },
         "hi" : {
@@ -22016,7 +22057,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往语言设置"
+            "value" : "前往语言列表"
           }
         }
       }
@@ -22221,7 +22262,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要下载这种语言吗（%@）？"
+            "value" : "要下载这种语言（%@）吗？"
           }
         }
       }
@@ -22953,7 +22994,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "الترجمات المنزلة"
+            "value" : "الترجمات التي تم تنزيلها"
           }
         },
         "zh-Hans" : {
@@ -22988,7 +23029,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अभी कुछ नहीं है। तीर पर दबाएँ।"
+            "value" : "अभी कुछ नहीं है। तीर का निशान दबाएँ।"
           }
         },
         "ar" : {
@@ -23246,7 +23287,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "译文"
+            "value" : "翻译"
           }
         }
       }
@@ -23281,7 +23322,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تُترجم الرسائل المكتوبة بلغات أخرى على هذا الهاتف مباشرة. لا يطّلع عليها أحد غيرك، فلا تغادر الهاتف الرسالة ولا ترجمتها."
+            "value" : "تُترجم الرسائل المكتوبة بلغات أخرى على هذا الهاتف مباشرة. لا يطّلع عليها أحد آخر، فالرسالة وترجمتها لا تغادران الهاتف."
           }
         },
         "zh-Hans" : {
@@ -23988,13 +24029,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld अपठित मैसेज"
+                  "value" : "%lld न पढ़ा गया मैसेज"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld अपठित मैसेज"
+                  "value" : "%lld न पढ़े गए मैसेज"
                 }
               }
             }
@@ -24361,13 +24402,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voz de %@"
+            "value" : "Mensaje de voz %@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ की आवाज़"
+            "value" : "वॉइस मैसेज %@"
           }
         },
         "ar" : {
@@ -24379,7 +24420,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的声音"
+            "value" : "语音消息 %@"
           }
         }
       }
@@ -24824,7 +24865,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "مراسلة %@ على الخاص"
+            "value" : "إرسال رسالة خاصة إلى %@"
           }
         },
         "zh-Hans" : {

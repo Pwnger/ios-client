@@ -50,6 +50,7 @@ func open(names []string) (int64, []string) {
 	})
 	on, end := context.WithCancel(context.Background())
 	var at []string
+	var all []net.Listener
 	for _, name := range names {
 		t := transports.Get(name)
 		if t == nil {
@@ -65,14 +66,19 @@ func open(names []string) (int64, []string) {
 		if err != nil {
 			continue
 		}
-		context.AfterFunc(on, func() { _ = door.Close() })
+		all = append(all, door)
 		go accept(on, f, door)
 		at = append(at, name+" "+door.Addr().String())
 	}
 	lock.Lock()
 	defer lock.Unlock()
 	last++
-	doors[last] = end
+	doors[last] = func() {
+		end()
+		for _, door := range all {
+			_ = door.Close()
+		}
+	}
 	return last, at
 }
 

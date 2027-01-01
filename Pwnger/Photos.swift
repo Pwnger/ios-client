@@ -207,6 +207,34 @@ struct PhotoPage: View {
     }
 }
 
+/// The photo that a contact has set, across the whole screen.
+struct PortraitPage: View {
+    let photo: Portrait
+    @Environment(Core.self) private var core
+    @State private var image: CGImage?
+
+    var body: some View {
+        Dark {
+            if let image { Zoomed(image: image).ignoresSafeArea() } else { ProgressView() }
+        }
+        .safeAreaBar(edge: .bottom) { Since(photo: photo).foregroundStyle(.white).padding(16) }
+        .task {
+            image = await core.picture(photo.blob)
+            // Another one has been set meanwhile, or none.
+            if image == nil, !Task.isCancelled { core.pages.removeAll { if case .portrait = $0 { true } else { false } } }
+        }
+    }
+}
+
+/// When a photo was set.
+struct Since: View {
+    let photo: Portrait
+
+    var body: some View {
+        Text(said("photo_since", Date(timeIntervalSince1970: Double(photo.sinceMs) / 1000).formatted(date: .long, time: .omitted))).font(.caption)
+    }
+}
+
 /// The only time a one-time letter is seen or heard. It is already gone from the disk, and with this page it goes from memory.
 struct OncePage: View {
     let chat: Int64
@@ -305,7 +333,7 @@ extension Core {
         guard let file = await ask({ try $0.file(blob: blob) }) else { return }
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
         do {
-            try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: nil) }
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: nil) }
             say(said("saved_open"))
         } catch {
             say(said("file_failed"))
@@ -315,7 +343,7 @@ extension Core {
 
 /// A photo made anew, without what is written inside it.
 nonisolated func plain(_ file: URL) -> Data? {
-    guard let raw = try? Data(contentsOf: file), let image = opened(raw) else { return nil }
+    guard let image = opened(file) else { return nil }
     let room = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     let how = UIGraphicsImageRendererFormat()
     // Transparent places would turn black in a JPEG.
@@ -329,8 +357,12 @@ nonisolated func plain(_ file: URL) -> Data? {
 
 /// A photo out of a file, turned the way the camera was held and without anything else that lies in there. `side` is its longer side
 /// at most: something has to be left after a crop.
-nonisolated func opened(_ raw: Data, side: Int = 3072) -> CGImage? {
-    let source = CGImageSourceCreateWithData(raw as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+nonisolated func opened(_ raw: Data, side: Int = 3072) -> CGImage? { opened(CGImageSourceCreateWithData(raw as CFData, [kCGImageSourceShouldCache: false] as CFDictionary), side) }
+
+/// The same without reading the whole file first.
+nonisolated func opened(_ file: URL, side: Int = 3072) -> CGImage? { opened(CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary), side) }
+
+nonisolated private func opened(_ source: CGImageSource?, _ side: Int) -> CGImage? {
     let how: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side,
         kCGImageSourceShouldCacheImmediately: true,

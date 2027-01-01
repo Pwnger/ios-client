@@ -111,6 +111,10 @@ struct ChatPage: View {
         }
         // By the place and not by the last letter: that one may be taller than the screen.
         .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
+        // The system keeps a short chat at its end neither over the panel nor over the keyboard: it goes out of sight.
+        .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.contentInsets.bottom, height: $0.containerSize.height) } action: { _, _ in
+            if place.edge == .bottom { withAnimation(.smooth) { place.scrollTo(edge: .bottom) } }
+        }
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -400,11 +404,16 @@ struct ChatPage: View {
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
-        guard here, let rows, rows.news(seen, before: read, low: low) else { return }
+        guard here, let rows else { return }
         let now = rows.filter { seen.contains($0.id) }.map(\.id)
+        guard rows.news(seen, before: read, low: low) else {
+            // What is being translated depends on it. In line: what is said last counts.
+            Task { _ = await core.inLine { [id] in try $0.onScreen(chat: id, shown: now) } }
+            return
+        }
         let (end, last) = (now.last ?? 0, max(read.max() ?? 0, now.max() ?? 0))
         Task {
-            guard await core.ask({ [id] in try $0.markRead(chat: id, seen: end, newest: last, shown: now) }) != nil else { return }
+            guard await core.inLine({ [id] in try $0.markRead(chat: id, seen: end, newest: last, shown: now) }) != nil else { return }
             // Without those that are gone: a chat may stay open for days.
             read = Set(rows.map(\.id)).intersection(read.union(now))
             low = end
@@ -936,7 +945,7 @@ private struct Deeds: View {
                 .scrollIndicators(.hidden)
                 .padding(.vertical, 6)
                 Divider()
-                deed("reply", "arrowshape.turn.up.left") { act(.reply) }
+                deed("reply", "arrowshape.turn.up.backward") { act(.reply) }
                 deed(pinned ? "unpin_letter" : "pin_letter", pinned ? "pin.slash" : "pin") {
                     core.tell { [id = talk.id, seq = letter.seq, pinned] in try $0.pinLetter(chat: id, seq: seq, on: !pinned) }
                 }

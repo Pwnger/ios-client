@@ -276,6 +276,8 @@ struct Gift: Sendable {
     let read: @Sendable ((URL) throws -> Void) throws -> Void
     /// Gives it up while it is still being fetched.
     var stop: @Sendable () -> Void = {}
+    /// It is not needed any more, whatever has become of it.
+    var done: @Sendable () -> Void = {}
 }
 
 /// A file could not be read or written.
@@ -292,10 +294,16 @@ final class Making: Identifiable {
     fileprivate(set) var sealed = false
     private let over = Over()
     private let stop: @Sendable () -> Void
+    /// Its turn has not come yet. Given up, it does not wait for it: the one before may hang in a cloud.
+    fileprivate var waits: (() -> Void)?
 
     fileprivate init(_ chat: Int64, anew: Bool = false, stop: @escaping @Sendable () -> Void = {}) { (self.chat, self.anew, self.stop) = (chat, anew, stop) }
 
-    func cancel() { if over.set() { stop() } }
+    func cancel() {
+        guard over.set() else { return }
+        stop()
+        waits?()
+    }
 
     fileprivate var flag: Over { over }
 }
@@ -623,11 +631,17 @@ final class Studio {
 
     /// The file goes as it is, with everything that is written inside.
     func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) {
-        guard core.session != nil else { return }
+        guard core.session != nil else { return gift.done() }
         let new = Making(chat, stop: gift.stop)
         makings.append(new)
+        new.waits = { [weak self, weak new] in
+            gift.done()
+            self?.makings.removeAll { $0 === new }
+        }
         cart = Task { [before = cart, over = new.flag] in
+            defer { gift.done() }
             await before?.value
+            new.waits = nil
             if !over.isSet {
                 _ = await core.ask { s in
                     guard let blob = try s.copy(gift, step: { done in
@@ -794,6 +808,8 @@ extension Core {
 
     /// Films that were chosen lie here until they are sent or given up.
     private nonisolated static let chosen = URL.temporaryDirectory.appending(path: "chosen", directoryHint: .isDirectory)
+    /// Those of a session that is over.
+    private nonisolated static let gone = URL.temporaryDirectory.appending(path: "gone", directoryHint: .isDirectory)
 
     /// Takes over a film that the system lends only for a moment.
     nonisolated static func keep(_ film: URL) throws -> URL {
@@ -806,9 +822,11 @@ extension Core {
     /// Takes over what another program has given, under its own name.
     nonisolated static func adopt(_ file: URL) throws -> URL {
         let place = chosen.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
         let own = place.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
-        do { try FileManager.default.moveItem(at: file, to: own) } catch {
+        do {
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+            try FileManager.default.moveItem(at: file, to: own)
+        } catch {
             try? FileManager.default.removeItem(at: file)
             throw error
         }
@@ -816,9 +834,15 @@ extension Core {
         return own
     }
 
-    /// What was left of a save or a choice that the end of the program broke off.
+    /// The session of these files is over. Erasing them takes time, and what comes meanwhile is already for the next one.
+    nonisolated static func setAside() {
+        try? FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
+        try? FileManager.default.moveItem(at: chosen, to: gone.appending(path: UUID().uuidString, directoryHint: .isDirectory))
+    }
+
+    /// Erases what was set aside, and what a save has left.
     nonisolated static func clean() {
         try? FileManager.default.removeItem(at: lent)
-        try? FileManager.default.removeItem(at: chosen)
+        try? FileManager.default.removeItem(at: gone)
     }
 }

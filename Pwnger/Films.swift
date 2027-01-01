@@ -282,6 +282,7 @@ struct Controls: View {
                             held = nil
                         }
                     }
+                    .alike()
                     Text(length(Int64(part * Double(cinema.length)))).font(.subheadline.monospacedDigit())
                 }
             }
@@ -343,7 +344,7 @@ extension Core {
         guard let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
         defer { Self.takeBack(file) }
         do {
-            try await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
             say(said("saved_open"))
         } catch {
             say(said("file_failed"))
@@ -518,30 +519,29 @@ struct Choosing: ViewModifier {
                 busy = true
                 if kind == .film { await show(now) } else {
                     let raw = try? await now.loadTransferable(type: Data.self)
-                    if !Task.isCancelled { if kind == .sticker { await wrap(raw) } else { await take(raw) } }
+                    if !Task.isCancelled { if kind == .sticker { await wrap(raw) } else { await take { raw.flatMap { opened($0) } } } }
                 }
                 (busy, picked) = (false, nil)
             }
-            // What another program has given to this chat.
-            .task(id: core.handed?.id) {
+            // Taken over at once, and only once: the page comes back from under others.
+            .onChange(of: core.handed?.id, initial: true) {
                 guard let now = core.handed, now.chat == chat else { return }
-                // While one page is flying in, the system shows no other.
-                try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled else { return }
+                core.handed = nil
                 switch now.what {
                 case .film(let film): clip = film
                 case .photo(let file):
-                    await take(await Task.detached { try? Data(contentsOf: file) }.value)
-                    Core.takeBack(file)
+                    Task {
+                        await take { opened(file) }
+                        Core.takeBack(file)
+                    }
                 case .file: break
                 }
-                core.handed = nil
             }
             // While one page is leaving, the system shows no other.
             .fullScreenCover(isPresented: $looking, onDismiss: {
                 guard let raw = shot else { return }
                 shot = nil
-                Task { await take(raw) }
+                Task { await take { opened(raw) } }
             }) {
                 Camera { raw in (shot, looking) = (raw, false) }.ignoresSafeArea()
             }
@@ -569,9 +569,10 @@ struct Choosing: ViewModifier {
         wrapped = Wrapped(raw: new, image: image)
     }
 
-    private func take(_ raw: Data?) async {
-        guard let raw, let image = await Task.detached(operation: { Opened(image: opened(raw)) }).value.image else { return core.say(said("damaged")) }
-        chosen = Chosen(image: image)
+    private func take(_ open: @escaping @Sendable () -> CGImage?) async {
+        let image = await Task.detached { Opened(image: open()) }.value.image
+        guard !Task.isCancelled else { return }
+        if let image { chosen = Chosen(image: image) } else { core.say(said("damaged")) }
     }
 }
 

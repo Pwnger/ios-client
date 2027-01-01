@@ -540,7 +540,7 @@ private struct Touch: UIGestureRecognizerRepresentable {
     let ended: (After) -> Void
 
     final class Finger {
-        var (from, what) = (0.0, "")
+        var (from, at, what) = (0.0, 0.0, "")
         var (waiting, holds): (Task<Void, Never>?, Bool) = (nil, false)
     }
 
@@ -558,6 +558,7 @@ private struct Touch: UIGestureRecognizerRepresentable {
         case .began:
             // By the window: with the keyboard gone the button itself moves.
             (finger.from, finger.what, finger.holds) = (touch.location(in: nil).y, what(), false)
+            finger.at = finger.from
             finger.waiting = hold.map { hold in
                 Task {
                     guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !Task.isCancelled, finger.what == what() else { return }
@@ -566,9 +567,13 @@ private struct Touch: UIGestureRecognizerRepresentable {
                     guard hold() else { return }
                     finger.holds = true
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    // It may have gone up already and rest there.
+                    moved(finger.from - finger.at)
                 }
             }
-        case .changed: if finger.holds { moved(finger.from - touch.location(in: nil).y) }
+        case .changed:
+            finger.at = touch.location(in: nil).y
+            if finger.holds { moved(finger.from - finger.at) }
         case .ended:
             finger.waiting?.cancel()
             let inside = touch.view.map { $0.bounds.insetBy(dx: -24, dy: -24).contains(touch.location(in: $0)) } ?? false

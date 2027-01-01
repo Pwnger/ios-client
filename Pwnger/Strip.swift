@@ -413,11 +413,12 @@ nonisolated enum Press {
         let (picture, sounds, size, way, length) = try hold {
             guard let picture = try await whole.loadTracks(withMediaType: .video).first else { throw Unread() }
             let (size, way) = try await picture.load(.naturalSize, .preferredTransform)
-            var (on, off): ([AVAssetTrack], [AVAssetTrack]) = ([], [])
-            for track in try await whole.loadTracks(withMediaType: .audio) { if try await track.load(.isEnabled) { on.append(track) } else { off.append(track) } }
-            // One that is switched off is taken only if it is the same sound in another form: nothing else would be heard by the person.
-            let same = try await whole.load(.trackGroups).map { $0.trackIDs.map(\.int32Value) }
-            let spare = off.filter { one in same.contains { $0.contains(one.trackID) && on.map(\.trackID).contains(where: $0.contains) } }
+            var (on, spare): ([AVAssetTrack], [AVAssetTrack]) = ([], [])
+            for track in try await whole.loadTracks(withMediaType: .audio) where try await track.load(.isEnabled) {
+                on.append(track)
+                // The same sound in another form. Any other track that is switched off would be something the person has not heard.
+                spare += try await track.loadAssociatedTracks(ofType: .audioFallback)
+            }
             return (picture, on + spare, size, way, try await whole.load(.duration))
         }
         let start = CMTime(value: order.part?.lowerBound ?? 0, timescale: 1000)

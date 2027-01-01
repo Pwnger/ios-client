@@ -41,6 +41,9 @@ final class Screens: XCTestCase {
         return (language["stringUnit"] as! [String: Any])["value"] as! String
     }
 
+    /// A place counted from the side where a line begins.
+    private func side(_ dx: Double, _ dy: Double) -> CGVector { CGVector(dx: tongue == "ar" ? 1 - dx : dx, dy: dy) }
+
     override func setUp() async throws {
         continueAfterFailure = true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -53,7 +56,7 @@ final class Screens: XCTestCase {
         app.launchEnvironment["PWNGER_CAMERA"] = "two"
         // Another run on the same phone is asked anew.
         for what in [XCUIProtectedResource.microphone, .camera, .location, .photos] { app.resetAuthorizationStatus(for: what) }
-        app.launchArguments = ["-AppleLanguages", "(\(tongue))", "-AppleLocale", ["ru": "ru_RU", "es": "es_ES", "hi": "hi_IN", "ar": "ar_AE", "zh-Hans": "zh_CN"][tongue] ?? "en_US"]
+        app.launchArguments = ["-AppleLanguages", "(\(tongue))", "-AppleLocale", ["ru": "ru_RU", "es": "es_ES", "hi": "hi_IN", "ar": "ar_AE", "zh-Hans": "zh_CN", "pt": "pt_BR", "uk": "uk_UA", "cs": "cs_CZ", "vi": "vi_VN", "ja": "ja_JP", "sw": "sw_KE"][tongue] ?? "en_US"]
     }
 
     override func tearDown() async throws {
@@ -192,7 +195,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         XCTAssertFalse(veiled.label.contains("4816"), "the hidden words are read aloud")
         // Beside the hidden words nothing is uncovered.
-        veiled.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        veiled.coordinate(withNormalizedOffset: side(0.15, 0.5)).tap()
         XCTAssertFalse(veiled.label.contains("4816"), "a tap on the other words uncovered them")
         shot("10-chat")
         veiled.press(forDuration: 1)
@@ -203,7 +206,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         XCTAssertTrue(veiled.label.contains("4816"), "the hidden words stay hidden")
         shot("12-uncovered")
-        veiled.swipeLeft()
+        if tongue == "ar" { veiled.swipeRight() } else { veiled.swipeLeft() }
         try see(app.buttons[said("no_reply")])
         shot("13-reply")
         try tap("no_reply")
@@ -212,7 +215,7 @@ final class Screens: XCTestCase {
             chat: invitation.contact, to: nil,
             words: Words(text: "31415926535", marks: [Mark(start: 0, end: 11, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
         let whole = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alice: ' AND NOT label CONTAINS %@", String(secret.prefix(8)))).element(boundBy: 1)
-        try see(whole).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        try see(whole).coordinate(withNormalizedOffset: side(0.2, 0.5)).tap()
         try see(button("31415926535"))
         let friendly = invitation.contact
         try part("photos") { try photos(with: friendly) }
@@ -228,6 +231,7 @@ final class Screens: XCTestCase {
         try part("stories", chat: false) { try stories(of: friendly) }
         try part("pages", chat: false) { try pages() }
         try part("file", chat: false) { try file(from: friendly) }
+        try part("share", chat: false) { try share(with: friendly) }
     }
 
     private func tongues(with chat: Int64) throws {
@@ -257,7 +261,7 @@ final class Screens: XCTestCase {
         // From now on by themselves, and the language has been found by itself too.
         try see(app.buttons["top"]).tap()
         let name = tongue == "ru" ? "Чешский" : "Czech"
-        try see(app.switches[said("translate_new")].firstMatch).switches.firstMatch.tap()
+        try see(app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", said("translate_new"))).firstMatch).switches.firstMatch.tap()
         try see(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)
         RunLoop.current.run(until: .now + 1)
         shot("75-chat-language")
@@ -277,6 +281,11 @@ final class Screens: XCTestCase {
         try see(app.buttons["top"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("14-about")
+        try friend.setPhoto(file: picture())
+        try see(app.buttons[said("open_photo")]).tap()
+        RunLoop.current.run(until: .now + 1.5)
+        shot("77-portrait")
+        back()
         button("\(said("photos")): ").tap()
         RunLoop.current.run(until: .now + 1.5)
         shot("47-photos")
@@ -346,9 +355,23 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 2)
         shot("37-file")
         // The line is as wide as the screen, and the letter stands on its left.
-        file.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        file.coordinate(withNormalizedOffset: side(0.2, 0.5)).tap()
         RunLoop.current.run(until: .now + 3)
         shot("38-saving")
+    }
+
+    /// Another program hands over a file of a kind that nobody else knows; here it is the system itself.
+    private func share(with chat: Int64) throws {
+        try again()
+        let file = folder.appending(path: "Route.track")
+        try Data(repeating: 7, count: 30_000).write(to: file)
+        XCUIDevice.shared.system.open(file)
+        try see(app.staticTexts[said("share_about")])
+        RunLoop.current.run(until: .now + 1)
+        shot("78-share")
+        try see(button("Alice")).tap()
+        try tap("send")
+        try last(chat, "the shared file") { if case .file = $0 { true } else { false } }
     }
 
     private func stickers(with chat: Int64) throws {
@@ -453,7 +476,7 @@ final class Screens: XCTestCase {
         let voice = try see(button("Alice: \(said("voice_of").prefix { $0 != "%" })"))
         RunLoop.current.run(until: .now + 1.5)
         shot("32-voice-in-chat")
-        voice.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
+        voice.coordinate(withNormalizedOffset: side(0.12, 0.5)).tap()
         RunLoop.current.run(until: .now + 1)
         shot("33-voice-plays")
 
@@ -587,9 +610,9 @@ final class Screens: XCTestCase {
         try see(app.buttons["OpenStreetMap"])
         RunLoop.current.run(until: .now + 1)
         shot("69-maps")
-        let cancel = app.buttons[said("cancel")].firstMatch
-        if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
-        try see(app.buttons["attach"])
+        // Beside the question: the system shows no button that would close it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["OpenStreetMap"].waitForNonExistence(timeout: 5))
     }
 
     private func stories(of chat: Int64) throws {
@@ -605,7 +628,7 @@ final class Screens: XCTestCase {
         ring.tap()
         RunLoop.current.run(until: .now + 3)
         shot("61-story")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)).tap()
+        app.coordinate(withNormalizedOffset: side(0.8, 0.4)).tap()
         RunLoop.current.run(until: .now + 2)
         // Typed words hold the story, and it waits under the keyboard.
         try type(tongue == "ru" ? "Красиво!" : "Beautiful!", into: named("story-reply"))
@@ -640,7 +663,7 @@ final class Screens: XCTestCase {
         shot("66-audience")
         try tap("new_list")
         try type(tongue == "ru" ? "Друзья" : "Friends", into: app.textFields["list-name"])
-        app.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.switches.firstMatch.coordinate(withNormalizedOffset: side(0.93, 0.5)).tap()
         shot("67-list")
         app.swipeDown()
         try tap("save")

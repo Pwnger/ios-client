@@ -45,6 +45,8 @@ final class Delegate: NSObject, UIApplicationDelegate {
         // The machines of the tests have no microphone.
         if ProcessInfo.processInfo.environment["PWNGER_TONE"] != nil { core.studio.listen = tone }
         #endif
+        // The end of the program may have broken off a save or a choice.
+        Core.setAside()
         Core.clean()
         shade.watch()
         return true
@@ -272,6 +274,7 @@ private struct Inside: View {
                 case .about(let id): AboutPage(id: id)
                 case .media(let chat, let kind): MediaPage(chat: chat, kind: kind)
                 case .photo(let chat, let seq, let blob): PhotoPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
+                case .portrait(_, let photo): PortraitPage(photo: photo).navigationTransition(.zoom(sourceID: photo.blob, in: space))
                 case .watch(let chat, let seq, let blob): WatchPage(chat: chat, seq: seq, blob: blob).navigationTransition(.zoom(sourceID: blob, in: space))
                 case .once(let chat, let seq, let what): OncePage(chat: chat, seq: seq, what: what)
                 case .tales(let contact): TalesPage(contact: contact).navigationTransition(.zoom(sourceID: -contact, in: space))

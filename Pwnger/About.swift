@@ -39,13 +39,20 @@ struct AboutPage: View {
 private struct Heading: View {
     let talk: Talk
     @Environment(Core.self) private var core
+    @Environment(\.flights) private var flights
     @State private var renaming = false
     @State private var name = ""
     @State private var comparing = false
 
     var body: some View {
         VStack(spacing: 8) {
-            Face(talk: talk, size: 112)
+            if let photo = talk.contact?.photo {
+                Button { core.go(.portrait(talk.id, photo)) } label: { Face(talk: talk, size: 112).flies(photo.blob, flights) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(said("open_photo"))
+            } else {
+                Face(talk: talk, size: 112)
+            }
             if let c = talk.contact {
                 // The name is changed where it is seen: by tapping it.
                 Button {
@@ -65,10 +72,7 @@ private struct Heading: View {
                 } else {
                     Text(talk.standing).foregroundStyle(Ink.faint)
                 }
-                if let photo = c.photo {
-                    Text(said("photo_since", Date(timeIntervalSince1970: Double(photo.sinceMs) / 1000).formatted(date: .long, time: .omitted)))
-                        .font(.caption).foregroundStyle(Ink.faint)
-                }
+                if let photo = c.photo { Since(photo: photo).foregroundStyle(Ink.faint) }
             } else {
                 Text(talk.title).font(.loud(26))
                 Text(talk.standing).foregroundStyle(Ink.faint)
