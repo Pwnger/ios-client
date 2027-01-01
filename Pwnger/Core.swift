@@ -33,6 +33,7 @@ enum Page: Hashable {
     case newChannel
     case link
     case network
+    case nearby
     case settings
     case profile
     case password

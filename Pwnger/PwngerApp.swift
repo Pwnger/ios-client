@@ -278,6 +278,7 @@ private struct Inside: View {
                 case .newChannel: NewChannelPage()
                 case .link: LinkPage().navigationTransition(.zoom(sourceID: HomePage.beacon, in: space))
                 case .network: NetworkPage()
+                case .nearby: NearbyPage()
                 case .settings: SettingsPage()
                 case .profile: ProfilePage()
                 case .password: PasswordPage()
@@ -289,6 +290,7 @@ private struct Inside: View {
         .environment(\.flights, space)
         .fullScreenCover(isPresented: Binding { core.fresh != nil } set: { if !$0 { core.fresh = nil } }) { FreshWords() }
         .task { if core.arrived != nil { core.go(.open) } }
+        .modifier(OnAir())
         .onChange(of: core.closed) { if core.closed { cinema.pause() } }
         // It holds the database it reads from.
         .onChange(of: core.session.map(ObjectIdentifier.init)) { cinema.stop() }

@@ -710,6 +710,22 @@ extension Core {
         return await lend(as: "backup-\(day).bin") { try $0.exportBackup(to: $1.path(percentEncoded: false)) }
     }
 
+    /// Letters that wait, in a file for somebody to carry. Only those they are for can read them.
+    func lendBundle() async -> URL? { await lend(as: "letters.bin") { try $0.exportLetters().write(to: $1) } }
+
+    func take(bundle: Gift) async {
+        let got = await ask { s -> Exchanged in
+            let box = Taken()
+            do { try bundle.read { box.got = try s.importLetters(file: $0.path(percentEncoded: false)) } } catch let trouble as Trouble { throw trouble } catch { throw Unread() }
+            guard let got = box.got else { throw Unread() }
+            return got
+        }
+        if let got { say(said("bundle_opened", Int(got.own), Int(got.carried))) }
+    }
+
+    /// Written once on another thread and read after that has ended.
+    private final class Taken: @unchecked Sendable { var got: Exchanged? }
+
     nonisolated static func takeBack() { try? FileManager.default.removeItem(at: lent) }
 
     /// Films that were chosen lie here until they are sent or given up.

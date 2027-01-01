@@ -520,8 +520,9 @@ struct CoreTests {
     @Test func aBackupBringsEverythingBack() async throws {
         let two = try await Two.met()
         let core = two.core
-        #expect(await core.ask { [id = two.them] in try $0.sendText(chat: id, to: nil, words: words("Worth keeping")) } != nil)
-        let twentyFour = try #require(await core.ask { try $0.words(password: password) })
+        _ = await core.ask { [id = two.them] in try $0.sendText(chat: id, to: nil, words: words("Worth keeping")) }
+        let paper = await core.ask { try $0.words(password: password) }
+        let twentyFour = try #require(paper)
         let lent = try #require(await core.lendBackup())
         #expect(lent.lastPathComponent.hasPrefix("backup-20") && lent.pathExtension == "bin")
         let kept = two.folder.appending(path: "kept.bin")
@@ -532,10 +533,12 @@ struct CoreTests {
         let other = Core(folder: two.folder.appending(path: "other", directoryHint: .isDirectory))
         // The words of somebody else open nothing and leave nothing behind.
         let theirs = try two.friend.words(password: password)
-        #expect(await other.create(password, words: theirs, copy: gift) != nil && !other.exists)
-        #expect(await other.create("another long password", words: twentyFour, copy: gift) == nil && other.notice == said("restored"))
+        #expect(await other.create(password, words: theirs, copy: gift) != nil)
+        #expect(!other.exists)
+        #expect(await other.create("another long password", words: twentyFour, copy: gift) == nil)
+        #expect(other.notice == said("restored"))
         let chat = try await until("the chats are there") { other.talks?.first { $0.name == "Alice" }?.id }
-        let letters = try #require(await other.ask { try $0.messages(chat: chat, limit: 10) })
+        let letters = await other.ask { try $0.messages(chat: chat, limit: 10) } ?? []
         #expect(letters.contains { if case .text(let text, _, _, _) = $0.content { text.text == "Worth keeping" } else { false } })
         other.lock()
     }

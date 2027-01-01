@@ -23,6 +23,7 @@ struct LinkPage: View {
             Section {
                 line(.settings, "settings", "settings_about", "gearshape")
                 line(.network, "network_settings", "network_settings_about", "globe")
+                line(.nearby, "nearby", "nearby_line", "dot.radiowaves.left.and.right")
             }
             if !journal.isEmpty {
                 Section {
