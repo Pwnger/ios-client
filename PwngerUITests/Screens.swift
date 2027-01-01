@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 private struct Lost: Error { let what: String }
@@ -171,6 +172,7 @@ final class Screens: XCTestCase {
         try photos(with: invitation.contact)
         try voices(with: invitation.contact)
         try films(with: invitation.contact)
+        try places(with: invitation.contact)
         try lists(with: invitation.contact)
         try stickers(with: invitation.contact)
         try look(in: invitation.contact)
@@ -203,6 +205,11 @@ final class Screens: XCTestCase {
         see(app.buttons["settings"]).tap()
         RunLoop.current.run(until: .now + 1)
         shot("18-settings")
+        see(button(said("backup"))).tap()
+        see(app.buttons[said("save_backup")])
+        RunLoop.current.run(until: .now + 1)
+        shot("70-backup")
+        back()
         see(button(said("profile"))).tap()
         RunLoop.current.run(until: .now + 1)
         shot("19-profile")
@@ -444,6 +451,28 @@ final class Screens: XCTestCase {
         self.back()
         see(app.buttons["attach"])
         story = film
+    }
+
+    private func places(with chat: Int64) throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 41.8902, longitude: 12.4922), altitude: 20, horizontalAccuracy: 12, verticalAccuracy: 5, timestamp: .now))
+        see(app.buttons["attach"]).tap()
+        tap("spot")
+        see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
+        let send = see(named("send-spot"))
+        _ = try until("the phone knows the place") { send.isEnabled ? true : nil }
+        RunLoop.current.run(until: .now + 1)
+        shot("68-locating")
+        send.tap()
+        _ = try last(chat, "our place") { if case .spot = $0 { true } else { false } }
+        RunLoop.current.run(until: .now + 1)
+        app.staticTexts["41.890200, 12.492200"].firstMatch.tap()
+        see(app.buttons["OpenStreetMap"])
+        RunLoop.current.run(until: .now + 1)
+        shot("69-maps")
+        let cancel = app.buttons[said("cancel")].firstMatch
+        if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
+        see(app.buttons["attach"])
     }
 
     private func stories(of chat: Int64) throws {

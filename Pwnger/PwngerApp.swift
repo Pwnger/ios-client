@@ -271,6 +271,7 @@ private struct Inside: View {
                 case .shoot: ShootPage()
                 case .audience: AudiencePage()
                 case .roster(let id): RosterPage(id: id)
+                case .backup: BackupPage()
                 case .invite: InvitePage()
                 case .open: OpenPage()
                 case .newGroup: NewGroupPage()

@@ -230,6 +230,7 @@ struct SettingsPage: View {
             Section(said("seen_by_others")) { line(.profile, "profile", "person.crop.circle") }
             Section(said("identity")) {
                 line(.words, "words_title", "key")
+                Button { core.go(.backup) } label: { about(said("backup"), said("backup_line"), "externaldrive") }
                 line(.password, "change_password", "ellipsis.rectangle")
                 Button(said("language"), systemImage: "globe") { if let own = URL(string: UIApplication.openSettingsURLString) { open(own) } }
                 Button(said("farewell"), systemImage: "trash", role: .destructive) { leaving = true }.tint(Ink.error)
@@ -508,4 +509,35 @@ struct WordsPage: View {
 
     /// Written once on another thread and read after that has ended.
     private final class Box: @unchecked Sendable { var words: String? }
+}
+
+/// A copy of all messages as a file.
+struct BackupPage: View {
+    @Environment(Core.self) private var core
+    @State private var busy = false
+    @State private var lent: URL?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(said("backup_about"))
+                Main(said("save_backup"), busy: busy) {
+                    busy = true
+                    Task {
+                        lent = await core.lendBackup()
+                        busy = false
+                    }
+                }
+                SwiftUI.Group {
+                    Text(said("backup_restore"))
+                    Text(said("backup_limits"))
+                }
+                .font(.subheadline)
+                .foregroundStyle(Ink.faint)
+            }
+            .padding(24)
+        }
+        .page(said("backup"))
+        .modifier(Saving(file: $lent, done: "backup_saved"))
+    }
 }

@@ -38,6 +38,7 @@ enum Page: Hashable {
     case password
     case duress
     case words
+    case backup
 
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
@@ -54,7 +55,7 @@ enum Page: Hashable {
 }
 
 /// What is opened for one time.
-enum Single { case photo, sound, film, circle }
+enum Single { case photo, sound, film, circle, spot }
 
 /// Device settings. Stored unencrypted: there is nothing personal here.
 @MainActor @Observable
@@ -257,7 +258,7 @@ final class Core {
     }
 
     /// A new identity, or an old one by its words.
-    func create(_ password: String, words: String?) async -> String? {
+    func create(_ password: String, words: String?, copy: Gift? = nil) async -> String? {
         let me = me
         // Behind it lies the password of a database that is gone.
         unfasten()
@@ -272,7 +273,13 @@ final class Core {
         } catch {
             return said("internal")
         }
-        return await enter { [place] in
+        let wrong = await enter { [place] in
+            if let words, let copy {
+                let box = Opening()
+                try copy.read { box.session = try Session.restore(path: place, password: password, words: words, from: $0.path(percentEncoded: false)) }
+                guard let new = box.session else { throw Unread() }
+                return (new, nil)
+            }
             let new = try Session.create(path: place, password: password, words: words)
             guard words == nil else { return (new, nil) }
             do {
@@ -287,7 +294,12 @@ final class Core {
                 throw error
             }
         }
+        if wrong == nil, copy != nil { say(said("restored")) }
+        return wrong
     }
+
+    /// Written once on another thread and read after that has ended.
+    private final class Opening: @unchecked Sendable { var session: Session? }
 
     private func enter(_ work: @escaping @Sendable () throws -> Session) async -> String? {
         await enter { (try work(), nil) }

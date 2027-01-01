@@ -145,8 +145,7 @@ struct Sealed: View {
     /// It has come and has not been looked at.
     static func open(_ m: Letter) -> Bool {
         switch m.content {
-        // Only what can be shown: what is opened is gone.
-        case .photo(_, _, _, let ready), .voice(_, _, let ready), .video(_, _, _, _, _, let ready), .circle(_, _, _, let ready): !m.outgoing && !m.spent && ready
+        case .photo(_, _, _, let ready), .voice(_, _, let ready), .video(_, _, _, _, _, let ready), .circle(_, _, _, let ready), .place(_, let ready): !m.outgoing && !m.spent && ready
         default: false
         }
     }
@@ -226,6 +225,7 @@ struct OncePage: View {
             case .photo: Glimpse(page: page)
             case .sound: Listening(page: page)
             case .film, .circle: Premiere(page: page, circle: what == .circle)
+            case .spot: Spotted(page: page)
             }
         }
         .safeAreaBar(edge: .bottom) {

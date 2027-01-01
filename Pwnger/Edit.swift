@@ -301,6 +301,7 @@ struct Attach: View {
     let talk: Talk
     /// With text typed there is no clip: a miss on it would lead away from the message. What has been chosen still comes.
     let shown: Bool
+    let spot: (Double, Double, Int32, Bool) -> Void
     /// Takes the finished photo, and whether it is for one viewing.
     let send: (Data, Bool) async -> Bool
     let film: (Clip, Quality, Bool) -> Void
@@ -310,6 +311,7 @@ struct Attach: View {
     let stick: (Data) async -> Bool
     @State private var what: Choosing.What?
     @State private var filing = false
+    @State private var locating = false
     @State private var busy = false
 
     var body: some View {
@@ -320,6 +322,7 @@ struct Attach: View {
                     if Camera.here { Button(said("camera"), systemImage: "camera") { what = .camera } }
                     Button(said("video"), systemImage: "film") { what = .film }
                     Button(said("file"), systemImage: "doc") { filing = true }
+                    Button(said("spot"), systemImage: "location") { locating = true }
                     Button(said("own_sticker"), systemImage: "face.smiling") { what = .sticker }
                     if talk.vanishes { Button(said("checklist"), systemImage: "checklist", action: list) }
                 } label: {
@@ -334,5 +337,6 @@ struct Attach: View {
         }
         .modifier(Choosing(chat: talk.id, mayVanish: talk.vanishes, what: $what, busy: $busy, send: send, film: film, stick: stick))
         .modifier(Offer(chat: talk.id, open: $filing, send: give))
+        .sheet(isPresented: $locating) { Locating(mayVanish: talk.vanishes, send: spot) }
     }
 }

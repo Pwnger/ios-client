@@ -34,6 +34,8 @@ struct ChatPage: View {
     @State private var leaving: URL?
     /// Our open copy of a file that is being saved.
     @State private var lent: URL?
+    /// A place that is about to be opened on a map.
+    @State private var mapped: Point?
     /// A set of stickers from a letter.
     @State private var pack: Shown?
     /// Somebody's sticker that may become one of ours.
@@ -130,6 +132,7 @@ struct ChatPage: View {
         }
         .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply) }
         .modifier(Saving(file: $lent))
+        .modifier(Mapping(at: $mapped))
         // Nothing sounds on and nothing is recorded once the chat is out of sight.
         .onDisappear {
             player.stop()
@@ -260,11 +263,13 @@ struct ChatPage: View {
             case .voice: .sound
             case .video: .film
             case .circle: .circle
+            case .place: .spot
             default: .photo
             }
             return core.go(.once(id, seq: m.seq, what))
         }
         switch m.content {
+        case .spot: return mapped = Point(m.content)
         case .pack(_, _, _, true): return pack = Shown(place: .letter(id, seq: m.seq))
         // Somebody's sticker is looked at, and then it can be kept. Our own is ours already.
         case .ownSticker(_, _, _, _, true):
@@ -625,7 +630,7 @@ private struct Bubble: View {
                     footing
                 }
             }
-        case .photo where m.once, .voice where m.once, .video where m.once, .circle where m.once:
+        case .photo where m.once, .voice where m.once, .video where m.once, .circle where m.once, .place:
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Sealed(letter: m, chat: talk.id)
                 footing
@@ -659,12 +664,15 @@ private struct Bubble: View {
             }
         case .checklist(let list):
             Points(letter: m, list: list, chat: talk.id, may: talk.reacts) { footing }
-        default:
-            // shortcut: of a place only the line tells what it is; the page with the ways to open it comes with sending one.
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Label(m.content.gist, systemImage: m.content.sign).font(.subheadline)
-                footing
+        case .spot:
+            if let at = Point(m.content) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Pinned(at: at).contentShape(.rect).onTapGesture { act(.open) }
+                    footing
+                }
             }
+        // The lines of the chat itself stand between the bubbles.
+        case .joined, .left, .timer, .called, .pinned: EmptyView()
         }
     }
 
@@ -699,13 +707,6 @@ private extension Content {
         switch self {
         case .photo(_, _, _, true), .voice(_, _, true), .file(_, _, _, true), .video(_, _, _, _, _, true), .circle(_, _, _, true): true
         default: false
-        }
-    }
-
-    var sign: String {
-        switch self {
-        case .spot, .place: "mappin.and.ellipse"
-        default: "text.bubble"
         }
     }
 }
@@ -1101,7 +1102,10 @@ private struct Writer: View {
                 .accessibilityIdentifier("panel")
                 .padding(.trailing, text.isEmpty ? 0 : 6)
             // With text typed there is no clip: a miss on it would lead away from the message.
-            Attach(talk: talk, shown: text.isEmpty, send: photo, film: { clip, quality, once in
+            Attach(talk: talk, shown: text.isEmpty, spot: { [to = reply?.seq] lat, lon, accuracy, once in
+                core.tell { [id = talk.id] s in try s.sendSpot(chat: id, to: s.still(id, to), lat: lat, lon: lon, accuracy: accuracy, once: once) }
+                reply = nil
+            }, send: photo, film: { clip, quality, once in
                 core.studio.send(clip, quality, once: once, talk.id, to: reply?.seq)
                 reply = nil
             }, give: { gift in

@@ -298,7 +298,7 @@ nonisolated private final class Spool: @unchecked Sendable {
     private let sounds: Way?
 
     init(_ film: AVAsset, _ span: CMTimeRange, _ picture: AVAssetTrack, _ sound: AVAssetTrack?) throws {
-        reader = try AVAssetReader(asset: film)
+        let reader = try AVAssetReader(asset: film)
         reader.timeRange = span
         // Ten bits: many phones film more light than we can show, and it is brought down when it is drawn.
         pictures = reader.outputProvider(for: AVAssetReaderTrackOutput(track: picture, outputSettings: [
@@ -313,6 +313,7 @@ nonisolated private final class Spool: @unchecked Sendable {
         }
         // A sound that nobody here understands is left out.
         sounds = heard.flatMap { reader.canAdd($0) ? reader.outputProvider(for: $0) : nil }
+        self.reader = reader
         try reader.start()
     }
 

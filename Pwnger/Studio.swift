@@ -670,18 +670,15 @@ extension Core {
     /// Open copies of what the person saves. They lie here only while the system asks where to.
     private nonisolated static let lent = URL.temporaryDirectory.appending(path: "lent", directoryHint: .isDirectory)
 
-    /// Makes an open copy of a file of ours, for the system to move to where the person says.
-    func lend(_ blob: Int64, as name: String, sound: Bool = false) async -> URL? {
+    /// Puts something where the system can move it to the place that the person names.
+    private func lend(as name: String, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
         let before = departures
         let file = await ask { s -> URL in
             Self.takeBack()
             let file = Self.lent.appending(path: name, directoryHint: .notDirectory)
             do {
                 try FileManager.default.createDirectory(at: Self.lent, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
-                guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else { throw Unread() }
-                let to = try FileHandle(forWritingTo: file)
-                defer { try? to.close() }
-                if sound { try to.write(contentsOf: Sound.wav(s.voice(blob: blob))) } else { try s.copy(blob, to: to) }
+                try write(s, file)
             } catch {
                 Self.takeBack()
                 throw error is Trouble ? error : Unread()
@@ -694,20 +691,23 @@ extension Core {
         return nil
     }
 
-    /// The same for a set of stickers.
-    func lend(_ pack: StickerPack) async -> URL? {
-        await ask { _ in
-            let (now, file) = (pack.file(), Self.lent.appending(path: "\(pack.full()).pwngerStick", directoryHint: .notDirectory))
-            Self.takeBack()
-            do {
-                try FileManager.default.createDirectory(at: Self.lent, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
-                try now.bytes.write(to: file)
-            } catch {
-                Self.takeBack()
-                throw Unread()
-            }
-            return file
+    /// An open copy of a file of ours.
+    func lend(_ blob: Int64, as name: String, sound: Bool = false) async -> URL? {
+        await lend(as: name) { s, file in
+            guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else { throw Unread() }
+            let to = try FileHandle(forWritingTo: file)
+            defer { try? to.close() }
+            if sound { try to.write(contentsOf: Sound.wav(s.voice(blob: blob))) } else { try s.copy(blob, to: to) }
         }
+    }
+
+    /// A set of stickers.
+    func lend(_ pack: StickerPack) async -> URL? { await lend(as: "\(pack.full()).pwngerStick") { try pack.file().bytes.write(to: $1) } }
+
+    /// Everything, in a file that only the 24 words open.
+    func lendBackup() async -> URL? {
+        let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        return await lend(as: "backup-\(day).bin") { try $0.exportBackup(to: $1.path(percentEncoded: false)) }
     }
 
     nonisolated static func takeBack() { try? FileManager.default.removeItem(at: lent) }

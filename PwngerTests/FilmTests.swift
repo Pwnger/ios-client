@@ -80,6 +80,13 @@ struct FilmTests {
         }
     }
 
+    @Test func aPlaceIsWrittenForEveryMap() throws {
+        let at = try #require(Point(.spot(lat: -33.8568, lon: 151.2153, accuracy: 8)))
+        #expect(at.text == "-33.856800, 151.215300" && at.organic.hasSuffix("&ll=-33.856800,151.215300"))
+        #expect(at.maps.count == 5 && at.maps.allSatisfy { URL(string: $0.address)?.scheme == "https" && $0.address.contains("151.215300") })
+        #expect(Point(.joined) == nil)
+    }
+
     @Test func aChosenFilmBecomesSmaller() async throws {
         let file = try lent(film(1280, 720))
         let opened = await Clip(file)

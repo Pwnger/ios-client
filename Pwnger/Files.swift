@@ -110,11 +110,13 @@ private final class Guide: @unchecked Sendable { let way = NSFileCoordinator() }
 /// Asks the system where a file is to be saved and moves our open copy there.
 struct Saving: ViewModifier {
     @Binding var file: URL?
+    /// What is said when it is there.
+    var done = "saved_open"
     @Environment(Core.self) private var core
 
     func body(content: Self.Content) -> some View {
-        content.fileMover(isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, files: file.map { [$0] } ?? []) { done in
-            core.say(said((try? done.get()) == nil ? "file_failed" : "saved_open"))
+        content.fileMover(isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, files: file.map { [$0] } ?? []) { end in
+            core.say(said((try? end.get()) == nil ? "file_failed" : done))
             Core.takeBack()
         } onCancellation: {
             Core.takeBack()
