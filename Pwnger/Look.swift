@@ -59,7 +59,7 @@ private struct Arrives: ViewModifier {
     @State private var here = false
     @Environment(\.accessibilityReduceMotion) private var still
 
-    func body(content: Content) -> some View {
+    func body(content: Self.Content) -> some View {
         content
             .opacity(here ? 1 : 0)
             .offset(y: here || still ? 0 : 32)

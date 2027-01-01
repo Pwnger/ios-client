@@ -367,7 +367,3 @@ private extension Core {
         pages = [.chat(id), .about(id)]
     }
 }
-
-extension String {
-    var isBlank: Bool { allSatisfy(\.isWhitespace) }
-}

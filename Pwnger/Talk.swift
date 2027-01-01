@@ -66,6 +66,9 @@ struct Talk: Identifiable, Equatable, Sendable {
     /// In a channel there is no one to reply to.
     var reacts: Bool { if case .feed = kind { false } else { ready } }
 
+    /// Something for one viewing can go here. A channel keeps everything for all its readers.
+    var vanishes: Bool { if case .feed = kind { false } else { true } }
+
     /// Until a channel has been read we do not know its name.
     var title: String { name.isEmpty ? said("channel") : name }
 
@@ -137,6 +140,15 @@ extension Content {
         case .left: said("left")
         case .called(let name): said("called", name)
         case .timer(let seconds): seconds == 0 ? said("fading_off") : said("fading_on", span(seconds))
+        }
+    }
+
+    /// The file that the letter brings, and whether it is here.
+    var file: (blob: Int64, ready: Bool)? {
+        switch self {
+        case .photo(let blob, _, _, let ready), .voice(let blob, _, let ready), .video(let blob, _, _, _, _, let ready), .circle(let blob, _, _, let ready),
+            .file(let blob, _, _, let ready): (blob, ready)
+        default: nil
         }
     }
 
@@ -242,5 +254,119 @@ private extension Letter {
             .file(_, _, _, let ready), .ownSticker(_, _, _, _, let ready), .pack(_, _, _, let ready), .place(_, let ready): ready
         case .joined, .left, .timer, .called, .pinned: false
         }
+    }
+}
+
+extension Letter {
+    /// Those who have ticked a point, the earliest first.
+    func ticked(_ point: Int) -> [Ticked] { ticks.filter { $0.points.contains(Int32(point)) } }
+}
+
+extension String {
+    var isBlank: Bool { allSatisfy(\.isWhitespace) }
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+extension Listed {
+    /// As the draft of a chat: an empty one is none.
+    var kept: Listed? { title.isEmpty && points.isEmpty ? nil : self }
+
+    /// What of a list goes to another program.
+    var lines: String { ((title.isEmpty ? [] : [title]) + points.map { "• \($0)" }).joined(separator: "\n") }
+}
+
+/// A list that is being written. There is always an empty line at its end, until there is no more room.
+struct Sheaf: Equatable {
+    /// Each line keeps its number: otherwise taking one away would move the words under the cursor.
+    struct Line: Identifiable, Equatable {
+        let id: Int
+        var words: String
+    }
+
+    var title: String
+    let most: Int
+    private(set) var lines: [Line]
+    private var next: Int
+
+    init(_ list: Listed?, most: Int) {
+        (title, self.most, next) = (list?.title ?? "", most, list?.points.count ?? 0)
+        lines = (list?.points ?? []).enumerated().map { Line(id: $0, words: $1) }
+        grow()
+    }
+
+    mutating func write(_ id: Int, _ words: String) {
+        guard let i = lines.firstIndex(where: { $0.id == id }) else { return }
+        lines[i].words = words
+        grow()
+    }
+
+    mutating func remove(_ id: Int) {
+        lines.removeAll { $0.id == id }
+        grow()
+    }
+
+    private mutating func grow() {
+        guard lines.last?.words.isBlank != true, lines.count < most else { return }
+        lines.append(Line(id: next, words: ""))
+        next += 1
+    }
+
+    /// The line below this one. Under the title is the first of them.
+    func after(_ id: Int) -> Int? {
+        guard let i = lines.firstIndex(where: { $0.id == id }) else { return lines.first?.id }
+        return i + 1 < lines.count ? lines[i + 1].id : id
+    }
+
+    var list: Listed { Listed(title: title.trimmed, points: lines.map(\.words.trimmed).filter { !$0.isEmpty }) }
+}
+
+// MARK: Emphasis
+
+/// The emphasis there is. One text may have several at once.
+enum Look: Int, CaseIterable {
+    case bold, italic, underline, strike, hidden
+
+    var bit: Int { 1 << rawValue }
+}
+
+extension Mark {
+    init(_ place: Range<Int>, _ looks: Int) {
+        func has(_ look: Look) -> Bool { looks & look.bit != 0 }
+        self.init(start: Int32(place.lowerBound), end: Int32(place.upperBound), bold: has(.bold), italic: has(.italic), underline: has(.underline), strike: has(.strike), hidden: has(.hidden))
+    }
+
+    var looks: Int { zip(Look.allCases, [bold, italic, underline, strike, hidden]).reduce(0) { $1.1 ? $0 | $1.0.bit : $0 } }
+}
+
+extension Words {
+    /// Where a mark is, if the text has such a place at all. Places are counted in units of UTF-16.
+    func place(_ mark: Mark) -> NSRange? {
+        let (start, end) = (Int(mark.start), Int(mark.end))
+        return 0 <= start && start < end && end <= text.utf16.count ? NSRange(location: start, length: end - start) : nil
+    }
+
+    private var looks: [Int] {
+        var all = [Int](repeating: 0, count: text.utf16.count)
+        for mark in marks { if let place = place(mark) { for i in place.location..<place.upperBound { all[i] |= mark.looks } } }
+        return all
+    }
+
+    /// What is typed here looks like the letters it replaces, or like those on both sides of it: at the edge of a marked part it
+    /// does not belong to it.
+    func looks(typed place: NSRange) -> Int {
+        let all = looks
+        guard place.location >= 0, place.upperBound <= all.count else { return 0 }
+        if place.length > 0 { return all[place.location..<place.upperBound].reduce(~0, &) }
+        return place.location > 0 && place.location < all.count ? all[place.location - 1] & all[place.location] : 0
+    }
+
+    /// With this look given to these letters or, if all of them have it already, taken away.
+    func switched(_ look: Look, in place: NSRange) -> Words {
+        var all = looks
+        guard place.location >= 0, place.length > 0, place.upperBound <= all.count else { return self }
+        let has = looks(typed: place) & look.bit != 0
+        for i in place.location..<place.upperBound { all[i] = has ? all[i] & ~look.bit : all[i] | look.bit }
+        let edges = all.indices.filter { $0 == 0 || all[$0] != all[$0 - 1] } + [all.count]
+        return Words(text: text, marks: zip(edges, edges.dropFirst()).filter { all[$0.0] != 0 }.map { Mark($0..<$1, all[$0]) })
     }
 }

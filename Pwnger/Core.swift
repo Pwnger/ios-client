@@ -10,8 +10,8 @@ enum Page: Hashable {
     case about(Int64)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
-    /// A letter for one viewing.
-    case once(Int64, seq: Int64)
+    /// A letter for one viewing, or for one hearing.
+    case once(Int64, seq: Int64, sound: Bool = false)
     case invite
     case open
     case newGroup
@@ -27,7 +27,7 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .photo(let id, _, _), .once(let id, _): id
+        case .chat(let id, _), .about(let id), .photo(let id, _, _), .once(let id, _, _): id
         default: nil
         }
     }
@@ -176,6 +176,8 @@ final class Core {
     @ObservationIgnored private var saving: Task<Void, Never>?
     /// Unfinished text that is not in the database yet, and which one in turn it is: the same words may be typed twice.
     @ObservationIgnored private var pending: [Int64: (words: Words, turn: Int)] = [:]
+    /// The list that was written last, until it is sent.
+    @ObservationIgnored private var listing: (chat: Int64, list: Listed)?
     @ObservationIgnored private var turns = 0
     /// The chat that the core knows to be before the eyes of the person.
     @ObservationIgnored private var looked: Int64?
@@ -190,6 +192,9 @@ final class Core {
     }()
     /// The letter for one viewing that is open now, or is being opened.
     @ObservationIgnored private var viewing: (page: Page, sight: Sight, session: Session, blob: Int64?)?
+
+    /// What is being recorded or prepared for the chats.
+    @ObservationIgnored private(set) lazy var studio = Studio(self)
 
     private let folder: URL
     /// The database may think for seconds, and the threads that Swift shares between all tasks must not wait for it.
@@ -384,7 +389,7 @@ final class Core {
     private func text(of error: any Error) -> String {
         switch error as? Trouble {
         case .Said(let message), .Erased(let message): message
-        case nil: said("internal")
+        case nil: said(error is Unread ? "file_failed" : "internal")
         }
     }
 
@@ -427,6 +432,10 @@ final class Core {
         // Nothing typed into a closed database may reach the next one.
         guard session != nil else { return }
         keep(chat, words)
+        soon()
+    }
+
+    private func soon() {
         saving?.cancel()
         saving = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -439,9 +448,42 @@ final class Core {
         pending[chat] = (words, turns)
     }
 
+    /// A list that has not been sent, or an empty one.
+    func listDraft(_ chat: Int64) async -> Listed? {
+        if let listing, listing.chat == chat { return listing.list }
+        return await inLine { try $0.draft(chat: chat).list ?? Listed(title: "", points: []) }
+    }
+
+    func keepList(_ chat: Int64, _ list: Listed) {
+        guard session != nil else { return }
+        // Another chat has one of its own.
+        if listing.map({ $0.chat != chat }) ?? false { flush() }
+        listing = (chat, list)
+        soon()
+    }
+
+    /// Sends a list, and with it goes its draft. `false` — it has not gone, and the draft is still there.
+    func send(_ chat: Int64, to: Int64?, _ list: Listed) async -> Bool {
+        let now = session
+        listing = nil
+        let done: Void? = await inLine { s in
+            try s.keepList(chat: chat, list: list)
+            try s.sendList(chat: chat, to: s.still(chat, to), list: list)
+        }
+        if done == nil, let now, session === now, listing == nil { listing = (chat, list) }
+        return done != nil
+    }
+
+    /// Puts our tick in a list or takes it away.
+    func tick(_ chat: Int64, _ letter: Letter, _ point: Int) {
+        let on = !letter.ticked(point).contains(where: \.mine)
+        tell { [seq = letter.seq] in try $0.tick(chat: chat, seq: seq, point: Int32(point), on: on) }
+    }
+
     /// In the line at once: a letter that is sent next takes its draft with it.
     private func flush() {
         guard let s = session else { return }
+        if let (chat, list) = listing { lane.async { try? s.keepList(chat: chat, list: list.kept) } }
         for (chat, draft) in pending {
             lane.async { [weak self, words = draft.words, turn = draft.turn] in
                 // Not written: it is kept, the next attempt or the lock will write it.
@@ -482,6 +524,7 @@ final class Core {
         covered = true
         departures += 1
         hush()
+        studio.rest()
         guard session != nil, left == nil else { return }
         left = .now
         veil()
@@ -563,7 +606,9 @@ final class Core {
                 }
             }
             // With somebody from a common group the same chat may begin again.
-            if done != nil { pending[id] = nil }
+            guard done != nil else { return }
+            pending[id] = nil
+            if listing?.chat == id { listing = nil }
         }
     }
 
@@ -581,8 +626,9 @@ final class Core {
     /// Wipes the keys and everything shown from memory.
     private func lock(keepsCover: Bool) {
         guard let old = session else { return }
-        let drafts = pending
-        pending = [:]
+        studio.close()
+        let (drafts, list) = (pending, listing)
+        (pending, listing) = ([:], nil)
         saving?.cancel()
         watching?.cancel()
         session = nil
@@ -600,6 +646,7 @@ final class Core {
         // In the line at once: what is asked of the files next, like erasing them, has to wait until they are closed.
         lane.async {
             for (chat, draft) in drafts { try? old.keepDraft(chat: chat, words: draft.words) }
+            if let (chat, list) = list { try? old.keepList(chat: chat, list: list.kept) }
             old.lock()
             Task { @MainActor in giveBack() }
         }
@@ -628,7 +675,7 @@ final class Core {
 
     /// Opens the letter of this page, for the only time. The answer is its file, which nobody else can find any more.
     func view(_ page: Page) async -> Int64? {
-        guard case .once(let chat, let seq) = page, pages.last == page, !closed, let s = session else { return nil }
+        guard case .once(let chat, let seq, _) = page, pages.last == page, !closed, let s = session else { return nil }
         let sight = Sight()
         viewing = (page, sight, s, nil)
         let blob = await ask { s -> Int64? in

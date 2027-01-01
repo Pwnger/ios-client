@@ -426,6 +426,23 @@
         }
       }
     },
+    "bold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bold"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жирный"
+          }
+        }
+      }
+    },
     "broken_about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -592,6 +609,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отменить отправку"
+          }
+        }
+      }
+    },
+    "cannot_play" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone cannot play it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот телефон не может это воспроизвести"
           }
         }
       }
@@ -1038,6 +1072,40 @@
         }
       }
     },
+    "copying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the file: %lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Читаем файл: %lld %%"
+          }
+        }
+      }
+    },
+    "count_of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld"
+          }
+        }
+      }
+    },
     "countries" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1306,6 +1374,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фото повреждено"
+          }
+        }
+      }
+    },
+    "damaged_record" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damaged recording"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись испорчена"
           }
         }
       }
@@ -1714,6 +1799,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подробности"
+          }
+        }
+      }
+    },
+    "discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard the recording"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить запись"
           }
         }
       }
@@ -2451,6 +2553,23 @@
         }
       }
     },
+    "file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл"
+          }
+        }
+      }
+    },
     "file_failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2481,6 +2600,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Забыли пароль?"
+          }
+        }
+      }
+    },
+    "format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оформление"
+          }
+        }
+      }
+    },
+    "former_member" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A former member"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бывший участник"
           }
         }
       }
@@ -2672,6 +2825,40 @@
         }
       }
     },
+    "heavy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A big file"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Большой файл"
+          }
+        }
+      }
+    },
+    "heavy_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is %1$@, while up to %2$@ is recommended for this chat: that much arrives in about 5 minutes. The transfer runs while you and the other side are online and goes on from the same place after a break."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В нём %1$@, а в этой беседе советуем до %2$@: столько доходит примерно за 5 минут. Передача идёт, пока вы и собеседник на связи, и после перерыва продолжается с того же места."
+          }
+        }
+      }
+    },
     "hidden_chat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2685,6 +2872,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скрытый чат"
+          }
+        }
+      }
+    },
+    "hidden_look" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрытый"
           }
         }
       }
@@ -2804,6 +3008,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скрыть пароль"
+          }
+        }
+      }
+    },
+    "hold_voice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to record voice. Slide up to record without holding"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживайте, чтобы записать голос. Вверх — запись без удержания"
           }
         }
       }
@@ -2940,6 +3161,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ зовёт в группу"
+          }
+        }
+      }
+    },
+    "italic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Italic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Курсив"
           }
         }
       }
@@ -3348,6 +3586,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ищем путь в Tor: %lld %%"
+          }
+        }
+      }
+    },
+    "list_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title, if it needs one"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название, если нужно"
           }
         }
       }
@@ -3813,6 +4068,23 @@
         }
       }
     },
+    "new_checklist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый список"
+          }
+        }
+      }
+    },
     "new_group" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4068,6 +4340,23 @@
         }
       }
     },
+    "no_mic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is unavailable"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Микрофон недоступен"
+          }
+        }
+      }
+    },
     "no_original" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4132,6 +4421,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не отвечать"
+          }
+        }
+      }
+    },
+    "no_sound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone gives no sound now, for example because of a call. The message has not been opened"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон сейчас не даёт звук, например из-за звонка. Сообщение не открыто"
           }
         }
       }
@@ -4391,6 +4697,23 @@
         }
       }
     },
+    "once_ending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it ends or you close it, it is gone for good"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дослушаете или закроете — исчезнет навсегда"
+          }
+        }
+      }
+    },
     "once_gone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4421,6 +4744,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Откроется один раз"
+          }
+        }
+      }
+    },
+    "once_voice_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each recipient can play it once, and then it is deleted there. Your copy goes when it has reached everyone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждый получатель прослушает один раз, потом у него запись удалится. Ваша копия удалится, когда дойдёт до всех"
           }
         }
       }
@@ -4867,6 +5207,40 @@
         }
       }
     },
+    "play" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воспроизвести"
+          }
+        }
+      }
+    },
+    "point" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пункт"
+          }
+        }
+      }
+    },
     "privacy_policy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5037,6 +5411,57 @@
         }
       }
     },
+    "record_cut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recording has stopped: messages cannot be longer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись остановлена: длиннее сообщение не бывает"
+          }
+        }
+      }
+    },
+    "record_hands_free" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record without holding"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записывать без удержания"
+          }
+        }
+      }
+    },
+    "record_short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recording is too short"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись слишком короткая"
+          }
+        }
+      }
+    },
     "remove" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5084,6 +5509,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Убрать фото"
+          }
+        }
+      }
+    },
+    "remove_point" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the point"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать пункт"
           }
         }
       }
@@ -5339,6 +5781,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отправить"
+          }
+        }
+      }
+    },
+    "send_anyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send anyway"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё равно отправить"
           }
         }
       }
@@ -5666,6 +6125,23 @@
         }
       }
     },
+    "stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить"
+          }
+        }
+      }
+    },
     "story_answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5734,6 +6210,23 @@
         }
       }
     },
+    "strike" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strikethrough"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зачёркнутый"
+          }
+        }
+      }
+    },
     "strong" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5781,6 +6274,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Условия использования"
+          }
+        }
+      }
+    },
+    "ticked_by" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ticked by: %1$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметили: %1$@"
           }
         }
       }
@@ -5853,6 +6363,40 @@
         }
       }
     },
+    "too_big" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is over 256 MB and cannot be sent"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл больше 256 МБ: такой не отправить"
+          }
+        }
+      }
+    },
+    "trim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim the beginning and the end"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обрезать начало и конец"
+          }
+        }
+      }
+    },
     "turn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5883,6 +6427,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вернуть всё фото"
+          }
+        }
+      }
+    },
+    "underline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Underline"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подчёркнутый"
           }
         }
       }
@@ -6144,6 +6705,23 @@
         }
       }
     },
+    "voice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice message"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Голосовое сообщение"
+          }
+        }
+      }
+    },
     "voice_of" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6191,6 +6769,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ждут отправки: %lld"
+          }
+        }
+      }
+    },
+    "who_ticked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who has ticked it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кто отметил"
           }
         }
       }

@@ -40,6 +40,8 @@
 	<string>To read the code of a contact and to take a photo for a chat</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>To open your messages without typing the password</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>To record a voice message</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>To keep a photo from a chat in your gallery</string>
 	<key>UIAppFonts</key>

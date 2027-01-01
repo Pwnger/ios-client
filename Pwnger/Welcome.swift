@@ -314,11 +314,12 @@ struct Likeness: View {
     let photo: Data?
     @Binding var busy: Bool
     let change: (Data?) -> Void
+    @State private var choosing = false
     @State private var chosen: PhotosPickerItem?
     @Environment(Core.self) private var core
 
     var body: some View {
-        PhotosPicker(selection: $chosen, matching: .images) {
+        Button { choosing = true } label: {
             ZStack {
                 if let photo, let image = UIImage(data: photo) {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 144, height: 144).clipShape(.circle).transition(.scale.combined(with: .opacity)).id(photo)
@@ -329,7 +330,10 @@ struct Likeness: View {
                 if busy { ProgressView() }
             }
             .frame(width: 144, height: 144)
+            .contentShape(.circle)
         }
+        .buttonStyle(.plain)
+        .photosPicker(isPresented: $choosing, selection: $chosen, matching: .images)
         .disabled(busy)
         .accessibilityLabel(said("choose_photo"))
         .overlay(alignment: .topTrailing) {

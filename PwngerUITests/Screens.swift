@@ -32,6 +32,8 @@ final class Screens: XCTestCase {
         friend = try Session.create(path: folder.appending(path: "friend").path(percentEncoded: false), password: password, words: nil)
         app.launchEnvironment["MSGR_LAB"] = folder.path(percentEncoded: false)
         app.launchEnvironment["PWNGER_FOLDER"] = folder.appending(path: "ours").path(percentEncoded: false)
+        // The machines of the tests have no microphone.
+        app.launchEnvironment["PWNGER_TONE"] = "1"
         app.launchArguments = ["-AppleLanguages", "(\(tongue))", "-AppleLocale", tongue == "ru" ? "ru_RU" : "en_US"]
     }
 
@@ -153,6 +155,8 @@ final class Screens: XCTestCase {
         see(whole).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         see(button("31415926535"))
         try photos(with: invitation.contact)
+        try voices(with: invitation.contact)
+        try lists(with: invitation.contact)
 
         // Who it is.
         see(app.buttons["top"]).tap()
@@ -192,6 +196,93 @@ final class Screens: XCTestCase {
         see(button("Alice")).tap()
         RunLoop.current.run(until: .now + 1)
         shot("22-chat-dark")
+
+        // A file is saved to where the person says: the system asks for that on a page of its own.
+        let blob = try friend.newFile()
+        try friend.writeFile(blob: blob, at: 0, data: Data(repeating: 7, count: 48_000))
+        try friend.sendFile(chat: invitation.contact, to: nil, blob: blob, shape: .file(name: tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"), once: false)
+        let file = see(button(tongue == "ru" ? "Билеты.pdf" : "Tickets.pdf"))
+        RunLoop.current.run(until: .now + 2)
+        shot("37-file")
+        file.tap()
+        RunLoop.current.run(until: .now + 3)
+        shot("38-saving")
+    }
+
+    private func lists(with chat: Int64) throws {
+        let ru = tongue == "ru"
+        let list = Listed(title: ru ? "В дорогу" : "For the road", points: ru ? ["Билеты", "Вода", "Карта города", "Зарядка"] : ["Tickets", "Water", "City map", "Charger"])
+        try friend.sendList(chat: chat, to: nil, list: list)
+        let here = see(button(list.title))
+        let sent = try XCTUnwrap(friend.messages(chat: chat, limit: 1).last)
+        try friend.tick(chat: chat, seq: sent.seq, point: 1, on: true)
+        // The third point, by its place: to those who do not see it the letter is a single thing.
+        here.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.34)).tap()
+        _ = try until("our tick") { try friend.messages(chat: chat, limit: 1).last?.ticks.contains { !$0.mine } == true ? true : nil }
+        RunLoop.current.run(until: .now + 1)
+        shot("39-list-in-chat")
+
+        app.buttons["attach"].tap()
+        tap("checklist")
+        let food = ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]
+        for n in food.indices {
+            app.textFields.matching(NSPredicate(format: "placeholderValue == %@", said("point"))).element(boundBy: n).tap()
+            app.typeText(food[n])
+        }
+        RunLoop.current.run(until: .now + 1)
+        shot("40-new-list")
+        named("send-list").tap()
+        _ = try until("our list") { if let last = try friend.messages(chat: chat, limit: 1).last, case .checklist(let list) = last.content, list.points.count == 3 { last } else { nil } }
+
+        // A word is made bold in the menu that stands over it.
+        let entry = see(named("entry"))
+        type(ru ? "Это важно" : "Mind this", into: entry)
+        entry.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).doubleTap()
+        see(named(said("format"))).tap()
+        shot("41-format")
+        see(named(said("bold"))).tap()
+        named("send").tap()
+        _ = try until("a bold word") { if let last = try friend.messages(chat: chat, limit: 1).last, case .text(let words, _, _, _) = last.content, words.marks.first?.bold == true { last } else { nil } }
+    }
+
+    private func voices(with chat: Int64) throws {
+        let speech = try friend.dictate(chat: chat)
+        for part in 0..<40 {
+            let piece = (0..<1600).map { i in Int16(14_000 * sin(Double(part * 1600 + i) * 0.07) * abs(sin(Double(part * 1600 + i) / 3400)) * abs(cos(Double(part) / 7))) }
+            _ = try speech.add(sound: piece.withUnsafeBytes { Data($0) })
+        }
+        try speech.finish()
+        try friend.sendVoice(chat: chat, to: nil, fromMs: 0, toMs: .max, once: false)
+        let voice = see(button("Alice: \(said("voice_of").prefix { $0 != "%" })"))
+        RunLoop.current.run(until: .now + 1.5)
+        shot("32-voice-in-chat")
+        voice.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("33-voice-plays")
+
+        // The first time the phone asks whether we may, and the finger comes back after that.
+        let mic = see(named("mic"))
+        mic.press(forDuration: 1)
+        see(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch).buttons.element(boundBy: 1).tap()
+        let middle = mic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 1, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -140)))
+        see(app.buttons[said("stop")])
+        RunLoop.current.run(until: .now + 2)
+        shot("34-recording")
+        tap("stop")
+        see(app.buttons[said("discard")])
+        RunLoop.current.run(until: .now + 1.5)
+        let end = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", said("trim"))).element(boundBy: 1)
+        see(end).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.95)))
+        shot("35-review")
+        named("send").tap()
+        _ = try until("our voice") { if let last = try friend.messages(chat: chat, limit: 1).last, case .voice(_, _, true) = last.content { last } else { nil } }
+        // A finger that is lifted sends at once.
+        let count = try friend.messages(chat: chat, limit: 100).count
+        see(named("mic")).press(forDuration: 1.5)
+        _ = try until("another one") { try friend.messages(chat: chat, limit: 100).count > count ? true : nil }
+        RunLoop.current.run(until: .now + 1)
+        shot("36-voice-sent")
     }
 
     /// An evening over hills.

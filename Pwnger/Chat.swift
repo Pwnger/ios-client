@@ -1,3 +1,4 @@
+import AVFAudio
 import SwiftUI
 
 /// How many letters to show at once and how many to add on the way up.
@@ -32,6 +33,9 @@ struct ChatPage: View {
     @State private var bare: Set<Int64> = []
     @State private var whole: Set<Int64> = []
     @State private var leaving: URL?
+    /// Our open copy of a file that is being saved.
+    @State private var lent: URL?
+    @Environment(Player.self) private var player
 
     init(id: Int64, at: Int64?) {
         self.id = id
@@ -114,6 +118,13 @@ struct ChatPage: View {
             }
         }
         .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply) }
+        .modifier(Saving(file: $lent))
+        // Nothing sounds on and nothing is recorded once the chat is out of sight.
+        .onDisappear {
+            player.stop()
+            core.studio.rest()
+        }
+        .onChange(of: core.closed) { if core.closed { player.stop() } }
         .environment(\.openURL, OpenURLAction { url in
             leaving = url
             return .handled
@@ -204,6 +215,7 @@ struct ChatPage: View {
                     case .whole: withAnimation(.glide) { _ = whole.insert(m.seq) }
                     case .original: aim = m.quote?.seq
                     case .open: open(m)
+                    case .save: save(m)
                     }
                 }
                 .padding(.top, row.first ? 10 : 3)
@@ -211,15 +223,40 @@ struct ChatPage: View {
         }
     }
 
-    /// What a tap on a photo does, for those who do not see it.
+    /// What a tap on an attachment does.
     private func open(_ m: Letter) {
-        if Sealed.open(m) { return core.go(.once(id, seq: m.seq)) }
-        guard !m.once, case .photo(let blob, _, _, true) = m.content else { return }
-        if core.settings.blur, !bare.contains(m.seq) { bare.insert(m.seq) } else { core.go(.photo(id, seq: m.seq, blob: blob)) }
+        if Sealed.open(m) {
+            let sound = if case .voice = m.content { true } else { false }
+            return core.go(.once(id, seq: m.seq, sound: sound))
+        }
+        guard !m.once, case (let blob, true)? = m.content.file else { return }
+        switch m.content {
+        case .photo: if core.settings.blur, !bare.contains(m.seq) { bare.insert(m.seq) } else { core.go(.photo(id, seq: m.seq, blob: blob)) }
+        case .voice: if player.playing == blob { player.stop() } else { player.play(blob, letter: m.seq) { await core.ask { try $0.voice(blob: blob) } } }
+        case .file: save(m)
+        default: break
+        }
+    }
+
+    /// Takes an attachment out of the database, for the phone to keep.
+    private func save(_ m: Letter) {
+        guard !m.once, case (let blob, true)? = m.content.file else { return }
+        Task {
+            switch m.content {
+            case .photo: await core.save(photo: blob)
+            case .voice:
+                let time = Date(timeIntervalSince1970: Double(m.timeMs) / 1000).formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .current))
+                lent = await core.lend(blob, as: "\(said("voice")) \(time).wav", sound: true)
+            case .file(_, let name, _, _): lent = await core.lend(blob, as: name)
+            default: break
+            }
+        }
     }
 
     private func take(_ letters: [Letter]) {
         let new = Row.all(letters)
+        // Deleted, or its time is over: it must not sound on.
+        if let heard = player.letter, !letters.contains(where: { $0.seq == heard }) { player.stop() }
         guard let old = rows else { return rows = new }
         // So many have come at once that what is being read would fall out of the page: a longer one is read first.
         if !atEnd, new.count >= Int(limit), let top = visible.min(), let first = new.first, top < first.id { return limit *= 2 }
@@ -360,7 +397,7 @@ private struct Seen: ViewModifier {
     let id: Int64
     @Binding var all: Set<Int64>
 
-    func body(content: Content) -> some View {
+    func body(content: Self.Content) -> some View {
         content
             .onScrollVisibilityChange(threshold: 0.05) { now in if now { all.insert(id) } else { all.remove(id) } }
             .onDisappear { all.remove(id) }
@@ -368,7 +405,7 @@ private struct Seen: ViewModifier {
 }
 
 /// What a person does with a letter.
-private enum Deed { case reply, delete, react, uncover, whole, original, open }
+private enum Deed { case reply, delete, react, uncover, whole, original, open, save }
 
 private struct Bubble: View {
     let row: Row
@@ -466,15 +503,16 @@ private struct Bubble: View {
                     if let site = URL(string: link.address) { Button("\(said("open")): \(link.address)") { go(site) } }
                 }
             }
+            if case .checklist(let list) = m.content, talk.reacts { ForEach(list.points.indices, id: \.self) { i in Button(list.points[i]) { core.tick(talk.id, m, i) } } }
             if m.quote != nil { Button(said("to_original")) { act(.original) } }
         }
     }
 
-    /// There is something to look at.
-    private var opens: Bool { if Sealed.open(m) { true } else if !m.once, case .photo(_, _, _, true) = m.content { true } else { false } }
+    /// There is something to look at, to hear or to save.
+    private var opens: Bool { Sealed.open(m) || !m.once && m.content.kept }
 
     /// It has a file that is still on its way.
-    private var attached: Bool { if case .photo(_, _, _, let ready) = m.content { !ready || m.percent != nil } else { false } }
+    private var attached: Bool { m.content.file.map { !$0.ready || m.percent != nil } ?? false }
 
     private var veiled: Bool { if case .text(let words, _, _, _) = m.content { !bare && words.marks.contains(where: \.hidden) } else { false } }
 
@@ -483,6 +521,11 @@ private struct Bubble: View {
         let what = if case .text(let words, _, let veiled, _) = m.content {
             // Letter for letter as long as the words it stands for.
             String(String.UnicodeScalarView((bare ? words.text : veiled).unicodeScalars.prefix(cut?.text.unicodeScalars.count ?? .max)))
+        } else if case .checklist(let list) = m.content {
+            ([m.content.gist] + list.points.indices.map { i in
+                let people = m.ticked(i)
+                return people.isEmpty ? list.points[i] : "\(list.points[i]), \(said("ticked_by", people.map(\.called).joined(separator: ", ")))"
+            }).joined(separator: ". ")
         } else {
             m.content.gist
         }
@@ -510,7 +553,7 @@ private struct Bubble: View {
                     footing
                 }
             }
-        case .photo where m.once:
+        case .photo where m.once, .voice where m.once:
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Sealed(letter: m, chat: talk.id)
                 footing
@@ -519,8 +562,17 @@ private struct Bubble: View {
         case .photo(let blob, let width, let height, let ready):
             Picturing(letter: m, blob: blob, width: width, height: height, ready: ready, chat: talk.id, veiled: core.settings.blur && !bare) { act(.open) }
                 .overlay(alignment: .bottomTrailing) { footing.padding(.horizontal, 8).padding(.vertical, 4).foregroundStyle(.white).background(.black.opacity(0.45), in: .capsule).padding(8) }
+        case .voice(let blob, let ms, let ready):
+            Voicing(letter: m, blob: blob, ms: ms, ready: ready, chat: talk.id, open: { act(.open) }) { footing }
+        case .file(_, let name, let size, let ready):
+            VStack(alignment: .trailing, spacing: 2) {
+                Filed(letter: m, name: name, size: size, ready: ready, chat: talk.id).contentShape(.rect).onTapGesture { act(.open) }
+                footing
+            }
+        case .checklist(let list):
+            Points(letter: m, list: list, chat: talk.id, may: talk.reacts) { footing }
         default:
-            // shortcut: text and photos are opened here so far, of the rest the line tells what it is; the next step shows them.
+            // shortcut: text, photos, voices, files and lists are opened here so far, of the rest the line tells what it is; the next step shows them.
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Label(m.content.gist, systemImage: m.content.sign).font(.subheadline)
                 footing
@@ -542,15 +594,19 @@ private struct Bubble: View {
 }
 
 private extension Content {
+    /// A file that has come and can be taken out of here.
+    var kept: Bool {
+        switch self {
+        case .photo(_, _, _, true), .voice(_, _, true), .file(_, _, _, true): true
+        default: false
+        }
+    }
+
     var sign: String {
         switch self {
-        case .photo: "photo"
-        case .voice: "waveform"
         case .video: "film"
         case .circle: "video.circle"
-        case .file: "doc"
         case .spot, .place: "mappin.and.ellipse"
-        case .checklist: "checklist"
         case .sticker, .ownSticker, .pack: "face.smiling"
         default: "text.bubble"
         }
@@ -748,7 +804,8 @@ private struct Deeds: View {
             if veiled { deed("show_hidden", "eye") { act(.uncover) } }
             // What is hidden has to be uncovered first.
             if !veiled, case .text(let words, _, _, _) = letter.content { deed("copy", "doc.on.doc") { core.copy(words.text) } }
-            if !letter.once, case .photo(let blob, _, _, true) = letter.content { deed("to_phone", "square.and.arrow.down") { Task { await core.save(photo: blob) } } }
+            if case .checklist(let list) = letter.content { deed("copy", "doc.on.doc") { core.copy(list.lines) } }
+            if !letter.once, letter.content.kept { deed("to_phone", "square.and.arrow.down") { act(.save) } }
             if letter.outgoing, letter.fate == .waiting {
                 deed("cancel_sending", "xmark.circle") { core.tell { [id = talk.id, seq = letter.seq] in try $0.cancelSending(chat: id, seq: seq) } }
             }
@@ -782,7 +839,7 @@ private struct Pops: ViewModifier {
     @State private var here = false
     @Environment(\.accessibilityReduceMotion) private var still
 
-    func body(content: Content) -> some View {
+    func body(content: Self.Content) -> some View {
         content.scaleEffect(here || still ? 1 : 0).onAppear { withAnimation(.spring(duration: 0.45, bounce: 0.5).delay(Double(order) * 0.025)) { here = true } }
     }
 }
@@ -843,61 +900,116 @@ private struct Writer: View {
     let talk: Talk
     @Binding var reply: Letter?
     @Environment(Core.self) private var core
-    @State private var text = ""
+    @Environment(Player.self) private var player
+    @State private var words = Words(text: "", marks: [])
     /// No writing before the draft is loaded: it would land on top of the typed text.
     @State private var ready = false
     @State private var busy = false
-    @FocusState private var here: Bool
-    @Namespace private var space
+    @State private var here = false
+    @State private var listing = false
+
+    private var text: String { words.text }
+    private var take: Take? { core.studio.take.flatMap { $0.chat == talk.id ? $0 : nil } }
+    private var review: Review? { take == nil ? core.studio.reviews[talk.id] : nil }
+    /// The words are being written, and nothing else.
+    private var plain: Bool { take == nil && review == nil }
+    /// The button sends, whatever lies here.
+    private var sends: Bool { take?.locked ?? (review != nil || !text.isBlank) }
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(alignment: .bottom, spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let reply { replying(reply).transition(.move(edge: .bottom).combined(with: .opacity)) }
-                    HStack(alignment: .bottom, spacing: 0) {
-                        TextField(said("message"), text: $text, axis: .vertical)
-                            .lineLimit(1...6)
-                            .focused($here)
-                            .disabled(!ready)
-                            .writingToolsBehavior(.disabled)
-                            .padding(.leading, 18)
-                            .padding(.trailing, text.isEmpty ? 0 : 18)
-                            .padding(.vertical, 13)
-                            .accessibilityIdentifier("entry")
-                        // With text typed there is no clip: a miss on it would lead away from the message.
-                        Attach(talk: talk, shown: text.isEmpty, send: photo)
+        VStack(spacing: 8) {
+            ForEach(core.studio.makings.filter { $0.chat == talk.id }) { Preparing(making: $0) }
+            GlassEffectContainer(spacing: 10) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let reply { replying(reply).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        ZStack(alignment: .bottom) {
+                            // It stays under what is recorded: without it the keyboard would go, and the button from under the finger.
+                            entry.opacity(plain ? 1 : 0).allowsHitTesting(plain).accessibilityHidden(!plain)
+                            if let take {
+                                Recording(take: take, mayVanish: talk.vanishes) { end(.keep) }.transition(.opacity)
+                            } else if let review {
+                                Reviewing(review: review, chat: talk.id, mayVanish: talk.vanishes).transition(.opacity)
+                            }
+                        }
                     }
-                }
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
-                .glassEffectID("entry", in: space)
-                if !text.isBlank {
-                    Button(said("send"), systemImage: "arrow.up", action: send)
-                        .labelStyle(.iconOnly)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(Ink.onPrimary)
-                        .frame(width: 48, height: 48)
-                        .glassEffect(.regular.tint(Ink.primary).interactive(), in: .circle)
-                        .glassEffectID("send", in: space)
-                        .glassEffectTransition(.matchedGeometry)
-                        .accessibilityIdentifier("send")
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
+                    Trigger(
+                        sign: sends ? "arrow.up" : "mic.fill", label: said(sends ? "send" : take == nil ? "record_hands_free" : "send"), take: take, tap: tap,
+                        hold: plain && !sends ? { record() } : nil, release: { end($0) }, lock: { core.studio.take?.locked = true })
+                        .accessibilityIdentifier(sends ? "send" : "mic")
+                        .disabled(busy)
                 }
             }
         }
-        .animation(.leap, value: text.isBlank)
+        .animation(.leap, value: plain)
         .animation(.leap, value: text.isEmpty)
         .animation(.glide, value: reply?.seq)
-        .onChange(of: reply?.seq) { _, now in if now != nil { here = true } }
+        .animation(.leap, value: core.studio.makings.count)
+        .onChange(of: reply?.seq) { _, now in if now != nil, plain { here = true } }
+        // What is typed must not go into a field that nobody sees.
+        .onChange(of: plain || take?.locked == false) { _, now in if !now { here = false } }
         // Shown again after another page, it knows better than the database what has been typed.
         .task { if !ready { await load() } }
-        .onChange(of: text) { _, now in if ready { core.keepDraft(talk.id, Words(text: now, marks: [])) } }
+        .task { await core.studio.look(talk.id) }
+        .onChange(of: words) { _, now in if ready { core.keepDraft(talk.id, now) } }
+        .sheet(isPresented: $listing) {
+            ListPage(chat: talk.id) { list in
+                let to = reply?.seq
+                guard await core.send(talk.id, to: to, list) else { return false }
+                if reply?.seq == to { reply = nil }
+                return true
+            }
+        }
+    }
+
+    private var entry: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            Entry(words: $words, here: $here, enabled: ready)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty { Text(said("message")).foregroundStyle(Ink.faint).lineLimit(1).padding(Entry.inset).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+            // With text typed there is no clip: a miss on it would lead away from the message.
+            Attach(talk: talk, shown: text.isEmpty, send: photo, give: { gift in
+                core.studio.send(gift, talk.id, to: reply?.seq)
+                reply = nil
+            }, list: { listing = true })
+        }
+    }
+
+    private func tap() {
+        if take != nil { return end(.send) }
+        if review != nil {
+            let to = reply?.seq
+            player.stop()
+            Task { if await core.studio.send(talk.id, to: to), reply?.seq == to { reply = nil } }
+            return
+        }
+        if sends { send() } else { core.say(said("hold_voice")) }
+    }
+
+    /// Begins to record. The first time the system asks whether we may, and the finger has to come back.
+    private func record() -> Bool {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted:
+            player.stop()
+            return core.studio.record(talk.id)
+        case .undetermined: Task { if await !AVAudioApplication.requestRecordPermission() { core.say(said("no_mic")) } }
+        default: core.say(said("no_mic"))
+        }
+        return false
+    }
+
+    private func end(_ how: After) {
+        let to = reply?.seq
+        Task { if await core.studio.end(how, to: to), reply?.seq == to { reply = nil } }
     }
 
     private func load() async {
         // Not read: writing now would land on top of it.
         while !Task.isCancelled {
             if let draft = await core.draft(talk.id), !Task.isCancelled {
-                text = draft.text
+                words = draft
                 // The change above is no typing.
                 await Task.yield()
                 return ready = true
@@ -920,9 +1032,7 @@ private struct Writer: View {
     private func photo(_ file: Data, _ once: Bool) async -> Bool {
         let to = reply?.seq
         let done: Void? = await core.ask { [id = talk.id] s in
-            // The letter that is answered may be gone by now: no reason to lose the photo.
-            let to = try to.flatMap { try s.isHere(chat: id, seq: $0) ? $0 : nil }
-            try s.sendPhoto(chat: id, to: to, file: file, once: once)
+            try s.sendPhoto(chat: id, to: s.still(id, to), file: file, once: once)
         }
         if done != nil, reply?.seq == to { reply = nil }
         return done != nil
@@ -931,12 +1041,12 @@ private struct Writer: View {
     private func send() {
         guard !busy else { return }
         busy = true
-        let (now, to) = (text, reply?.seq)
+        let (now, to) = (words, reply?.seq)
         Task {
             // The field is cleared only when the message is in the database.
-            if await core.send(talk.id, to: to, Words(text: now, marks: [])) {
+            if await core.send(talk.id, to: to, now) {
                 if reply?.seq == to { reply = nil }
-                if text == now { text = "" }
+                if words == now { words = Words(text: "", marks: []) }
             }
             busy = false
         }

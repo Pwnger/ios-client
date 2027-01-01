@@ -341,7 +341,7 @@ private struct Erasing: ViewModifier {
         }
     }
 
-    func body(content: Content) -> some View {
+    func body(content: Self.Content) -> some View {
         let groups = ready && talk?.contact != nil ? shared?.groups ?? [] : []
         let more = groups.isEmpty ? "" : "\n\n\(said("shared_groups")): \(groups.joined(separator: ", "))"
         content

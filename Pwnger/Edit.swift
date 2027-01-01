@@ -298,21 +298,22 @@ struct Camera: UIViewControllerRepresentable {
     }
 }
 
-/// The clip in the entry: where a photo comes from.
+/// The clip in the entry: where a photo or a file comes from.
 struct Attach: View {
     let talk: Talk
     /// With text typed there is no clip: a miss on it would lead away from the message. What has been chosen still comes.
     let shown: Bool
     /// Takes the finished photo, and whether it is for one viewing.
     let send: (Data, Bool) async -> Bool
+    let give: (Gift) -> Void
+    let list: () -> Void
     @Environment(Core.self) private var core
     @State private var choosing = false
+    @State private var filing = false
     @State private var looking = false
     @State private var picked: PhotosPickerItem?
     @State private var chosen: Chosen?
     @State private var busy = false
-
-    private var mayVanish: Bool { if case .feed = talk.kind { false } else { true } }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -320,6 +321,8 @@ struct Attach: View {
                 Menu {
                     Button(said("gallery"), systemImage: "photo.on.rectangle") { choosing = true }
                     if Camera.here { Button(said("camera"), systemImage: "camera", action: look) }
+                    Button(said("file"), systemImage: "doc") { filing = true }
+                    if talk.vanishes { Button(said("checklist"), systemImage: "checklist", action: list) }
                 } label: {
                     Image(systemName: busy ? "ellipsis" : "paperclip").contentTransition(.symbolEffect(.replace)).font(.title3).foregroundStyle(Ink.faint).frame(width: 44, height: 48).contentShape(.rect)
                 }
@@ -331,6 +334,7 @@ struct Attach: View {
             }
         }
         .photosPicker(isPresented: $choosing, selection: $picked, matching: .images)
+        .modifier(Offer(chat: talk.id, open: $filing, send: give))
         // Together with the page: a cloud that answers late brings nothing into another chat.
         .task(id: picked) {
             guard let now = picked else { return }
@@ -346,7 +350,7 @@ struct Attach: View {
             }
             .ignoresSafeArea()
         }
-        .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: mayVanish, send: send) }
+        .fullScreenCover(item: $chosen) { EditPage(image: $0.image, mayVanish: talk.vanishes, send: send) }
     }
 
     /// The first time the system asks whether we may.
