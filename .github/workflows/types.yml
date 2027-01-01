@@ -1,0 +1,19 @@
+name: Types
+on: push
+permissions:
+  contents: read
+jobs:
+  types:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path); P=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer
+          FLAGS="-swift-version 6 -sdk $SDK -target arm64-apple-ios26.0-simulator -I include -warnings-as-errors -D DEBUG"
+          bad=0
+          xcrun swiftc -typecheck $FLAGS -module-name Pwnger Pwnger/*.swift Bridge/msgr.swift || bad=1
+          xcrun swiftc -typecheck $FLAGS -module-name PwngerUITests -F $P/Library/Frameworks -I $P/usr/lib PwngerUITests/*.swift Bridge/msgr.swift || bad=1
+          exit $bad

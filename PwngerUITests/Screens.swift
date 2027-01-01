@@ -1,0 +1,291 @@
+import XCTest
+
+private struct Lost: Error { let what: String }
+
+/// Walks through the whole app as a person does. The friend on the other side lives in the process of the test; the two meet on the
+/// network of the tests. TEST_RUNNER_TONGUE names the language, and every picture carries its name.
+@MainActor
+final class Screens: XCTestCase {
+    private let password = "correct horse battery"
+    private let app = XCUIApplication()
+    private var friend: Session!
+    private let tongue = ProcessInfo.processInfo.environment["TONGUE"] ?? "en"
+    private let folder = URL(filePath: "/tmp/pwnger-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+
+    /// The texts of the program, from its source: what is on the screen is looked for by them.
+    private static let texts: [String: Any] = {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Pwnger/Localizable.xcstrings")
+        let whole = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        return whole["strings"] as! [String: Any]
+    }()
+
+    private func said(_ key: String) -> String {
+        let entry = Self.texts[key] as! [String: Any]
+        let language = (entry["localizations"] as! [String: Any])[tongue] as! [String: Any]
+        return (language["stringUnit"] as! [String: Any])["value"] as! String
+    }
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        setenv("MSGR_LAB", folder.path(percentEncoded: false), 1)
+        friend = try Session.create(path: folder.appending(path: "friend").path(percentEncoded: false), password: password, words: nil)
+        app.launchEnvironment["MSGR_LAB"] = folder.path(percentEncoded: false)
+        app.launchEnvironment["PWNGER_FOLDER"] = folder.appending(path: "ours").path(percentEncoded: false)
+        app.launchArguments = ["-AppleLanguages", "(\(tongue))", "-AppleLocale", tongue == "ru" ? "ru_RU" : "en_US"]
+    }
+
+    override func tearDown() async throws {
+        friend.lock()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func shot(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "\(name)-\(tongue)"
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    @discardableResult
+    private func see(_ what: XCUIElement, _ line: UInt = #line) -> XCUIElement {
+        if !what.waitForExistence(timeout: 30) {
+            shot("lost")
+            XCTFail("not on the screen: \(what)\n\(app.debugDescription)", line: line)
+        }
+        return what
+    }
+
+    private func tap(_ key: String, _ line: UInt = #line) { see(app.buttons[said(key)].firstMatch, line).tap() }
+
+    private func type(_ text: String, into field: XCUIElement, _ line: UInt = #line) {
+        see(field, line).tap()
+        field.typeText(text)
+    }
+
+    /// Something that comes to the friend over the network.
+    private func until<T>(_ what: String, _ ready: () throws -> T?) throws -> T {
+        for _ in 0..<300 {
+            if let got = try ready() { return got }
+            RunLoop.current.run(until: .now + 0.1)
+        }
+        shot("lost")
+        throw Lost(what: what)
+    }
+
+    func testTheWholeWay() throws {
+        app.launch()
+
+        // The first start.
+        see(app.buttons[said("go_on")])
+        RunLoop.current.run(until: .now + 2)
+        shot("01-welcome")
+        tap("go_on")
+        see(app.buttons[said("accept_and_go")])
+        RunLoop.current.run(until: .now + 2)
+        shot("02-facts")
+        see(app.buttons[said("privacy_policy")]).tap()
+        see(app.buttons[said("close")]).tap()
+        see(button(said("asleep"))).tap()
+        RunLoop.current.run(until: .now + 2)
+        shot("03-asleep")
+        tap("accept_and_go")
+        type("Robin", into: app.textFields[said("your_name")])
+        shot("04-profile")
+        app.swipeDown()
+        tap("make_profile")
+        type(password, into: app.secureTextFields[said("password")])
+        type(password, into: app.secureTextFields[said("password_again")])
+        shot("05-password")
+        tap("create")
+        see(app.staticTexts[said("words_title")])
+        // The words themselves are random, and nobody will ever use these.
+        shot("06-words")
+        // The switch itself is at the end of the line.
+        see(app.switches[said("words_written")].firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        tap("go_on")
+        see(app.buttons["add"])
+        shot("07-empty")
+
+        // A friend gives a link.
+        let invitation = try friend.invite(name: "Robin")
+        app.open(URL(string: invitation.link)!)
+        type("Alice", into: app.textFields[said("contact_name")])
+        shot("08-open")
+        app.swipeDown()
+        tap("accept")
+        type(tongue == "ru" ? "Привет! Ты уже дома?" : "Hi! Are you home yet?", into: named("entry"))
+        shot("09-typing")
+        see(app.buttons["send"]).tap()
+        let first = try until("the first letter") { try friend.messages(chat: invitation.contact, limit: 10).last }
+        try friend.react(chat: invitation.contact, seq: first.seq, emoji: "👍")
+        try friend.sendText(
+            chat: invitation.contact, to: first.seq, words: Words(text: tongue == "ru" ? "Да, только вошла" : "Yes, just came in", marks: []))
+        let secret = tongue == "ru" ? "Код от двери: 4816" : "The code of the door: 4816"
+        let digits = Int32((secret as NSString).range(of: "4816").location)
+        try friend.sendText(
+            chat: invitation.contact, to: nil,
+            words: Words(text: secret, marks: [Mark(start: digits, end: digits + 4, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
+        let veiled = see(button(String(secret.prefix(8))))
+        RunLoop.current.run(until: .now + 1)
+        XCTAssertFalse(veiled.label.contains("4816"), "the hidden words are read aloud")
+        // Beside the hidden words nothing is uncovered.
+        veiled.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        XCTAssertFalse(veiled.label.contains("4816"), "a tap on the other words uncovered them")
+        shot("10-chat")
+        veiled.press(forDuration: 1)
+        see(app.buttons[said("reply")])
+        RunLoop.current.run(until: .now + 1)
+        shot("11-deeds")
+        tap("show_hidden")
+        RunLoop.current.run(until: .now + 1)
+        XCTAssertTrue(veiled.label.contains("4816"), "the hidden words stay hidden")
+        shot("12-uncovered")
+        veiled.swipeLeft()
+        see(app.buttons[said("no_reply")])
+        shot("13-reply")
+        tap("no_reply")
+        // Hidden from the first letter to the last: a tap on it uncovers it.
+        try friend.sendText(
+            chat: invitation.contact, to: nil,
+            words: Words(text: "31415926535", marks: [Mark(start: 0, end: 11, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
+        let whole = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alice: ' AND NOT label CONTAINS %@", String(secret.prefix(8)))).element(boundBy: 1)
+        see(whole).coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        see(button("31415926535"))
+        try photos(with: invitation.contact)
+
+        // Who it is.
+        see(app.buttons["top"]).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("14-about")
+        back()
+        back()
+
+        // The other pages.
+        see(app.buttons["beacon"])
+        shot("15-chats")
+        app.buttons["beacon"].tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("16-connection")
+        see(app.buttons["network_settings"]).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("17-network")
+        back()
+        see(app.buttons["settings"]).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("18-settings")
+        see(button(said("profile"))).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("19-profile")
+        back()
+        back()
+        back()
+        see(app.buttons["add"]).tap()
+        tap("invite")
+        RunLoop.current.run(until: .now + 1)
+        shot("20-invite")
+        back()
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        RunLoop.current.run(until: .now + 1)
+        shot("21-chats-dark")
+        see(button("Alice")).tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("22-chat-dark")
+    }
+
+    /// An evening over hills.
+    private func picture() -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1200), format: { $0.scale = 1; return $0 }(UIGraphicsImageRendererFormat())).jpegData(withCompressionQuality: 0.9) { canvas in
+            let colors = [UIColor(red: 0.16, green: 0.2, blue: 0.42, alpha: 1), .systemPink, .systemOrange].map(\.cgColor)
+            let sky = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: [0, 0.6, 1])!
+            canvas.cgContext.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: 900), options: .drawsAfterEndLocation)
+            UIColor(red: 1, green: 0.9, blue: 0.7, alpha: 1).setFill()
+            canvas.cgContext.fillEllipse(in: CGRect(x: 1050, y: 520, width: 200, height: 200))
+            for (n, top) in [700.0, 840, 980].enumerated() {
+                let hill = UIBezierPath()
+                hill.move(to: CGPoint(x: 0, y: 1200))
+                for x in stride(from: 0.0, through: 1600, by: 20) { hill.addLine(to: CGPoint(x: x, y: top + 70 * sin(x / 210 + Double(n) * 2))) }
+                hill.addLine(to: CGPoint(x: 1600, y: 1200))
+                UIColor(red: 0.16 - 0.05 * Double(n), green: 0.2 - 0.06 * Double(n), blue: 0.3 - 0.08 * Double(n), alpha: 1).setFill()
+                hill.fill()
+            }
+        }
+    }
+
+    private func photos(with chat: Int64) throws {
+        let photo = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alice: \(said("photo"))"))
+        try friend.sendPhoto(chat: chat, to: nil, file: picture(), once: false)
+        see(photo.firstMatch)
+        RunLoop.current.run(until: .now + 1)
+        shot("23-photo-in-chat")
+        photo.firstMatch.tap()
+        see(app.buttons[said("to_phone")])
+        RunLoop.current.run(until: .now + 1)
+        shot("24-photo")
+        app.doubleTap()
+        RunLoop.current.run(until: .now + 1)
+        tap("to_phone")
+        // The phone asks whether we may, and "no" comes first.
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        see(question).buttons.element(boundBy: 1).tap()
+        see(app.staticTexts[said("saved_open")])
+        back()
+
+        try friend.sendPhoto(chat: chat, to: nil, file: picture(), once: true)
+        _ = try until("the photo for one viewing") { photo.count == 2 ? true : nil }
+        RunLoop.current.run(until: .now + 1)
+        shot("25-once-in-chat")
+        photo.element(boundBy: 1).tap()
+        see(app.staticTexts[said("once_closing")])
+        RunLoop.current.run(until: .now + 1)
+        shot("26-once")
+        back()
+        see(app.buttons["attach"])
+
+        // The one that was saved a moment ago is the last one in the gallery.
+        app.buttons["attach"].tap()
+        tap("gallery")
+        let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'photo' OR label BEGINSWITH[c] 'фото'"))
+        see(all.firstMatch)
+        RunLoop.current.run(until: .now + 2)
+        shot("27-gallery")
+        all.element(boundBy: all.count - 1).tap()
+        see(named("send-photo"))
+        tap("draw")
+        let board = see(app.images[said("photo")].exists ? app.images[said("photo")] : named(said("photo")))
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 0.05, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        see(app.buttons[said("undo")])
+        shot("28-draw")
+        tap("turn")
+        tap("crop")
+        RunLoop.current.run(until: .now + 1)
+        let frame = see(named(said("crop_frame")))
+        frame.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).press(forDuration: 0.05, thenDragTo: frame.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)))
+        shot("29-crop")
+        tap("close")
+        tap("cancel")
+        tap("once")
+        see(app.staticTexts[said("once_about")])
+        shot("30-once-chosen")
+        named("send-photo").tap()
+        _ = try until("our photo") {
+            let last = try friend.messages(chat: chat, limit: 1).last
+            return if let last, last.once, case .photo(_, let width, let height, true) = last.content, width < height { last } else { nil }
+        }
+        see(app.buttons["attach"])
+        RunLoop.current.run(until: .now + 1)
+        shot("31-photo-sent")
+    }
+
+    /// Whatever is pressed like a button and says this among other things.
+    private func button(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+
+    private func named(_ name: String) -> XCUIElement { app.descendants(matching: .any)[name].firstMatch }
+
+    private func back() {
+        let bar = app.navigationBars.firstMatch
+        see(bar).buttons.element(boundBy: 0).tap()
+        RunLoop.current.run(until: .now + 0.6)
+    }
+}
