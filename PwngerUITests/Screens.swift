@@ -231,6 +231,7 @@ final class Screens: XCTestCase {
         try part("stories", chat: false) { try stories(of: friendly) }
         try part("pages", chat: false) { try pages() }
         try part("file", chat: false) { try file(from: friendly) }
+        try part("share", chat: false) { try share(with: friendly) }
     }
 
     private func tongues(with chat: Int64) throws {
@@ -357,6 +358,20 @@ final class Screens: XCTestCase {
         file.coordinate(withNormalizedOffset: side(0.2, 0.5)).tap()
         RunLoop.current.run(until: .now + 3)
         shot("38-saving")
+    }
+
+    /// Another program hands over a file of a kind that nobody else knows; here it is the system itself.
+    private func share(with chat: Int64) throws {
+        try again()
+        let file = folder.appending(path: "Route.track")
+        try Data(repeating: 7, count: 30_000).write(to: file)
+        XCUIDevice.shared.system.open(file)
+        try see(app.staticTexts[said("share_about")])
+        RunLoop.current.run(until: .now + 1)
+        shot("78-share")
+        try see(button("Alice")).tap()
+        try tap("send")
+        try last(chat, "the shared file") { if case .file = $0 { true } else { false } }
     }
 
     private func stickers(with chat: Int64) throws {

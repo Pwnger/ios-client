@@ -111,6 +111,10 @@ struct ChatPage: View {
         }
         // By the place and not by the last letter: that one may be taller than the screen.
         .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
+        // The system keeps a short chat at its end neither over the panel nor over the keyboard: it goes out of sight.
+        .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.contentInsets.bottom, height: $0.containerSize.height) } action: { _, _ in
+            if place.edge == .bottom { withAnimation(.smooth) { place.scrollTo(edge: .bottom) } }
+        }
         .scrollDismissesKeyboard(.interactively)
     }
 
