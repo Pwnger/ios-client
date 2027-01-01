@@ -1,0 +1,23 @@
+name: Lab
+on: push
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path); mkdir -p Lab.app shots
+          xcrun swiftc -parse-as-library -swift-version 6 -sdk $SDK -target arm64-apple-ios26.0-simulator -module-name Lab -o Lab.app/Lab Lab.swift
+          plutil -create xml1 Lab.app/Info.plist
+          for kv in CFBundleIdentifier:org.pwnger.lab CFBundleExecutable:Lab CFBundleName:Lab CFBundlePackageType:APPL CFBundleVersion:1 CFBundleShortVersionString:1 MinimumOSVersion:26.0; do plutil -insert ${kv%%:*} -string ${kv#*:} Lab.app/Info.plist; done
+          plutil -insert UILaunchScreen -dictionary Lab.app/Info.plist
+          codesign -s - Lab.app
+          xcrun simctl boot "iPhone 17 Pro"; xcrun simctl bootstatus "iPhone 17 Pro" >/dev/null; xcrun simctl install booted Lab.app
+          (xcrun simctl launch --console-pty booted org.pwnger.lab & P=$!; for i in $(seq 1 175); do sleep 1; [ $((i % 5)) = 0 ] && xcrun simctl io booted screenshot shots/$i.png >/dev/null 2>&1; done; kill $P) || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: shots, path: shots}
