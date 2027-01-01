@@ -23,6 +23,8 @@ final class Screens: XCTestCase {
     private var friend: Session!
     /// The film that our cameras have made.
     private var story = Data()
+    /// The last letter of ours that has been checked: the next one has to be another.
+    private var checked: Int64 = 0
     private let tongue = ProcessInfo.processInfo.environment["TONGUE"] ?? "en"
     private let folder = URL(filePath: "/tmp/pwnger-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
 
@@ -247,7 +249,6 @@ final class Screens: XCTestCase {
     }
 
     private func stickers(with chat: Int64) throws {
-        let sent = { [friend] in try friend!.messages(chat: chat, limit: 1).last?.content }
         named("panel").tap()
         RunLoop.current.run(until: .now + 1.5)
         shot("42-smiles")
@@ -257,7 +258,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 2)
         shot("43-stickers")
         first.tap()
-        _ = try until("our sticker") { if case .sticker = try sent() { true } else { nil } }
+        try last(chat, "our sticker") { if case .sticker = $0 { true } else { false } }
         // The only emoji in the field brings up what goes with it.
         named("panel").tap()
         let like = try XCTUnwrap(friend.matchingStickers(text: "👍").first).about
@@ -266,7 +267,8 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("44-suggested")
         fit.tap()
-        _ = try until("the one that was suggested") { if case .sticker(_, _, "👍") = try sent() { true } else { nil } }
+        try last(chat, "the one that was suggested") { if case .sticker(_, _, "👍") = $0 { true } else { false } }
+        XCTAssertFalse((named("entry").value as? String ?? "").contains("👍"), "what was typed has become a sticker")
 
         // A set from the friend, made of one of their own stickers.
         let dot = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: { $0.scale = 1; return $0 }(UIGraphicsImageRendererFormat())).pngData {
@@ -274,7 +276,7 @@ final class Screens: XCTestCase {
             $0.cgContext.fillEllipse(in: CGRect(x: 16, y: 16, width: 224, height: 224))
         }
         try friend.sendOwnSticker(chat: chat, to: nil, file: dot)
-        guard case .ownSticker(let blob, _, _, _, _) = try sent() else { return XCTFail("no sticker") }
+        guard case .ownSticker(let blob, _, _, _, _) = try friend.messages(chat: chat, limit: 1).last?.content else { return XCTFail("no sticker") }
         let raw = try pack("Dots", [("Dot", ["🔴"]), ("Point", ["📍"]), ("Ball", ["🏀"])], of: friend.readFile(blob: blob, at: 0, len: Int32(friend.fileSize(blob: blob))))
         try friend.sendSet(chat: chat, to: nil, pack: openPack(name: nil, file: raw))
         let set = see(button(said("pack_of").replacing("%1$@", with: "Dots")))
@@ -321,7 +323,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("40-new-list")
         named("send-list").tap()
-        _ = try until("our list") { if let last = try friend.messages(chat: chat, limit: 1).last, case .checklist(let list) = last.content, list.points.count == 3 { last } else { nil } }
+        try last(chat, "our list") { if case .checklist(let list) = $0 { list.points.count == 3 } else { false } }
 
         // A word is made bold in the menu that stands over it.
         let entry = see(named("entry"))
@@ -331,7 +333,7 @@ final class Screens: XCTestCase {
         shot("41-format")
         see(named(said("bold"))).tap()
         named("send").tap()
-        _ = try until("a bold word") { if let last = try friend.messages(chat: chat, limit: 1).last, case .text(let words, _, _, _) = last.content, words.marks.first?.bold == true { last } else { nil } }
+        try last(chat, "a bold word") { if case .text(let words, _, _, _) = $0 { words.marks.first?.bold == true } else { false } }
     }
 
     private func voices(with chat: Int64) throws {
@@ -365,7 +367,7 @@ final class Screens: XCTestCase {
         see(end).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.95)))
         shot("35-review")
         named("send").tap()
-        _ = try until("our voice") { if let last = try friend.messages(chat: chat, limit: 1).last, case .voice(_, _, true) = last.content { last } else { nil } }
+        try last(chat, "our voice") { if case .voice(_, _, true) = $0 { true } else { false } }
         // A finger that is lifted sends at once.
         let count = try friend.messages(chat: chat, limit: 100).count
         see(named("mic")).press(forDuration: 1.5)
@@ -374,9 +376,13 @@ final class Screens: XCTestCase {
         shot("36-voice-sent")
     }
 
-    /// What was sent last in the chat with the friend, once it is this.
-    private func last(_ chat: Int64, _ what: String, _ fits: (Content) -> Bool) throws -> Letter {
-        try until(what) { try friend.messages(chat: chat, limit: 1).last.flatMap { fits($0.content) ? $0 : nil } }
+    /// The next letter of ours, as the friend has it, once it is this.
+    @discardableResult private func last(_ chat: Int64, _ what: String, _ fits: (Content) -> Bool) throws -> Letter {
+        let letter = try until(what) {
+            try friend.messages(chat: chat, limit: 5).last { !$0.outgoing }.flatMap { $0.seq > checked && fits($0.content) ? $0 : nil }
+        }
+        checked = letter.seq
+        return letter
     }
 
     private func films(with chat: Int64) throws {
@@ -441,7 +447,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1.5)
         shot("57-send-video")
         go.tap()
-        _ = try last(chat, "our video") { if case .video(_, _, _, _, _, true) = $0 { true } else { false } }
+        try last(chat, "our video") { if case .video(_, _, _, _, _, true) = $0 { true } else { false } }
         RunLoop.current.run(until: .now + 1)
         shot("58-video-sent")
 
@@ -469,7 +475,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("68-locating")
         send.tap()
-        _ = try last(chat, "our place") { if case .spot = $0 { true } else { false } }
+        try last(chat, "our place") { if case .spot = $0 { true } else { false } }
         RunLoop.current.run(until: .now + 1)
         see(button("\(said("you")): \(said("spot"))")).tap()
         see(app.buttons["OpenStreetMap"])

@@ -719,7 +719,7 @@ struct CoreTests {
 }
 
 struct RowTests {
-    private func letter(_ seq: Int64, at minutes: Int64, mine: Bool = false, lasts: Int32 = 0, _ content: Content = .joined) -> Letter {
+    func letter(_ seq: Int64, at minutes: Int64, mine: Bool = false, lasts: Int32 = 0, _ content: Content = .joined) -> Letter {
         Letter(
             seq: seq, timeMs: minutes * 60_000, outgoing: mine, fate: mine ? .sent : .received, content: content, from: nil, people: 0, missed: 0,
             lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil)
