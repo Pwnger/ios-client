@@ -50,12 +50,7 @@ struct StartPage: View {
         } message: {
             Text(said("start_over_about"))
         }
-        .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing) {
-            Task {
-                await core.destroy()
-                change(nil)
-            }
-        }
+        .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing, then: erase)
     }
 
     private var form: some View {
@@ -67,28 +62,8 @@ struct StartPage: View {
                     Text(said(now.about)).foregroundStyle(Ink.faint)
                 }
                 .multilineTextAlignment(.center)
-                VStack(spacing: 12) {
-                    if now == .restore {
-                        // Nothing that learns from what is typed may see the words.
-                        TextField(said("words_field"), text: $words, axis: .vertical)
-                            .lineLimit(3...6)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.asciiCapable)
-                            .boxed()
-                    }
-                    Secret(said("password"), $password, $at, 0, done: now == .unlock ? submit : nil)
-                    if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
-                    if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
-                    Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
-                    if now == .restore {
-                        Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
-                        Papers()
-                    }
-                    if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
-                }
                 // A wrong password is visible without reading: the field shakes its head.
-                .keyframeAnimator(initialValue: 0.0, trigger: shake) { $0.offset(x: $1) } keyframes: { _ in
+                fields.keyframeAnimator(initialValue: 0.0, trigger: shake) { $0.offset(x: $1) } keyframes: { _ in
                     KeyframeTrack {
                         for x in [14.0, -12, 9, -6, 3, 0] { SpringKeyframe(x, duration: 0.07) }
                     }
@@ -102,6 +77,36 @@ struct StartPage: View {
         .scrollDismissesKeyboard(.interactively)
         .defaultScrollAnchor(.center)
         .animation(.glide, value: trouble)
+    }
+
+    private var fields: some View {
+        VStack(spacing: 12) {
+            if now == .restore {
+                // Nothing that learns from what is typed may see the words.
+                TextField(said("words_field"), text: $words, axis: .vertical)
+                    .lineLimit(3...6)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .boxed()
+            }
+            Secret(said("password"), $password, $at, 0, done: now == .unlock ? submit : nil)
+            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
+            if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
+            Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
+            if now == .restore {
+                Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
+                Papers()
+            }
+            if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } } }
+        }
+    }
+
+    private func erase() {
+        Task {
+            await core.destroy()
+            change(nil)
+        }
     }
 
     /// What was typed for one way is not carried over into another.
