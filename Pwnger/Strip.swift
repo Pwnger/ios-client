@@ -275,16 +275,18 @@ nonisolated private final class Opener {
     }
 }
 
+nonisolated private final class Answer<T>: @unchecked Sendable { var got: Result<T, any Error>? }
+
 /// Waits on a thread of ours for what the system does only by and by. Never on the main thread.
 nonisolated private func hold<T>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
-    final class Box: @unchecked Sendable { var answer: Result<T, any Error>? }
-    let (gate, box) = (DispatchSemaphore(value: 0), Box())
+    let (gate, answer) = (DispatchSemaphore(value: 0), Answer<T>())
     Task.detached(priority: .userInitiated) {
-        do { box.answer = .success(try await work()) } catch { box.answer = .failure(error) }
+        do { answer.got = .success(try await work()) } catch { answer.got = .failure(error) }
         gate.signal()
     }
     gate.wait()
-    return try box.answer?.get() ?? { throw Unread() }()
+    guard let got = answer.got else { throw Unread() }
+    return try got.get()
 }
 
 /// Reads a chosen film of any kind, its pictures and its sound each in their order. One thread at a time uses it.
@@ -324,10 +326,8 @@ nonisolated private final class Spool: @unchecked Sendable {
     }
 
     func sound() throws -> (data: Data, at: CMTime)? {
-        guard let sounds else { return nil }
-        return try hold { [self] in
-            _ = self
-            while let next = try await sounds.next() { if case .dataBuffer(let block) = next.content { return (Data(block), next.presentationTimeStamp) } }
+        try hold { [self] in
+            while let next = try await sounds?.next() { if case .dataBuffer(let block) = next.content { return (Data(block), next.presentationTimeStamp) } }
             return nil
         }
     }

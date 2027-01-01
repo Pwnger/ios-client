@@ -536,13 +536,13 @@ struct CoreTests {
         let circle = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAACVBMVEX////jAH/kAH+zjGRqAAAAAXRSTlMAQObYZgAAAPdJREFUaN7tmUsWgkAQA03d/9DqVkV+XcMbXmfjrosMinTyeLRaI5WEt16f9bP5VtTpdYzl6SUMtsi7+pOIzeMPHhT7ZF7+ERMckT1/BwFcArgEcAngEsAlgEtIASCygb8WwCWkCBDZwKKFlAEiG1iwADLBBqQUENnALws2IMgEZgeUn9Dn9whkCw1YA0QA5F4AkG9CA64H9O9g/XndT9PrAfp/8vyvLeVnlPu9/Pr7wfwrlL9l+nuyvun7WYWetvh5kZ946Zmdnzr6uamf/PrZtZ+++/2B34D4HY7fQg3o0XYgTvSZ1umMa2MH9MkjGvERnX5rZj0B4XArtQmF/yIAAAAASUVORK5CYII="))
         let away: Void? = await two.core.ask { [id = two.them] in try $0.sendOwnSticker(chat: id, to: nil, file: circle) }
         #expect(away != nil)
-        let own = try #require(try await two.ours().last)
+        let own = try #require(await two.ours().last)
         guard case .ownSticker(let blob, _, _, _, _) = own.content else { return #expect(Bool(false), "no sticker") }
         let stored = await two.core.ask { try $0.readFile(blob: blob, at: 0, len: Int32($0.fileSize(blob: blob))) }
         let picture = try #require(stored)
         let raw = pack("Dots", [("Dot", ["🔴"]), ("Point", ["🔴", "📍"])], of: picture)
         try two.friend.sendSet(chat: two.us, to: nil, pack: openPack(name: nil, file: raw))
-        let came = try await until("the set has come") { try await two.ours().last { if case .pack(_, "Dots", 2, true) = $0.content { true } else { false } } }
+        let came = try await until("the set has come") { await two.ours().last { if case .pack(_, "Dots", 2, true) = $0.content { true } else { false } } }
 
         let inside = await two.core.ask { [id = two.them] in try $0.setIn(chat: id, seq: came.seq) }
         let set = try #require(inside)

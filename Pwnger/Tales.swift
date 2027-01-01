@@ -174,6 +174,7 @@ private struct Tales: View {
     @State private var texts: [Data: String] = [:]
     /// The disk has refused these, and nothing comes by itself.
     @State private var refused: Set<Data> = []
+    @State private var width = 0.0
     @GestureState private var held = false
     @FocusState private var typing: Bool
 
@@ -217,7 +218,7 @@ private struct Tales: View {
         let state: Loading = refused.contains(tale.id) && tale.state == .no ? .failed : tale.state
         ZStack {
             scene(tale, state, play: !still)
-            Color.clear.contentShape(.rect).gesture(touch).allowsHitTesting(state != .failed)
+            Color.clear.contentShape(.rect).onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }.gesture(touch).allowsHitTesting(state != .failed)
                 .accessibilityElement()
                 .accessibilityLabel("\(said("stories_of", talk.title)), \(at + 1)/\(tales.count), \(tale.content.gist)")
                 .accessibilityAddTraits(.isButton)
@@ -246,9 +247,7 @@ private struct Tales: View {
     /// Held, the story waits. A tap goes on, and on the left third of the screen back.
     private var touch: some Gesture {
         LongPressGesture(minimumDuration: 0.25).sequenced(before: DragGesture(minimumDistance: 0)).updating($held) { now, held, _ in if case .second = now { held = true } }
-            .exclusively(before: SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
-                if typing { typing = false } else { go(tap.location.x < (UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds.width }.first ?? 0) / 3 ? -1 : 1) }
-            })
+            .exclusively(before: SpatialTapGesture().onEnded { tap in if typing { typing = false } else { go(tap.location.x < width / 3 ? -1 : 1) } })
     }
 
     @ViewBuilder private func scene(_ tale: Story, _ state: Loading, play: Bool) -> some View {
