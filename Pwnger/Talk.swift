@@ -140,6 +140,15 @@ extension Content {
         }
     }
 
+    /// The file that the letter brings, and whether it is here.
+    var file: (blob: Int64, ready: Bool)? {
+        switch self {
+        case .photo(let blob, _, _, let ready), .voice(let blob, _, let ready), .video(let blob, _, _, _, _, let ready), .circle(let blob, _, _, let ready),
+            .file(let blob, _, _, let ready): (blob, ready)
+        default: nil
+        }
+    }
+
     /// Something that has happened in the chat, not something somebody has written.
     var isEvent: Bool {
         switch self {

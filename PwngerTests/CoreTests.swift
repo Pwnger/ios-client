@@ -295,6 +295,117 @@ struct CoreTests {
         let card = try #require(await two.core.ask { try $0.card() })
         #expect(card.name == "Robin" && card.about == "On the road")
     }
+
+    /// A microphone that says this and then waits to be stopped, or is taken away by a call.
+    private func microphone(_ ms: Int64, call: Bool = false) -> @Sendable () async -> Hearing? {
+        {
+            let (pieces, into) = AsyncStream<Data>.makeStream()
+            let step = 100 * Sound.second / 1000
+            for at in 0..<ms / 100 {
+                into.yield(Data((0..<step / 2).flatMap { i in withUnsafeBytes(of: Int16(6000 * sin(Double(Int(at) * step / 2 + i) * 0.17)).littleEndian, Array.init) }))
+            }
+            if call { into.finish() }
+            return Hearing(pieces: pieces) { into.finish() }
+        }
+    }
+
+    @Test func aVoiceGoesWhenTheFingerIsLifted() async throws {
+        let two = try await Two.met()
+        let studio = two.core.studio
+        studio.listen = microphone(3000)
+        #expect(!studio.record(two.them), "nobody knows yet whether another one waits there")
+        await studio.look(two.them)
+        #expect(studio.record(two.them))
+        #expect(!studio.record(two.them), "there is one microphone")
+        try await until("it is heard") { studio.take?.ms == 3000 ? true : nil }
+        #expect(studio.take?.levels.allSatisfy { $0 > 0.3 && $0 < 0.5 } == true)
+        #expect(await studio.end(.send))
+        #expect(studio.take == nil && studio.reviews.isEmpty)
+        let came = try await until("the voice has come") { try two.theirs().last { if case .voice(_, _, true) = $0.content { true } else { false } } }
+        guard case .voice(let blob, let ms, _) = came.content else { return }
+        #expect(abs(ms - 3000) < 100)
+        #expect(abs(Sound.ms(try two.friend.voice(blob: blob)) - 3000) < 100)
+    }
+
+    @Test func aVoiceWaitsInTheChat() async throws {
+        let two = try await Two.met()
+        let studio = two.core.studio
+        await studio.look(two.them)
+        // A call takes the microphone away.
+        studio.listen = microphone(2000, call: true)
+        #expect(studio.record(two.them))
+        studio.take?.once = true
+        let review = try await until("it waits") { studio.take == nil ? studio.reviews[two.them] : nil }
+        #expect(review.once)
+        await review.load(two.core)
+        #expect(abs(review.ms - 2000) < 100 && review.bars.contains { $0 > 0.2 })
+        #expect(!studio.record(two.them), "a new one would take its place")
+
+        // At least half a second stays, whichever end is pulled.
+        review.begin(at: 0.9)
+        #expect(review.span.upperBound - review.span.lowerBound >= Take.shortest - 1)
+        review.begin(at: 0.25)
+        review.finish(at: 0.1)
+        #expect(review.span.upperBound - review.span.lowerBound >= Take.shortest - 1)
+        review.finish(at: 0.75)
+        studio.mark(two.them, once: false)
+        #expect(await studio.send(two.them, to: nil))
+        #expect(studio.reviews[two.them] == nil)
+        let came = try await until("the voice has come") { try two.theirs().last { if case .voice(_, _, true) = $0.content { true } else { false } } }
+        guard case .voice(_, let ms, _) = came.content else { return }
+        #expect(abs(ms - 1000) < 100)
+        #expect(!came.once)
+
+        // A touch is no recording, and what is thrown away does not come back.
+        studio.listen = microphone(200)
+        #expect(studio.record(two.them))
+        try await until("it is heard") { studio.take?.ms == 200 ? true : nil }
+        #expect(await !studio.end(.send))
+        #expect(studio.reviews[two.them] == nil)
+        // The screen is left in the middle.
+        studio.listen = microphone(1000)
+        #expect(studio.record(two.them))
+        try await until("it is heard") { studio.take?.ms == 1000 ? true : nil }
+        two.core.leave()
+        try await until("it waits") { studio.take == nil ? studio.reviews[two.them] : nil }
+        two.core.comeBack()
+        await studio.discard(two.them)
+        #expect(studio.reviews[two.them] == nil)
+    }
+
+    @Test func aFileGoesAsItIs() async throws {
+        let two = try await Two.met()
+        let studio = two.core.studio
+        let file = two.folder.appending(path: "Report.bin")
+        let raw = Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 9) })
+        try raw.write(to: file)
+        studio.send(Gift(name: "Report.bin", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)
+        studio.send(Gift(name: "Lost.bin", size: 1) { _ in throw Unread() }, two.them, to: nil)
+        studio.send(Gift(name: "Unwanted.bin", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)
+        studio.makings.last?.cancel()
+        try await until("all is done") { studio.makings.isEmpty ? true : nil }
+        #expect(two.core.notice == said("file_failed"))
+        let ours = await two.ours().filter { $0.content.file != nil }
+        #expect(ours.map(\.content.gist) == ["Report.bin"])
+        let (blob, _) = try #require(ours.first?.content.file)
+
+        // What is saved is the same file, and our open copy does not stay.
+        let lent = try #require(await two.core.lend(blob, as: "Report.bin"))
+        #expect(try Data(contentsOf: lent) == raw)
+        Core.takeBack()
+        #expect(!FileManager.default.fileExists(atPath: lent.path(percentEncoded: false)))
+    }
+
+    @Test func aVoiceIsAnOrdinaryFile() {
+        let raw = Data((0..<Sound.second).map { UInt8(truncatingIfNeeded: $0) })
+        let file = Sound.wav(raw)
+        #expect(file.count == 44 + raw.count && file.prefix(4) == Data("RIFF".utf8) && file.dropFirst(44) == raw)
+        #expect(file.dropFirst(24).prefix(4) == Data([0x80, 0x3E, 0, 0]))
+        #expect(Sound.part(raw, 250...500).count == Sound.second / 4)
+        #expect(Sound.part(raw, 900...2000).count == Sound.second / 10)
+        #expect(Sound.waves(Data()).allSatisfy { $0 == 0 })
+        #expect(Sound.loudness(Data([0, 0x80])) == 1)
+    }
 }
 
 struct RowTests {

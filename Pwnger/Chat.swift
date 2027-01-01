@@ -920,9 +920,7 @@ private struct Writer: View {
     private func photo(_ file: Data, _ once: Bool) async -> Bool {
         let to = reply?.seq
         let done: Void? = await core.ask { [id = talk.id] s in
-            // The letter that is answered may be gone by now: no reason to lose the photo.
-            let to = try to.flatMap { try s.isHere(chat: id, seq: $0) ? $0 : nil }
-            try s.sendPhoto(chat: id, to: to, file: file, once: once)
+            try s.sendPhoto(chat: id, to: s.still(id, to), file: file, once: once)
         }
         if done != nil, reply?.seq == to { reply = nil }
         return done != nil

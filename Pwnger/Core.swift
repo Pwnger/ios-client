@@ -10,8 +10,8 @@ enum Page: Hashable {
     case about(Int64)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
-    /// A letter for one viewing.
-    case once(Int64, seq: Int64)
+    /// A letter for one viewing, or for one hearing.
+    case once(Int64, seq: Int64, sound: Bool = false)
     case invite
     case open
     case newGroup
@@ -27,7 +27,7 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .photo(let id, _, _), .once(let id, _): id
+        case .chat(let id, _), .about(let id), .photo(let id, _, _), .once(let id, _, _): id
         default: nil
         }
     }
@@ -190,6 +190,9 @@ final class Core {
     }()
     /// The letter for one viewing that is open now, or is being opened.
     @ObservationIgnored private var viewing: (page: Page, sight: Sight, session: Session, blob: Int64?)?
+
+    /// What is being recorded or prepared for the chats.
+    @ObservationIgnored private(set) lazy var studio = Studio(self)
 
     private let folder: URL
     /// The database may think for seconds, and the threads that Swift shares between all tasks must not wait for it.
@@ -384,7 +387,7 @@ final class Core {
     private func text(of error: any Error) -> String {
         switch error as? Trouble {
         case .Said(let message), .Erased(let message): message
-        case nil: said("internal")
+        case nil: said(error is Unread ? "file_failed" : "internal")
         }
     }
 
@@ -482,6 +485,7 @@ final class Core {
         covered = true
         departures += 1
         hush()
+        studio.rest()
         guard session != nil, left == nil else { return }
         left = .now
         veil()
@@ -581,6 +585,7 @@ final class Core {
     /// Wipes the keys and everything shown from memory.
     private func lock(keepsCover: Bool) {
         guard let old = session else { return }
+        studio.close()
         let drafts = pending
         pending = [:]
         saving?.cancel()
@@ -628,7 +633,7 @@ final class Core {
 
     /// Opens the letter of this page, for the only time. The answer is its file, which nobody else can find any more.
     func view(_ page: Page) async -> Int64? {
-        guard case .once(let chat, let seq) = page, pages.last == page, !closed, let s = session else { return nil }
+        guard case .once(let chat, let seq, _) = page, pages.last == page, !closed, let s = session else { return nil }
         let sight = Sight()
         viewing = (page, sight, s, nil)
         let blob = await ask { s -> Int64? in

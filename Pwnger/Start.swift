@@ -28,7 +28,7 @@ struct StartPage: View {
         let first = now == .create
         VStack(spacing: 0) {
             // The last quarter is the password and then the words.
-            if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: (core.me.step > 0 || core.exists) && !core.entering ? back : nil) }
+            if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: (core.me.step > 0 || core.exists) && !core.entering ? { back() } : nil) }
             ZStack {
                 if first, core.me.step < Me.passwordStep {
                     Welcome(me: $core.me) { change(.restore) }
@@ -90,7 +90,7 @@ struct StartPage: View {
                     .keyboardType(.asciiCapable)
                     .boxed()
             }
-            Secret(said("password"), $password, $at, 0, done: now == .unlock ? submit : nil)
+            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil)
             if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
             if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
             Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
