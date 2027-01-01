@@ -51,7 +51,7 @@ struct LinkPage: View {
         .page(said("network"))
         .task {
             while !Task.isCancelled {
-                if let now = await core.ask({ $0.journal() }), now != journal { journal = now }
+                if let now = await core.ask({ Array($0.journal().reversed()) }), now != journal { journal = now }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -112,7 +112,7 @@ struct NetworkPage: View {
         .page(said("network_settings"))
         .task {
             guard net == nil else { return }
-            net = await core.ask { try $0.network() }
+            net = await core.inLine { try $0.network() }
             kept = net
         }
         // There is no button: leaving the page keeps the changes.
@@ -129,8 +129,12 @@ struct NetworkPage: View {
 
     private func save() {
         guard let new = net, new != kept else { return }
-        kept = new
-        Task { if await core.ask({ try $0.setNetwork(new: new) }) != nil { core.say(said("saved")) } }
+        Task {
+            let done: Void? = await core.inLine { try $0.setNetwork(new: new) }
+            guard done != nil else { return }
+            kept = new
+            core.say(said("saved"))
+        }
     }
 }
 
@@ -273,9 +277,10 @@ private struct Farewell: View {
         guard !busy, !password.isEmpty else { return }
         busy = true
         Task {
-            trouble = await core.ask(password) { try $0.checkPassword(password: $1) } ?? ""
+            let answer = await core.ask(password) { try $0.checkPassword(password: $1) }
             busy = false
-            guard trouble.isEmpty else { return }
+            if case .wrong(let what) = answer { trouble = what }
+            guard answer == .done else { return }
             dismiss()
             await core.destroy()
         }
@@ -294,7 +299,7 @@ struct ProfilePage: View {
         Form {
             Section { Text(said("profile_about")).foregroundStyle(Ink.faint).bare() }
             if let card {
-                Section { Portrait(photo: $photo, busy: $busy).bare() }
+                Section { Likeness(photo: photo, busy: $busy, change: change).bare() }
                 Section {
                     Limited(label: said("your_name"), text: $name, most: Int(longestName()))
                     Limited(label: said("about_yourself"), text: $about, most: Int(longestAbout()), wraps: true)
@@ -305,37 +310,40 @@ struct ProfilePage: View {
             }
         }
         .page(said("profile"))
-        .task { await read(all: true) }
-        .onChange(of: photo) { before, now in
-            // The one just read is no choice of the person.
-            guard let card, before != nil || card.photo == nil else { return }
-            if now != nil || card.photo != nil {
-                core.tell { try $0.setPhoto(file: now) }
-                Task { await read(all: false) }
-            }
+        .task {
+            guard card == nil, let now = await core.inLine({ try $0.card() }) else { return }
+            (name, about) = (now.name, now.about)
+            if let blob = now.photo?.blob, let image = await core.picture(blob, side: 512) { photo = UIImage(cgImage: image).jpegData(compressionQuality: 0.9) }
+            card = now
         }
     }
 
-    private func read(all: Bool) async {
-        guard let now = await core.ask({ try $0.card() }) else { return }
-        if all {
-            (name, about) = (now.name, now.about)
-            if let blob = now.photo?.blob, let image = await core.picture(blob, side: 512) { photo = UIImage(cgImage: image).jpegData(compressionQuality: 0.9) }
+    private func change(_ new: Data?) {
+        let old = photo
+        photo = new
+        Task {
+            let done: Void? = await core.inLine { try $0.setPhoto(file: new) }
+            // Not written: the contacts still see the former one.
+            if done == nil, photo == new { photo = old }
         }
-        card = now
     }
 
     private func save() {
         busy = true
         Task {
             // As it has been cleaned, that is how others see it.
-            let clean = await core.ask { [name, about] in
-                try $0.setName(text: name)
-                try $0.setAbout(text: about)
+            let (sent, told) = (name, about)
+            let clean = await core.inLine {
+                try $0.setName(text: sent)
+                try $0.setAbout(text: told)
                 return try $0.card()
             }
-            if let clean { (card, name, about) = (clean, clean.name, clean.about) }
             busy = false
+            guard let clean else { return }
+            card = clean
+            // What has been typed meanwhile stays.
+            if name == sent { name = clean.name }
+            if about == told { about = clean.about }
         }
     }
 }
@@ -367,9 +375,10 @@ struct PasswordPage: View {
         guard !busy, trouble.isEmpty else { return }
         busy = true
         Task {
-            trouble = await core.ask(old) { [new] in try $0.changePassword(old: $1, new: new) } ?? ""
+            let answer = await core.ask(old) { [new] in try $0.changePassword(old: $1, new: new) }
             busy = false
-            guard trouble.isEmpty else { return }
+            if case .wrong(let what) = answer { trouble = what }
+            guard answer == .done else { return }
             // The page may be left before the answer comes, and the person still has to know which password is right now.
             core.say(said("password_changed"))
             if core.pages.last == .password { core.pages.removeLast() }
@@ -414,9 +423,10 @@ struct DuressPage: View {
         guard !busy else { return }
         busy = true
         Task {
-            trouble = await core.ask(real) { try $0.setDuress(password: $1, duress: password) } ?? ""
+            let answer = await core.ask(real) { try $0.setDuress(password: $1, duress: password) }
             busy = false
-            guard trouble.isEmpty else { return }
+            if case .wrong(let what) = answer { trouble = what }
+            guard answer == .done else { return }
             core.say(said(password == nil ? "duress_removed" : "duress_set"))
             if core.pages.last == .duress { core.pages.removeLast() }
         }
@@ -455,10 +465,13 @@ struct WordsPage: View {
         guard !busy, !password.isEmpty else { return }
         busy = true
         Task {
-            let box = Box()
-            trouble = await core.ask(password) { box.words = try $0.words(password: $1) } ?? ""
-            if trouble.isEmpty { (words, password) = (box.words, "") }
+            let (box, before) = (Box(), core.departures)
+            let answer = await core.ask(password) { box.words = try $0.words(password: $1) }
             busy = false
+            if case .wrong(let what) = answer { trouble = what }
+            // Left meanwhile: whoever comes back may be somebody else.
+            guard answer == .done, before == core.departures, !core.closed else { return }
+            (words, password) = (box.words, "")
         }
     }
 

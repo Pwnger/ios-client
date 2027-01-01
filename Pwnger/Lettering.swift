@@ -12,21 +12,46 @@ struct Lettering: View {
     /// The room that the time takes at the end of the last line.
     let foot: Double
     let ink: Color
+    let uncover: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
     private var veiled: Bool { words.marks.contains(where: \.hidden) }
 
     var body: some View {
+        // Made once and not for every frame.
+        let text = pieces
         // Nothing moves without a reason: only what is hidden glimmers.
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !veiled || bare || still)) { time in
-            pieces.textRenderer(Veil(bare: bare ? 1 : 0, time: time.date.timeIntervalSinceReferenceDate, ink: ink))
+            text.textRenderer(Veil(bare: bare ? 1 : 0, time: time.date.timeIntervalSinceReferenceDate, ink: ink))
         }
         .animation(.easeOut(duration: 0.5), value: bare)
+        .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+            if veiled, !bare {
+                GeometryReader { room in Color.clear.contentShape(spots(layouts, room)).onTapGesture(perform: uncover) }
+            }
+        }
+    }
+
+    /// Where the hidden words stand: a tap on anything else uncovers nothing.
+    private func spots(_ layouts: Text.LayoutKey.Value, _ room: GeometryProxy) -> Path {
+        Path { path in
+            for text in layouts {
+                let corner = room[text.origin]
+                for line in text.layout {
+                    for run in line where run[Hidden.self] != nil { path.addRect(run.typographicBounds.rect.offsetBy(dx: corner.x, dy: corner.y)) }
+                }
+            }
+        }
+    }
+
+    /// Those that may be known of by now: an address among hidden words would tell them.
+    static func shown(_ links: [Address], _ words: Words, _ bare: Bool) -> [Address] {
+        bare ? links : links.filter { link in !words.marks.contains { $0.hidden && $0.start < link.end && link.start < $0.end } }
     }
 
     /// Joined one by one: only a text of its own can be marked as hidden.
     private var pieces: Text {
-        let whole = Self.styled(words, bare ? links : links.filter { link in !words.marks.contains { $0.hidden && $0.start < link.end && link.start < $0.end } })
+        let whole = Self.styled(words, Self.shown(links, words, bare))
         var text = Text(verbatim: "")
         for run in whole.runs[\.veil] {
             let piece = Text(AttributedString(whole[run.1]))
@@ -93,9 +118,11 @@ private struct Veil: TextRenderer {
                     context.draw(run)
                     continue
                 }
-                var words = context
-                words.opacity = bare
-                words.draw(run)
+                if bare > 0 {
+                    var words = context
+                    words.opacity = bare
+                    words.draw(run)
+                }
                 var grains = context
                 grains.opacity = 1 - bare
                 let place = run.typographicBounds.rect

@@ -42,8 +42,8 @@ extension Font {
 
 /// Words out of the catalogue. `tools/words.py` checks that every key is there in both languages.
 func said(_ key: String, _ values: any CVarArg...) -> String {
-    let text = Bundle.main.localizedString(forKey: key, value: nil, table: nil)
-    assert(text != key, "no words for \(key)")
+    let text = Bundle.main.localizedString(forKey: key, value: "?", table: nil)
+    assert(text != "?", "no words for \(key)")
     return values.isEmpty ? text : String(format: text, locale: .current, arguments: values)
 }
 

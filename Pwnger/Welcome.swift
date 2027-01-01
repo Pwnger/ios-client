@@ -105,7 +105,7 @@ enum Fact: Int, CaseIterable, Identifiable {
         }
     }
 
-    var scene: Scene {
+    var scene: Play {
         switch self {
         case .ads: noAds
         case .eyes: noEyes
@@ -285,7 +285,7 @@ private struct Introduce: View {
         Leaf {
             VStack(spacing: 12) {
                 Text(said("about_you")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).arrives(0)
-                Portrait(photo: $me.photo, busy: $busy).arrives(1)
+                Likeness(photo: me.photo, busy: $busy) { me.photo = $0 }.arrives(1)
                 Limited(label: said("your_name"), text: $me.name, most: Int(longestName())).arrives(2)
                 Limited(label: said("about_yourself"), text: $me.about, most: Int(longestAbout()), wraps: true).arrives(3)
                 Text(said("me_about")).font(.footnote).foregroundStyle(Ink.faint).arrives(4)
@@ -297,9 +297,10 @@ private struct Introduce: View {
 }
 
 /// Our own photo: a tap chooses another one.
-struct Portrait: View {
-    @Binding var photo: Data?
+struct Likeness: View {
+    let photo: Data?
     @Binding var busy: Bool
+    let change: (Data?) -> Void
     @State private var chosen: PhotosPickerItem?
     @Environment(Core.self) private var core
 
@@ -320,7 +321,7 @@ struct Portrait: View {
         .accessibilityLabel(said("choose_photo"))
         .overlay(alignment: .topTrailing) {
             if photo != nil {
-                Button(said("remove_photo"), systemImage: "xmark") { photo = nil }
+                Button(said("remove_photo"), systemImage: "xmark") { change(nil) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
@@ -328,14 +329,15 @@ struct Portrait: View {
             }
         }
         .animation(.leap, value: photo)
-        .onChange(of: chosen) { _, now in
-            guard let now else { return }
+        // Together with the page: a cloud that answers late must not undo what was chosen after it.
+        .task(id: chosen) {
+            guard let now = chosen else { return }
             busy = true
-            Task {
-                let raw = try? await now.loadTransferable(type: Data.self)
-                if let small = raw.flatMap(square) { photo = small } else { core.say(said("damaged")) }
-                (busy, chosen) = (false, nil)
-            }
+            let raw = try? await now.loadTransferable(type: Data.self)
+            busy = false
+            guard !Task.isCancelled else { return }
+            if let small = raw.flatMap(square) { change(small) } else { core.say(said("damaged")) }
+            chosen = nil
         }
     }
 }

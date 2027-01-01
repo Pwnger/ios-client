@@ -41,7 +41,7 @@
 
 ## Сборка
 
-Нужны Mac на Apple silicon, Xcode 27, [rustup](https://rustup.rs) и CMake.
+Нужны Mac на Apple silicon, Xcode 26, [rustup](https://rustup.rs) и CMake.
 
 ```sh
 git clone --recurse-submodules https://github.com/Pwnger/ios-client && cd ios-client
@@ -54,7 +54,7 @@ open Pwnger.xcodeproj
 ### Тесты
 
 ```sh
-xcodebuild test -project Pwnger.xcodeproj -scheme Pwnger -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+xcodebuild test -project Pwnger.xcodeproj -scheme Pwnger -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 Тесты идут на настоящем ядре и переписываются со вторым человеком. Один из них проходит по экранам и сохраняет снимок каждого.

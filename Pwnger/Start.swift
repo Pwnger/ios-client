@@ -1,12 +1,5 @@
 import SwiftUI
 
-private let shortest = 8
-
-/// What is wrong with a new password.
-func problem(_ password: String, _ again: String) -> String? {
-    password.unicodeScalars.count < shortest ? "password_short" : password != again ? "password_differs" : nil
-}
-
 /// Sign-in: a password, a new identity, or an old one by the 24 words.
 struct StartPage: View {
     private enum Way {
@@ -48,7 +41,14 @@ struct StartPage: View {
             .animation(.glide, value: core.me.step)
             .animation(.glide, value: way)
         }
-        .sure(said("start_over_title"), said("start_over_about"), said("delete_for_good"), $asked) { erasing = true }
+        .confirmationDialog(said("start_over_title"), isPresented: $asked, titleVisibility: .visible) {
+            // The core puts the old database aside by itself when the new one is made.
+            Button(said("keep_old")) { change(.restore) }
+            Button(said("delete_for_good"), role: .destructive) { erasing = true }
+            Button(said("cancel"), role: .cancel) {}
+        } message: {
+            Text(said("start_over_about"))
+        }
         .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing) {
             Task {
                 await core.destroy()

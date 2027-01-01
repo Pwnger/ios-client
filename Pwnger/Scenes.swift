@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// A small film of the first start: `t` goes from 0 to 1, and its last frame says the same as the whole. A field of 100 by 100.
-typealias Scene = (GraphicsContext, Double) -> Void
+typealias Play = @Sendable (GraphicsContext, Double) -> Void
 
 /// Plays a film once. The clock stands still when it is over, and with reduced motion only the last frame is shown.
 struct Film: View {
-    let scene: Scene
+    let scene: Play
     let since: Date
     static let seconds = 2.6
     @Environment(\.accessibilityReduceMotion) private var still
@@ -93,7 +93,7 @@ extension GraphicsContext {
 }
 
 /// Something bright falls over a conversation, is struck out and drops away.
-let noAds: Scene = { c, t in
+let noAds: Play = { c, t in
     for (i, r) in [(14.0, 24.0, 62.0, 40.0), (36, 46, 86, 62), (14, 68, 50, 82)].enumerated() {
         let grown = t.pop(Double(i) * 0.07, 0.25 + Double(i) * 0.07)
         c.about(at(i == 1 ? r.2 : r.0, r.3), scale: grown) { $0.card(i == 1 ? Ink.signal : Ink.primary, r.0, r.1, r.2, r.3, 8) }
@@ -113,7 +113,7 @@ let noAds: Scene = { c, t in
 }
 
 /// An eye looks about and closes.
-let noEyes: Scene = { c, t in
+let noEyes: Play = { c, t in
     let open = min(t.pop(0, 0.2), 1) * (1 - t.part(0.6, 0.82))
     let lower = Path { $0.move(to: at(12, 52)); $0.addQuadCurve(to: at(88, 52), control: at(50, 92)) }
     if open > 0.02 {
@@ -140,7 +140,7 @@ let noEyes: Scene = { c, t in
 }
 
 /// The lines of a questionnaire shrink to nothing, and a key is left.
-let noForms: Scene = { c, t in
+let noForms: Play = { c, t in
     for i in 0..<3 {
         let i = Double(i)
         let here = t.pop(i * 0.06, 0.2 + i * 0.06) * (1 - t.part(0.36 + i * 0.09, 0.52 + i * 0.09))
@@ -161,7 +161,7 @@ let noForms: Scene = { c, t in
 }
 
 /// Everybody hangs on one middle; it goes, and they hold on to each other.
-let noCentre: Scene = { c, t in
+let noCentre: Play = { c, t in
     let all = (0..<6).map { around(Double($0) * 60 - 90, 36) }
     let (left, joined) = (1 - t.part(0.38, 0.56), t.part(0.5, 0.85))
     for (i, one) in all.enumerated() {
@@ -178,7 +178,7 @@ let noCentre: Scene = { c, t in
 }
 
 /// A lock snaps shut, and two rings close around it: the classical cipher and the one that withstands a quantum computer.
-let strong: Scene = { c, t in
+let strong: Play = { c, t in
     let (here, shut) = (t.pop(0, 0.22), t.pop(0.3, 0.48))
     c.about(at(50, 55), scale: here) { c in
         let up = 44 - 11 * (1 - shut)
@@ -198,7 +198,7 @@ let strong: Scene = { c, t in
 }
 
 /// A letter goes from one stop to another and rests at each.
-let slow: Scene = { c, t in
+let slow: Play = { c, t in
     let stops = [at(8, 66), at(29, 32), at(50, 66), at(71, 32), at(92, 66)]
     c.line(Path { $0.addLines(stops) }, Ink.onWarmSoft.opacity(0.35), 2.5, dash: [1, 6])
     let legs = (0..<4).map { t.part(0.12 + Double($0) * 0.21, 0.28 + Double($0) * 0.21) }
@@ -216,7 +216,7 @@ let slow: Scene = { c, t in
 }
 
 /// A field of empty places, and a few of them light up around us.
-let few: Scene = { c, t in
+let few: Play = { c, t in
     func place(_ i: Int) -> CGPoint { at(14 + Double(i % 5) * 18, 14 + Double(i / 5) * 18) }
     for i in 0..<25 { c.dot(Ink.onWarmSoft.opacity(0.22), place(i), 3 * t.pop(Double(i) * 0.008, 0.15 + Double(i) * 0.008)) }
     for (i, one) in [6, 8, 16, 19].enumerated() {
@@ -229,7 +229,7 @@ let few: Scene = { c, t in
 }
 
 /// The phone stays in touch by itself, wave after wave, and its charge runs down.
-let hungry: Scene = { c, t in
+let hungry: Play = { c, t in
     let here = t.pop(0, 0.18)
     let left = 1 - 0.78 * t.part(0.2, 0.9)
     c.about(at(50, 62), scale: here) { c in
@@ -246,7 +246,7 @@ let hungry: Scene = { c, t in
 }
 
 /// A small letter gets one wrapping after another, and all of it goes up and down the wire.
-let heavy: Scene = { c, t in
+let heavy: Play = { c, t in
     for i in [2, 1, 0] {
         // The innermost has the colour of the ground: it is the gap inside the first wrapping.
         let from = i == 2 ? 0.48 : 0.26
@@ -269,7 +269,7 @@ let heavy: Scene = { c, t in
 }
 
 /// The phone is put aside, its screen goes dark, and the letters wait outside until it is picked up.
-let asleep: Scene = { c, t in
+let asleep: Play = { c, t in
     let (here, dark, wakes) = (t.pop(0, 0.18), t.part(0.24, 0.36), t.part(0.8, 0.92))
     let night = dark * (1 - wakes)
     c.about(at(64, 50), scale: here) { c in

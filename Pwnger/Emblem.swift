@@ -55,11 +55,12 @@ enum Mood { case resting, seeking, linked, blocked }
 struct Emblem: View {
     var mood = Mood.resting
     @State private var since = Date.now
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         // No endless motion without a reason: it lasts only while the connection is being sought.
-        TimelineView(.animation(paused: mood != .seeking)) { time in
-            let turn = mood == .seeking ? time.date.timeIntervalSince(since) / 14 * 360 : 0
+        TimelineView(.animation(paused: mood != .seeking || still)) { time in
+            let turn = mood == .seeking && !still ? time.date.timeIntervalSince(since) / 14 * 360 : 0
             GeometryReader { room in
                 let side = min(room.size.width, room.size.height)
                 ZStack {
@@ -103,13 +104,14 @@ struct Beacon: View {
     let mood: Mood
     /// Of the way into the network, 0 to 1, or nothing to show.
     let done: Double?
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         Emblem(mood: mood)
             .scaleEffect(0.76)
             .overlay {
                 if let done {
-                    TimelineView(.animation) { time in
+                    TimelineView(.animation(paused: still)) { time in
                         Ripple(done: done, phase: time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) * .pi)
                             .stroke(Ink.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                             .animation(.spring(duration: 1), value: done)

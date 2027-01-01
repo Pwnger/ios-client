@@ -6,12 +6,14 @@ private let portion: Int32 = 60
 /// A chat. `at` is the letter to open it at.
 struct ChatPage: View {
     let id: Int64
-    let at: Int64?
     @Environment(Core.self) private var core
     @State private var rows: [Row]?
     @State private var limit = portion
     @State private var place = ScrollPosition(idType: Int64.self, edge: .bottom)
+    /// The rows on the screen, and those of them whose letter itself is there: a row has a date above and reactions below.
     @State private var visible: Set<Int64> = []
+    @State private var bodies: Set<Int64> = []
+    @State private var atEnd = true
     @State private var read: Set<Int64> = []
     @State private var low: Int64?
     @State private var timer: Int32 = 0
@@ -23,12 +25,17 @@ struct ChatPage: View {
     @State private var deleting: Letter?
     @State private var reacting: Letter?
     @State private var lit: Int64?
+    /// The letter on the way to which we are. What is passed on the way has not been read.
+    @State private var aim: Int64?
     /// Letters whose hidden words have been uncovered, and long ones shown in full.
     @State private var bare: Set<Int64> = []
     @State private var whole: Set<Int64> = []
     @State private var leaving: URL?
 
-    private var atEnd: Bool { rows?.last.map { visible.contains($0.id) } ?? true }
+    init(id: Int64, at: Int64?) {
+        self.id = id
+        _aim = State(initialValue: at)
+    }
 
     var body: some View {
         if let talk = core.talks?.first(where: { $0.id == id }) {
@@ -43,8 +50,19 @@ struct ChatPage: View {
                 .task(id: limit) { await core.watch(id) { [id, limit] in try $0.messages(chat: id, limit: limit) } then: { take($0) } }
                 .task { await core.watch(id) { [id] in try $0.timer(chat: id) } then: { now in withAnimation(.leap) { timer = now } } }
                 .task { await core.watch(id) { [id] in try $0.pinned(chat: id) } then: { now in withAnimation(.glide) { pins = now } } }
-                .task { if let at { await aim(at) } }
-                .onChange(of: Watching(seen: visible, rows: rows, here: !core.covered && !core.hidden), initial: true) { report() }
+                .task(id: aim) { await reach() }
+                .task(id: lit) {
+                    guard lit != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                    withAnimation(.easeOut(duration: 0.6)) { lit = nil }
+                }
+                .task(id: reply?.seq) {
+                    guard let seq = reply?.seq else { return }
+                    // Its time may run out while the answer is being written.
+                    await core.watch(id) { [id] in try $0.isHere(chat: id, seq: seq) } then: { here in if !here, reply?.seq == seq { reply = nil } }
+                }
+                // Invited once more: that has a badge of its own.
+                .onChange(of: talk.standing) { (read, low) = ([], nil) }
+                .onChange(of: Watching(seen: seen, rows: rows, standing: talk.standing, here: here), initial: true) { report() }
         }
     }
 
@@ -64,11 +82,13 @@ struct ChatPage: View {
         }
         .defaultScrollAnchor(.bottom)
         .scrollPosition($place, anchor: .bottom)
-        .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.1) { now in
+        .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.05) { now in
             visible = Set(now)
             // Older ones are fetched before the person gets to the edge.
             if let rows, rows.count >= Int(limit), rows.prefix(10).contains(where: { visible.contains($0.id) }) { limit += portion }
         }
+        // By the place and not by the last letter: that one may be taller than the screen.
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height > $0.contentSize.height + $0.contentInsets.bottom - 40 } action: { _, now in atEnd = now }
         .scrollDismissesKeyboard(.interactively)
         .background(Ink.ground)
         .overlay { if rows?.isEmpty == true { Quietness(talk: talk).transition(.opacity) } }
@@ -85,7 +105,9 @@ struct ChatPage: View {
         }
         .animation(.leap, value: atEnd)
         .safeAreaBar(edge: .top) {
-            if let pin = pins.last { Pin(letter: pin, count: pins.count) { Task { await aim(pin.seq) } } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } } }
+            if let pin = pins.last {
+                Pin(letter: pin, count: pins.count, can: talk.reacts) { aim = pin.seq } off: { core.tell { [id] in try $0.pinLetter(chat: id, seq: pin.seq, on: false) } }
+            }
         }
         .safeAreaBar(edge: .bottom) { Bottom(talk: talk, reply: $reply) }
         .environment(\.openURL, OpenURLAction { url in
@@ -158,15 +180,16 @@ struct ChatPage: View {
             if m.content.isEvent {
                 let who = m.from ?? (m.outgoing ? said("you") : talk.title)
                 Button {
-                    if case .pinned(let seq, _) = m.content { Task { await aim(seq) } }
+                    if case .pinned(let seq, _) = m.content { aim = seq }
                 } label: {
                     Text("\(who): \(m.content.gist)").font(.caption.weight(.medium)).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
                 }
                 .buttonStyle(.plain)
+                .modifier(Seen(id: m.seq, all: $bodies))
                 .padding(.vertical, 8)
             } else {
                 Bubble(
-                    row: row, talk: talk, bare: bare.contains(m.seq), whole: whole.contains(m.seq),
+                    row: row, talk: talk, bodies: $bodies, bare: bare.contains(m.seq), whole: whole.contains(m.seq),
                     pinned: pins.contains { $0.seq == m.seq }, open: Binding { chosen == m.seq } set: { chosen = $0 ? m.seq : nil }
                 ) { deed in
                     switch deed {
@@ -175,7 +198,7 @@ struct ChatPage: View {
                     case .react: reacting = m
                     case .uncover: bare.insert(m.seq)
                     case .whole: withAnimation(.glide) { _ = whole.insert(m.seq) }
-                    case .original: if let quote = m.quote { Task { await aim(quote.seq) } }
+                    case .original: aim = m.quote?.seq
                     }
                 }
                 .padding(.top, row.first ? 10 : 3)
@@ -186,24 +209,34 @@ struct ChatPage: View {
     private func take(_ letters: [Letter]) {
         let new = Row.all(letters)
         guard let old = rows else { return rows = new }
+        // So many have come at once that what is being read would fall out of the page: a longer one is read first.
+        if !atEnd, new.count >= Int(limit), !visible.isEmpty, visible.isDisjoint(with: new.map(\.id)) { return limit *= 2 }
         // Only what comes while we watch moves. Our own letter is always gone to, another one only from the end of the chat.
         let end = old.last?.id ?? 0
         let ours = new.contains { $0.letter.outgoing && $0.id > end }
-        let follows = ours || atEnd
+        let follows = aim == nil && (ours || atEnd)
         withAnimation(.leap) { rows = new }
         if follows, new.last?.id != old.last?.id { withAnimation(.glide) { place.scrollTo(edge: .bottom) } }
     }
 
-    /// Shows a letter, however far above it is.
-    private func aim(_ seq: Int64) async {
-        guard let depth = await core.ask({ [id] in try $0.depth(chat: id, seq: seq) }), depth > 0 else { return core.say(said("no_original")) }
-        if depth > limit { limit = depth + portion }
-        // The rows come with the next reading.
-        for _ in 0..<50 where rows?.contains(where: { $0.id == seq }) != true { try? await Task.sleep(for: .milliseconds(40)) }
+    /// Shows the letter we aim at, however far above it is. Another aim takes the place of this one.
+    private func reach() async {
+        guard let seq = aim else { return }
+        while rows?.contains(where: { $0.id == seq }) != true {
+            let depth = await core.ask { [id] in try $0.isHere(chat: id, seq: seq) ? $0.depth(chat: id, seq: seq) : 0 }
+            guard !Task.isCancelled else { return }
+            guard let depth, depth > 0 else {
+                if depth != nil { core.say(said("no_original")) }
+                return aim = nil
+            }
+            if depth > limit { limit = depth + portion }
+            // It comes with the next reading, and that may take a while in a long chat.
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+        }
         withAnimation(.glide) { place.scrollTo(id: seq, anchor: .center) }
         withAnimation(.easeIn(duration: 0.3)) { lit = seq }
-        try? await Task.sleep(for: .seconds(1))
-        withAnimation(.easeOut(duration: 0.6)) { lit = nil }
+        guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
+        aim = nil
     }
 
     // MARK: What has been read
@@ -211,13 +244,17 @@ struct ChatPage: View {
     private struct Watching: Equatable {
         let seen: Set<Int64>
         let rows: [Row]?
+        let standing: String
         let here: Bool
     }
 
+    private var seen: Set<Int64> { visible.intersection(bodies) }
+    private var here: Bool { !core.closed && aim == nil }
+
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
-        guard let rows, !core.covered, !core.hidden, rows.news(visible, before: read, low: low) else { return }
-        let now = rows.filter { visible.contains($0.id) }.map(\.id)
+        guard here, let rows, rows.news(seen, before: read, low: low) else { return }
+        let now = rows.filter { seen.contains($0.id) }.map(\.id)
         let (end, last) = (now.last ?? 0, max(read.max() ?? 0, now.max() ?? 0))
         Task {
             guard await core.ask({ [id] in try $0.markRead(chat: id, seen: end, newest: last, shown: now) }) != nil else { return }
@@ -262,6 +299,7 @@ private struct Quietness: View {
 private struct Pin: View {
     let letter: Letter
     let count: Int
+    let can: Bool
     let go: () -> Void
     let off: () -> Void
     @State private var asked = false
@@ -279,7 +317,7 @@ private struct Pin: View {
                 }
             }
             .buttonStyle(.plain)
-            Button(said("unpin_letter"), systemImage: "xmark") { asked = true }.labelStyle(.iconOnly).foregroundStyle(Ink.faint)
+            if can { Button(said("unpin_letter"), systemImage: "xmark") { asked = true }.labelStyle(.iconOnly).foregroundStyle(Ink.faint) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -290,12 +328,25 @@ private struct Pin: View {
     }
 }
 
+/// Remembers that the letter itself is on the screen. The edge is small: a long letter is many screens high.
+private struct Seen: ViewModifier {
+    let id: Int64
+    @Binding var all: Set<Int64>
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollVisibilityChange(threshold: 0.05) { now in if now { all.insert(id) } else { all.remove(id) } }
+            .onDisappear { all.remove(id) }
+    }
+}
+
 /// What a person does with a letter.
 private enum Deed { case reply, delete, react, uncover, whole, original }
 
 private struct Bubble: View {
     let row: Row
     let talk: Talk
+    @Binding var bodies: Set<Int64>
     let bare: Bool
     let whole: Bool
     let pinned: Bool
@@ -304,6 +355,7 @@ private struct Bubble: View {
     @Environment(Core.self) private var core
     @State private var pulled = 0.0
     @State private var foot = 0.0
+    @Environment(\.openURL) private var go
 
     private static let edge = 56.0
 
@@ -331,15 +383,15 @@ private struct Bubble: View {
             Image(systemName: "arrowshape.turn.up.left.fill").foregroundStyle(Ink.primary).opacity(part).scaleEffect(part).accessibilityHidden(true)
         }
         .contentShape(.rect)
-        .gesture(Pull { by in
+        .gesture(Pull(on: talk.reacts) { by in
             let next = max(by * 0.7, -Self.edge * 1.3)
             // A click under the finger: it can be let go from here.
             if (pulled > -Self.edge) != (next > -Self.edge) { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
             pulled = next
-        } ended: {
-            if pulled <= -Self.edge { act(.reply) }
+        } ended: { whole in
+            if whole, pulled <= -Self.edge { act(.reply) }
             withAnimation(.leap) { pulled = 0 }
-        }, isEnabled: talk.reacts)
+        })
         .animation(.leap, value: m.reactions)
     }
 
@@ -359,15 +411,24 @@ private struct Bubble: View {
         .foregroundStyle(ink)
         .background(m.outgoing ? Ink.primarySoft : Ink.theirs, in: shape)
         .contentShape(shape)
-        .onTapGesture { if veiled { act(.uncover) } }
+        .modifier(Seen(id: m.seq, all: $bodies))
         .onLongPressGesture(minimumDuration: 0.3) { open = true }
         .sensoryFeedback(.impact, trigger: open) { _, now in now }
         .popover(isPresented: $open) { Deeds(letter: m, talk: talk, pinned: pinned, veiled: veiled, close: { open = false }, act: act).presentationCompactAdaptation(.popover) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: said("actions")) { open = true }
-        .accessibilityAction(named: said("reply")) { if talk.reacts { act(.reply) } }
+        .accessibilityActions {
+            Button(said("actions")) { open = true }
+            if talk.reacts { Button(said("reply")) { act(.reply) } }
+            if case .text(let words, let links, _, let short) = m.content {
+                if short != nil, !whole { Button(said("in_full")) { act(.whole) } }
+                ForEach(Lettering.shown(links, words, bare), id: \.start) { link in
+                    if let site = URL(string: link.address) { Button("\(said("open")): \(link.address)") { go(site) } }
+                }
+            }
+            if m.quote != nil { Button(said("to_original")) { act(.original) } }
+        }
     }
 
     private var veiled: Bool { if case .text(let words, _, _, _) = m.content { !bare && words.marks.contains(where: \.hidden) } else { false } }
@@ -375,7 +436,8 @@ private struct Bubble: View {
     private var spoken: String {
         let who = m.outgoing ? said("you") : m.from ?? talk.title
         let what = if bare, case .text(let words, _, _, _) = m.content { words.text } else { m.content.gist }
-        return "\(who): \(what), \(time)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
+        let quote = m.quote.map { "\(said("reply")), \($0.outgoing ? said("you") : $0.from ?? talk.title): \($0.content.gist). " } ?? ""
+        return "\(quote)\(who): \(what), \(time)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
     }
 
     private var time: String { Date(timeIntervalSince1970: Double(m.timeMs) / 1000).formatted(date: .omitted, time: .shortened) }
@@ -385,7 +447,7 @@ private struct Bubble: View {
         case .text(let words, let links, _, let short):
             let cut = whole ? nil : short
             ZStack(alignment: .bottomTrailing) {
-                Lettering(words: cut ?? words, links: links, bare: bare, foot: cut == nil ? foot + 8 : 0, ink: ink)
+                Lettering(words: cut ?? words, links: links, bare: bare, foot: cut == nil ? foot + 8 : 0, ink: ink) { act(.uncover) }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minWidth: foot, alignment: .leading)
                 if cut == nil { footing }
@@ -521,7 +583,7 @@ private struct Reactions: View {
     @Environment(Core.self) private var core
 
     var body: some View {
-        HStack(spacing: 4) {
+        Flow {
             ForEach(letter.reactions, id: \.emoji) { r in
                 Button { core.react(chat, letter, r.emoji) } label: {
                     HStack(spacing: 4) {
@@ -543,6 +605,30 @@ private struct Reactions: View {
     }
 }
 
+/// One after another, and what has no room goes to the next line. In a group there may be many.
+private struct Flow: Layout {
+    private static let gap = 4.0
+
+    private func places(_ room: Double, _ views: Subviews) -> (places: [CGPoint], size: CGSize) {
+        var (places, at, size, tall) = ([CGPoint](), CGPoint.zero, CGSize.zero, 0.0)
+        for view in views {
+            let own = view.sizeThatFits(.unspecified)
+            if at.x > 0, at.x + own.width > room { (at, tall) = (CGPoint(x: 0, y: at.y + tall + Self.gap), 0) }
+            places.append(at)
+            tall = max(tall, own.height)
+            size = CGSize(width: max(size.width, at.x + own.width), height: at.y + tall)
+            at.x += own.width + Self.gap
+        }
+        return (places, size)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { places(proposal.width ?? .infinity, subviews).size }
+
+    func placeSubviews(in room: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, at) in zip(subviews, places(room.width, subviews).places) { view.place(at: CGPoint(x: room.minX + at.x, y: room.minY + at.y), proposal: .unspecified) }
+    }
+}
+
 extension Core {
     func react(_ chat: Int64, _ m: Letter, _ emoji: String) {
         let mine = m.reactions.contains { $0.mine && $0.emoji == emoji }
@@ -561,6 +647,11 @@ private struct Deeds: View {
     @Environment(Core.self) private var core
 
     var body: some View {
+        // With large letters it is taller than the screen.
+        ScrollView { deeds }.scrollBounceBehavior(.basedOnSize).frame(width: 280)
+    }
+
+    private var deeds: some View {
         VStack(alignment: .leading, spacing: 0) {
             if talk.reacts {
                 ScrollView(.horizontal) {
@@ -596,13 +687,13 @@ private struct Deeds: View {
                 }
             }
             if veiled { deed("show_hidden", "eye") { act(.uncover) } }
-            if case .text(let words, _, _, _) = letter.content { deed("copy", "doc.on.doc") { core.copy(words.text) } }
+            // What is hidden has to be uncovered first.
+            if !veiled, case .text(let words, _, _, _) = letter.content { deed("copy", "doc.on.doc") { core.copy(words.text) } }
             if letter.outgoing, letter.fate == .waiting {
                 deed("cancel_sending", "xmark.circle") { core.tell { [id = talk.id, seq = letter.seq] in try $0.cancelSending(chat: id, seq: seq) } }
             }
             deed("delete_here", "trash", Ink.error) { act(.delete) }
         }
-        .frame(width: 280)
         .padding(.vertical, 4)
     }
 
@@ -629,18 +720,19 @@ private struct Deeds: View {
 private struct Pops: ViewModifier {
     let order: Int
     @State private var here = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     func body(content: Content) -> some View {
-        content.scaleEffect(here ? 1 : 0).onAppear { withAnimation(.spring(duration: 0.45, bounce: 0.5).delay(Double(order) * 0.025)) { here = true } }
+        content.scaleEffect(here || still ? 1 : 0).onAppear { withAnimation(.spring(duration: 0.45, bounce: 0.5).delay(Double(order) * 0.025)) { here = true } }
     }
 }
 
 /// A pull to the left, to answer. To the right the system itself goes back.
 private struct Pull: UIGestureRecognizerRepresentable {
+    let on: Bool
     let moved: (Double) -> Void
-    let ended: () -> Void
-
-    init(moved: @escaping (Double) -> Void, ended: @escaping () -> Void) { (self.moved, self.ended) = (moved, ended) }
+    /// Whether the finger was lifted. Anything else that ends the pull answers nothing.
+    let ended: (Bool) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -648,10 +740,15 @@ private struct Pull: UIGestureRecognizerRepresentable {
         return pan
     }
 
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { pan.isEnabled = on }
+
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
         switch pan.state {
         case .changed: moved(min(pan.translation(in: pan.view).x, 0))
-        case .ended, .cancelled, .failed: ended()
+        case .ended:
+            moved(min(pan.translation(in: pan.view).x, 0))
+            ended(true)
+        case .cancelled, .failed: ended(false)
         default: break
         }
     }
@@ -773,8 +870,18 @@ private struct Invited: View {
     let talk: Talk
     @Environment(Core.self) private var core
     @State private var me = ""
+    @State private var tall = 400.0
 
     var body: some View {
+        // Over the keyboard, or with large letters, there is less room than it needs.
+        ScrollView { form.onGeometryChange(for: Double.self) { $0.size.height } action: { tall = $0 } }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: tall)
+            .glassEffect(.regular, in: .rect(cornerRadius: 32, style: .continuous))
+            .task { if let own = await core.ask({ try $0.myName() }) ?? nil, me.isEmpty { me = own } }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(talk.standing).font(.title3.weight(.semibold))
             Text(said("accept_about")).font(.subheadline)
@@ -788,8 +895,6 @@ private struct Invited: View {
             .frame(maxWidth: .infinity)
         }
         .padding(20)
-        .glassEffect(.regular, in: .rect(cornerRadius: 32, style: .continuous))
-        .task { if let own = await core.ask({ try $0.myName() }) ?? nil, me.isEmpty { me = own } }
     }
 }
 

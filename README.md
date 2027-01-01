@@ -41,7 +41,7 @@ Ready clients: [Android](https://github.com/Pwnger/android-client), [Linux](http
 
 ## Build
 
-Needs a Mac with Apple silicon, Xcode 27, [rustup](https://rustup.rs) and CMake.
+Needs a Mac with Apple silicon, Xcode 26, [rustup](https://rustup.rs) and CMake.
 
 ```sh
 git clone --recurse-submodules https://github.com/Pwnger/ios-client && cd ios-client
@@ -54,7 +54,7 @@ For a phone take `tools/core.sh iphoneos` and your own signing team.
 ### Tests
 
 ```sh
-xcodebuild test -project Pwnger.xcodeproj -scheme Pwnger -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+xcodebuild test -project Pwnger.xcodeproj -scheme Pwnger -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 The tests run on the real core and exchange messages with a second person. One of them walks through the screens and keeps a picture of each.

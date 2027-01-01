@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreImage.CIFilterBuiltins
 import PhotosUI
 import SwiftUI
@@ -21,8 +22,9 @@ struct Cells: Equatable {
         // The system leaves a margin of its own around.
         let rows = (0..<height).filter { y in (0..<width).contains { bytes[y * width + $0] < 128 } }
         guard let top = rows.first, let bottom = rows.last else { return nil }
-        side = bottom - top + 1
+        let side = bottom - top + 1
         let margin = (width - side) / 2
+        self.side = side
         dark = (0..<side * side).map { bytes[(top + $0 / side) * width + margin + $0 % side] < 128 }
     }
 }
@@ -32,9 +34,10 @@ struct Code: View {
     let text: String
     @State private var cells: Cells?
     @State private var wave = 0.0
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        Wave(cells: cells, wave: wave)
+        Wave(cells: cells, wave: still ? 1 : wave)
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: 420)
             .background(.white, in: .rect(cornerRadius: 28, style: .continuous))
@@ -216,10 +219,16 @@ struct Finder: View {
     @State private var looking = false
     @State private var choosing = false
     @State private var chosen: PhotosPickerItem?
+    @Environment(Core.self) private var core
+
+    /// The first time the system asks whether we may.
+    private func look() {
+        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
+    }
 
     var body: some View {
         Menu {
-            if DataScannerViewController.isSupported { Button(said("camera"), systemImage: "camera") { looking = true } }
+            if DataScannerViewController.isSupported { Button(said("camera"), systemImage: "camera", action: look) }
             Button(said("gallery"), systemImage: "photo") { choosing = true }
         } label: {
             Label(said("camera_or_gallery"), systemImage: "qrcode.viewfinder")
@@ -240,7 +249,7 @@ struct Finder: View {
             NavigationStack {
                 Looking { code in
                     looking = false
-                    found(code, true)
+                    if let code { found(code, true) } else { core.say(said("no_camera")) }
                 }
                 .ignoresSafeArea()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(said("close"), systemImage: "xmark") { looking = false } } }
@@ -249,18 +258,25 @@ struct Finder: View {
     }
 }
 
-/// The camera that looks for a code. Nothing of what it sees is kept.
+/// The camera that looks for a code. Nothing of what it sees is kept. Without an answer: the camera has failed.
 private struct Looking: UIViewControllerRepresentable {
-    let found: (String) -> Void
+    let found: (String?) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
-        try? scanner.startScanning()
         return scanner
     }
 
-    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {}
+    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        guard !scanner.isScanning else { return }
+        do {
+            try scanner.startScanning()
+        } catch {
+            // Not while the page is being drawn.
+            Task { [eye = context.coordinator] in eye.end(nil) }
+        }
+    }
 
     static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Eye) { scanner.stopScanning() }
 
@@ -268,16 +284,23 @@ private struct Looking: UIViewControllerRepresentable {
 
     @MainActor
     final class Eye: NSObject, DataScannerViewControllerDelegate {
-        private var found: ((String) -> Void)?
+        private var found: ((String?) -> Void)?
 
-        init(found: @escaping (String) -> Void) { self.found = found }
+        init(found: @escaping (String?) -> Void) { self.found = found }
+
+        /// Once: the code stays in the frame.
+        func end(_ code: String?) {
+            found?(code)
+            found = nil
+        }
+
+        func dataScanner(_ scanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) { end(nil) }
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd new: [RecognizedItem], allItems: [RecognizedItem]) {
             for case .barcode(let code) in new {
                 // Other people's codes in the frame do not get in the way.
                 guard let text = code.payloadStringValue, text.hasPrefix("msgr") || !bridges(text: text).isEmpty else { continue }
-                found?(text)
-                found = nil
+                end(text)
             }
         }
     }

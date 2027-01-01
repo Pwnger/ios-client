@@ -57,7 +57,7 @@ struct HomePage: View {
         .sheet(item: $hiding) { Hiding(chat: $0.id) }
         .erasing($deleting)
         .task(id: [words, "\(opened)"]) { await search() }
-        .onChange(of: core.concealed) {
+        .onChange(of: [core.concealed, core.departures]) {
             (typed, opened, found, deleting) = ("", false, nil, nil)
         }
     }
@@ -138,6 +138,8 @@ struct HomePage: View {
     }
 
     private func search() async {
+        // Before the pause: whoever leaves during it has typed this before.
+        let veils = core.session?.veils() ?? 0
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { return }
         guard !words.isEmpty else {
@@ -145,7 +147,7 @@ struct HomePage: View {
             return
         }
         // Neither the answer nor its time shows whether there are hidden chats.
-        if await core.reveal(words) { opened = true }
+        if await core.reveal(words, veils: veils) { opened = true }
         await core.watch(nil) { [words] in try $0.search(words: words, chat: nil) } then: {
             found = $0
             // The whole database is read each time, and a file on its way is news many times a second.
@@ -308,7 +310,7 @@ private struct Hiding: View {
         // What has been compared is what hides the chat, whatever is typed meanwhile.
         let secret = password.trimmingCharacters(in: .whitespacesAndNewlines)
         let least = shortestHidden()
-        trouble = secret.unicodeScalars.count < least ? said("hidden_short", least) : password != again ? said("password_differs") : ""
+        trouble = secret.unicodeScalars.count < least ? said("hidden_short", least) : !same(password, again) ? said("password_differs") : ""
         guard trouble.isEmpty, !busy else { return }
         busy = true
         Task {
@@ -325,7 +327,10 @@ private struct Hiding: View {
 private struct Erasing: ViewModifier {
     @Binding var talk: Talk?
     @Environment(Core.self) private var core
-    @State private var shared: [String] = []
+    /// The groups we have in common with this contact: the question waits for them, for it is about them too.
+    @State private var shared: (contact: Int64, groups: [String])?
+
+    private var ready: Bool { talk?.contact.map { $0.id == shared?.contact } ?? (talk != nil) }
 
     private var words: (title: String, about: String) {
         switch talk?.kind {
@@ -336,14 +341,17 @@ private struct Erasing: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let more = shared.isEmpty ? "" : "\n\n\(said("shared_groups")): \(shared.joined(separator: ", "))"
+        let groups = ready && talk?.contact != nil ? shared?.groups ?? [] : []
+        let more = groups.isEmpty ? "" : "\n\n\(said("shared_groups")): \(groups.joined(separator: ", "))"
         content
-            .sure(said(words.title), said(words.about) + more, said("delete"), Binding { talk != nil } set: { if !$0 { talk = nil } }) {
+            .sure(said(words.title), said(words.about) + more, said("delete"), Binding { ready } set: { if !$0 { talk = nil } }) {
                 if let talk { core.erase(talk) }
             }
             .task(id: talk?.id) {
-                shared = []
-                if let id = talk?.contact?.id { shared = await core.ask { try $0.sharedGroups(contact: id) } ?? [] }
+                shared = nil
+                guard let id = talk?.contact?.id else { return }
+                let groups = await core.ask { try $0.sharedGroups(contact: id) } ?? []
+                if !Task.isCancelled { shared = (id, groups) }
             }
     }
 }

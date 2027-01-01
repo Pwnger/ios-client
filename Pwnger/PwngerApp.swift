@@ -13,7 +13,12 @@ struct PwngerApp: App {
 
 @MainActor
 final class Delegate: NSObject, UIApplicationDelegate {
+    #if DEBUG
+    /// The tests begin anew every time.
+    let core = ProcessInfo.processInfo.environment["PWNGER_FOLDER"].map { Core(folder: URL(filePath: $0, directoryHint: .isDirectory)) } ?? Core()
+    #else
     let core = Core()
+    #endif
     private lazy var shade = Shade(core)
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -41,7 +46,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
 
 /// A window above everything else, sheets and menus too: the cover for the pictures of the system and the lock of the messages.
 @MainActor
-private final class Shade {
+private final class Shade: NSObject {
     private let core: Core
     private var window: UIWindow?
 
@@ -50,24 +55,35 @@ private final class Shade {
     func watch() {
         let center = NotificationCenter.default
         // Not with the phase of the scene that SwiftUI tells: it comes a turn later, and the system may have taken its picture.
-        center.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated { self?.change(note.object) { $0.cover() } }
-        }
-        center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated { self?.change(note.object) { $0.leave() } }
-        }
-        center.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated { self?.change(note.object) { $0.comeBack() } }
-        }
+        center.addObserver(self, selector: #selector(cover), name: UIScene.willDeactivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(leave), name: UIScene.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(comeBack), name: UIScene.didActivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(part), name: UIScene.didDisconnectNotification, object: nil)
+    }
+
+    @objc private func cover(_ note: Notification) { change(note.object) { $0.cover() } }
+
+    @objc private func leave(_ note: Notification) {
+        // The keyboard would come back before the lock does, and the password would be typed into a letter.
+        if let scene = note.object as? UIWindowScene { scene.windows.forEach { $0.endEditing(true) } }
+        change(note.object) { $0.leave() }
+    }
+
+    @objc private func comeBack(_ note: Notification) { change(note.object) { $0.comeBack() } }
+
+    /// The system may take a scene away and bring another one while the program lives on.
+    @objc private func part(_ note: Notification) {
+        if window?.windowScene === note.object as? UIWindowScene { window = nil }
     }
 
     private func change(_ scene: Any?, _ what: (Core) -> Void) {
         what(core)
         guard let scene = scene as? UIWindowScene else { return }
-        if window == nil {
+        if window?.windowScene !== scene {
             let host = UIHostingController(rootView: Curtain().environment(core).tint(Ink.primary))
             host.view.backgroundColor = .clear
             let new = Veiling(windowScene: scene)
+            new.core = core
             new.rootViewController = host
             new.windowLevel = .alert + 1
             new.isHidden = false
@@ -78,11 +94,17 @@ private final class Shade {
     }
 }
 
-/// Lets the touches through where the curtain shows nothing.
+/// Lets the touches through while the curtain is open. Closed it takes all of them, and nothing under it can be read aloud.
 private final class Veiling: UIWindow {
+    weak var core: Core?
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        return hit === rootViewController?.view ? nil : hit
+        core?.closed == true ? super.hitTest(point, with: event) ?? self : nil
+    }
+
+    override var accessibilityViewIsModal: Bool {
+        get { core?.closed == true }
+        set {}
     }
 }
 
@@ -95,20 +117,20 @@ struct Curtain: View {
     @State private var trouble = ""
     @State private var busy = false
 
-    private var taken: Bool { captured && core.settings.noShots && core.session != nil }
-
     var body: some View {
         ZStack {
-            if core.covered || core.hidden || taken {
+            if core.closed {
                 Ink.ground.ignoresSafeArea()
                 VStack(spacing: 20) {
                     Emblem(mood: busy ? .seeking : .resting).frame(width: 168)
-                    if core.hidden, !core.covered {
+                    // The one who records would see the password too.
+                    if core.covered {
+                    } else if core.taken {
+                        Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
+                    } else if core.hidden {
                         Secret(said("password"), $password, done: open)
                         if !trouble.isEmpty { Wrong(trouble) }
                         Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
-                    } else if taken, !core.covered {
-                        Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
                     }
                 }
                 .frame(maxWidth: 420)
@@ -116,8 +138,9 @@ struct Curtain: View {
             }
         }
         // It comes at once and goes softly.
-        .animation(core.covered || core.hidden || taken ? nil : .glide, value: core.covered)
+        .animation(core.closed ? nil : .glide, value: core.closed)
         .onChange(of: core.covered) { (password, trouble) = ("", "") }
+        .onChange(of: captured, initial: true) { core.captured = captured }
     }
 
     private func open() {

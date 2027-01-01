@@ -5,7 +5,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 here=$PWD
-case ${1:-iphonesimulator} in
+platform=${1:-iphonesimulator}
+case $platform in
 iphonesimulator) target=aarch64-apple-ios-sim features=testnet ;;
 iphoneos) target=aarch64-apple-ios features= ;;
 *) sed -n '2,4s/^# //p' "$0" && exit 1 ;;
@@ -14,8 +15,8 @@ export IPHONEOS_DEPLOYMENT_TARGET=$(sed -n 's/^IPHONEOS_DEPLOYMENT_TARGET = //p'
 cd core
 rustup target add "$target"
 cargo rustc --locked --release -p msgr-bridge --lib --crate-type staticlib --target "$target" ${features:+--features $features}
-mkdir -p "$here/build/$1" "$here/build/include"
-cp "target/$target/release/libmsgr.a" "$here/build/$1/"
+mkdir -p "$here/build/$platform" "$here/build/include"
+cp "target/$target/release/libmsgr.a" "$here/build/$platform/"
 cargo run --locked -q -p msgr-bridge --features uniffi/cli --bin uniffi-bindgen -- generate --language swift --out-dir "$here/build/swift" "target/$target/release/libmsgr.a"
 mkdir -p "$here/Bridge"
 mv "$here/build/swift/msgr.swift" "$here/Bridge/"

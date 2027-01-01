@@ -31,6 +31,7 @@ final class Screens: XCTestCase {
         setenv("MSGR_LAB", folder.path(percentEncoded: false), 1)
         friend = try Session.create(path: folder.appending(path: "friend").path(percentEncoded: false), password: password, words: nil)
         app.launchEnvironment["MSGR_LAB"] = folder.path(percentEncoded: false)
+        app.launchEnvironment["PWNGER_FOLDER"] = folder.appending(path: "ours").path(percentEncoded: false)
         app.launchArguments = ["-AppleLanguages", "(\(tongue))", "-AppleLocale", tongue == "ru" ? "ru_RU" : "en_US"]
     }
 
@@ -127,6 +128,10 @@ final class Screens: XCTestCase {
             words: Words(text: secret, marks: [Mark(start: digits, end: digits + 4, bold: false, italic: false, underline: false, strike: false, hidden: true)]))
         let veiled = see(button(String(secret.prefix(8))))
         RunLoop.current.run(until: .now + 1)
+        XCTAssertFalse(veiled.label.contains("4816"), "the hidden words are read aloud")
+        // Beside the hidden words nothing is uncovered.
+        veiled.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        XCTAssertFalse(veiled.label.contains("4816"), "a tap on the other words uncovered them")
         shot("10-chat")
         veiled.press(forDuration: 1)
         see(app.buttons[said("reply")])
@@ -134,6 +139,7 @@ final class Screens: XCTestCase {
         shot("11-deeds")
         tap("show_hidden")
         RunLoop.current.run(until: .now + 1)
+        XCTAssertTrue(veiled.label.contains("4816"), "the hidden words stay hidden")
         shot("12-uncovered")
         veiled.swipeLeft()
         see(app.buttons[said("no_reply")])

@@ -45,6 +45,8 @@ private final class Two {
         return two
     }
 
+    /// How many times the hidden chats have been hidden by now.
+    var veils: UInt64 { core.session?.veils() ?? 0 }
     var talk: Talk? { core.talks?.first { $0.id == them } }
     func ours() async -> [Letter] { await core.ask { [them] in try $0.messages(chat: them, limit: 50) } ?? [] }
     func theirs() throws -> [Letter] { try friend.messages(chat: us, limit: 50) }
@@ -70,7 +72,7 @@ struct CoreTests {
         #expect(await two.core.send(two.them, to: nil, words("Hello")))
         let came = try await until("our letter has come") { try two.theirs().first { $0.content.gist == "Hello" } }
         try await until("it is delivered") { await two.ours().first { $0.fate == .delivered } }
-        #expect(two.talk?.last?.summary == "\(said("you")): Hello")
+        try await until("the list shows it") { two.talk?.last?.summary == "\(said("you")): Hello" ? true : nil }
 
         try two.friend.react(chat: two.us, seq: came.seq, emoji: "👍")
         try two.friend.sendText(chat: two.us, to: came.seq, words: words("And to you"))
@@ -102,15 +104,15 @@ struct CoreTests {
         let two = try await Two.met()
         #expect(await two.core.hide(two.them, "swordfish"))
         try await until("the chat is hidden") { two.core.talks?.isEmpty == true ? true : nil }
-        #expect(await two.core.reveal("other") == false)
-        #expect(await two.core.reveal("swordfish"))
+        #expect(await two.core.reveal("other", veils: two.veils) == false)
+        #expect(await two.core.reveal("swordfish", veils: two.veils))
         try await until("the chat is back") { two.talk }
         two.core.visit(two.them)
 
         two.core.leave()
         #expect(two.core.covered && two.core.pages.isEmpty)
         #expect(two.core.talks?.isEmpty == true)
-        #expect(await two.core.reveal("swordfish") == false)
+        #expect(await two.core.reveal("swordfish", veils: two.veils) == false)
         two.core.comeBack()
         #expect(!two.core.covered && !two.core.hidden)
     }
@@ -128,9 +130,54 @@ struct CoreTests {
         #expect(!two.core.hidden)
     }
 
+    /// The program is left while the password is still being checked.
+    @Test func leavingIsStrongerThanAnEarlierPassword() async throws {
+        let two = try await Two.met()
+        two.core.settings.askAfter = 0
+        defer { two.core.settings.askAfter = -1 }
+        two.core.leave()
+        two.core.comeBack()
+        async let late = two.core.uncover(password)
+        await Task.yield()
+        two.core.leave()
+        #expect(await late == nil)
+        two.core.comeBack()
+        #expect(two.core.hidden && two.core.closed)
+    }
+
+    /// Nothing is seen while the screen is being recorded, and the core does not take the chat for an open one.
+    @Test func aRecordedScreenIsClosed() throws {
+        let two = try Two()
+        #expect(!two.core.closed)
+        two.core.captured = true
+        #expect(two.core.closed && two.core.taken)
+        two.core.settings.noShots = false
+        defer { two.core.settings.noShots = true }
+        #expect(!two.core.closed)
+    }
+
+    @Test func theSameLetterMayBeWrittenInTwoWays() {
+        #expect("\u{e9}" == "e\u{301}" && !same("\u{e9}", "e\u{301}"))
+        #expect(problem("caf\u{e9}-long", "cafe\u{301}-long") == "password_differs")
+    }
+
+    /// The last of three drafts reads like the first one.
+    @Test func theLastDraftStays() async throws {
+        let two = try await Two.met()
+        for text in ["A", "B", "A"] { two.core.keepDraft(two.them, words(text)) }
+        two.core.leave()
+        two.core.comeBack()
+        two.core.keepDraft(two.them, words("B"))
+        two.core.leave()
+        two.core.keepDraft(two.them, words("A"))
+        two.core.lock()
+        try await until("it opens") { await two.core.unlock(password) == nil ? true : nil }
+        #expect(await two.core.draft(two.them)?.text == "A")
+    }
+
     @Test func thePasswordOfDuressErasesEverything() async throws {
         let two = try await Two.met()
-        #expect(await two.core.ask(password) { try $0.setDuress(password: $1, duress: "under duress") } == nil)
+        #expect(await two.core.ask(password) { try $0.setDuress(password: $1, duress: "under duress") } == .done)
         two.core.settings.askAfter = 0
         defer { two.core.settings.askAfter = -1 }
         two.core.leave()

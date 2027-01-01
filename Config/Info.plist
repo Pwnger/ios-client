@@ -30,7 +30,6 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>msgr</string>
-				<string>msgrbox</string>
 				<string>msgrch</string>
 			</array>
 		</dict>

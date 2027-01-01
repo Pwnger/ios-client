@@ -2740,6 +2740,23 @@
         }
       }
     },
+    "keep_old" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the old database"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить старую базу"
+          }
+        }
+      }
+    },
     "language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3571,6 +3588,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В приложении нет ни рекламы, ни места для неё."
+          }
+        }
+      }
+    },
+    "no_camera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera is unavailable"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Камера недоступна"
           }
         }
       }
@@ -5271,6 +5305,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "К последним сообщениям"
+          }
+        }
+      }
+    },
+    "to_original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to the original message"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "К исходному сообщению"
           }
         }
       }

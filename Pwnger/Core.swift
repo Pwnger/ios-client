@@ -93,9 +93,9 @@ private final class Ear: Listener {
     }
 
     func take() -> News {
-        heard.withLock {
-            defer { $0 = News() }
-            return $0
+        heard.withLock { news in
+            defer { news = News() }
+            return news
         }
     }
 }
@@ -122,6 +122,11 @@ final class Core {
     private(set) var hidden = false
     /// The program is not the one in front: nothing of it may get into the pictures of the system.
     private(set) var covered = false
+    /// The screen is being recorded or sent to another one. The curtain knows it from the system.
+    var captured = false { didSet { look() } }
+    /// Nothing of the messages can be seen now, whatever it is that hides them.
+    var closed: Bool { covered || hidden || taken }
+    var taken: Bool { captured && settings.noShots }
     /// What was typed on the first pages.
     var me = Me()
     /// The words of a just created identity: they are shown once.
@@ -136,6 +141,8 @@ final class Core {
     private(set) var exists = false
     /// How many times there was something to hide, or a chat was hidden: what was counted before is wrong now.
     private(set) var concealed = 0
+    /// How many times the program has left the screen: what was asked for before must not show up after.
+    private(set) var departures = 0
 
     /// Asks the system for time to finish what was begun. The answer gives it back.
     @ObservationIgnored var grace: (@escaping @MainActor () -> Void) -> @MainActor () -> Void = { _ in {} }
@@ -145,8 +152,11 @@ final class Core {
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var saying: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
-    /// Unfinished text that is not in the database yet.
-    @ObservationIgnored private var pending: [Int64: Words] = [:]
+    /// Unfinished text that is not in the database yet, and which one in turn it is: the same words may be typed twice.
+    @ObservationIgnored private var pending: [Int64: (words: Words, turn: Int)] = [:]
+    @ObservationIgnored private var turns = 0
+    /// The chat that the core knows to be before the eyes of the person.
+    @ObservationIgnored private var looked: Int64?
     /// The last reading of the chats failed, or something was taken out of it: the next one reads all of them.
     @ObservationIgnored private var missed = false
     @ObservationIgnored private var left: ContinuousClock.Instant?
@@ -263,11 +273,12 @@ final class Core {
         let whole = missed || talks == nil || chats.contains(Self.every)
         let known = whole ? [:] : Dictionary(uniqueKeysWithValues: (talks ?? []).filter { !chats.contains($0.id) }.map { ($0.id, $0) })
         let all = await ask { try Self.read($0, known) }
-        // The screen was left while we were reading: what was read may hold what is hidden by now.
-        guard before == concealed, let all else {
+        guard let all else {
             missed = true
             return
         }
+        // The screen was left while we were reading, or a chat was hidden: what was read may hold what is hidden by now.
+        guard before == concealed else { return await refresh([Self.every]) }
         let gone = Set((talks ?? []).map(\.id)).subtracting(all.map(\.id))
         // The name of whoever has gone may stand in the chats that were not read again.
         missed = !whole && !gone.isEmpty
@@ -317,19 +328,24 @@ final class Core {
     /// The same when no answer is needed.
     func tell(_ work: @escaping @Sendable (Session) throws -> Void) { Task { _ = await ask(work) } }
 
-    /// The same with a password just typed. If it is that of duress, the app goes on with it as after a login.
-    /// Returns what is wrong.
-    func ask(_ password: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> String? {
-        guard let s = session else { return nil }
+    /// What has become of a question with a password.
+    enum Answer: Equatable { case done, wrong(String), over }
+
+    /// The same with a password just typed. If it is that of duress, the app goes on with it as after a login, and whoever has
+    /// asked has nothing more to do.
+    func ask(_ password: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Answer {
+        guard let s = session else { return .over }
         let done = await off(desk) { try work(s, password) }
-        guard session === s else { return nil }
-        guard case .failure(let error) = done else { return nil }
-        guard case Trouble.Erased = error else { return text(of: error) }
+        guard session === s else { return .over }
+        guard case .failure(let error) = done else { return .done }
+        guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
+        let before = departures
         lock(keepsCover: hidden)
-        let trouble = await unlock(password)
-        hidden = false
-        return trouble
+        if let trouble = await unlock(password) { say(trouble) }
+        if before == departures || session == nil { hidden = false }
+        look()
+        return .over
     }
 
     private func text(of error: any Error) -> String {
@@ -351,26 +367,33 @@ final class Core {
 
     /// Reads at once and then whenever something changes in the chat, or in any of them if none is named, one reading after another.
     func watch<T: Sendable>(_ chat: Int64?, _ work: @escaping @Sendable (Session) throws -> T, then: (T) async -> Void) async {
-        for await _ in Observations({ [weak self] in self?.mark(chat) }) {
+        var last: Mark?
+        for await mark in Observations({ [weak self] in self?.mark(chat) }) {
             guard !Task.isCancelled, session != nil else { return }
+            // Something has changed in another chat.
+            guard mark != last else { continue }
+            last = mark
             if let answer = await ask(work), !Task.isCancelled { await then(answer) }
         }
     }
 
     // MARK: Letters that are being written
 
+    /// One after another, in the order they were asked for.
+    func inLine<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: lane, work) }
+
     /// In line behind a letter that is just being sent: its text must not come back as a draft.
     func draft(_ chat: Int64) async -> Words? {
-        if let words = pending[chat] { return words }
-        let kept = await ask(on: lane) { try $0.draft(chat: chat).words }
-        return pending[chat] ?? kept
+        if let draft = pending[chat] { return draft.words }
+        let kept = await inLine { try $0.draft(chat: chat).words }
+        return pending[chat]?.words ?? kept
     }
 
     /// Not written on every letter, yet leaving the screen and locking do not lose the last letters.
     func keepDraft(_ chat: Int64, _ words: Words) {
         // Nothing typed into a closed database may reach the next one.
         guard session != nil else { return }
-        pending[chat] = words
+        keep(chat, words)
         saving?.cancel()
         saving = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -378,13 +401,22 @@ final class Core {
         }
     }
 
+    private func keep(_ chat: Int64, _ words: Words) {
+        turns += 1
+        pending[chat] = (words, turns)
+    }
+
+    /// In the line at once: a letter that is sent next takes its draft with it.
     private func flush() {
         guard let s = session else { return }
-        for (chat, words) in pending {
-            Task {
-                let done = await off(lane) { try s.keepDraft(chat: chat, words: words) }
-                // Not written: keep it, the next attempt or the lock will write it.
-                if case .success = done, session === s, pending[chat] == words { pending[chat] = nil }
+        for (chat, draft) in pending {
+            lane.async { [weak self, words = draft.words, turn = draft.turn] in
+                // Not written: it is kept, the next attempt or the lock will write it.
+                guard (try? s.keepDraft(chat: chat, words: words)) != nil else { return }
+                Task { @MainActor in
+                    guard let self, self.session === s, self.pending[chat]?.turn == turn else { return }
+                    self.pending[chat] = nil
+                }
             }
         }
     }
@@ -394,13 +426,13 @@ final class Core {
     func send(_ chat: Int64, to: Int64?, _ words: Words) async -> Bool {
         let now = session
         pending[chat] = nil
-        let done: Void? = await ask(on: lane) { s in
+        let done: Void? = await inLine { s in
             try? s.keepDraft(chat: chat, words: words)
             try s.sendText(chat: chat, to: to, words: words)
         }
         let gone = done != nil
         // The storage may be full: then the text is nowhere but in the field.
-        if !gone, let now, session === now, pending[chat] == nil { pending[chat] = words }
+        if !gone, let now, session === now, pending[chat] == nil { keep(chat, words) }
         return gone
     }
 
@@ -415,6 +447,7 @@ final class Core {
     /// The app has left the screen. iOS stops it soon: what was begun is finished in the time the system gives.
     func leave() {
         covered = true
+        departures += 1
         guard session != nil, left == nil else { return }
         left = .now
         veil()
@@ -424,10 +457,11 @@ final class Core {
         let stop: @MainActor () -> Void = { over.withLock { $0 = true } }
         let giveBack = grace(stop)
         Task {
-            // The letters that wait go first; nothing is asked for longer than they need.
+            // First what is written just now, then the letters that wait; nothing is asked for longer than they need.
+            _ = await off(lane) {}
             for _ in 0..<50 where !over.withLock({ $0 }) && left != nil {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let now = await ask({ $0.status() }), now.waiting > 0 else { break }
+                guard await ask({ $0.isBusy() }) == true else { break }
             }
             giveBack()
         }
@@ -463,28 +497,35 @@ final class Core {
 
     /// Opens the messages with the password. Returns what is wrong.
     func uncover(_ password: String) async -> String? {
-        let trouble = await ask(password) { try $0.checkPassword(password: $1) }
-        if trouble == nil { hidden = false }
+        let before = departures
+        let answer = await ask(password) { try $0.checkPassword(password: $1) }
+        if case .wrong(let trouble) = answer { return trouble }
+        // Left again while the password was being checked: it is asked for once more.
+        if answer == .done, before == departures { hidden = false }
         look()
-        return trouble
+        return nil
     }
 
-    /// Shows the chats hidden with this password, if there are any. What was typed before the screen was left reveals nothing after:
-    /// the times they were hidden are counted here, before the work begins.
-    func reveal(_ typed: String) async -> Bool {
-        guard !covered, let veils = session?.veils() else { return false }
+    /// Shows the chats hidden with this password, if there are any. `veils`: how many times they had been hidden when it was typed.
+    /// What was typed before the screen was left reveals nothing after.
+    func reveal(_ typed: String, veils: UInt64) async -> Bool {
+        guard !covered else { return false }
         return await ask { try $0.reveal(typed: typed, veils: veils) } ?? false
     }
 
     /// Erases a chat with all it holds.
     func erase(_ talk: Talk) {
         pages = []
-        tell { [id = talk.id] in
-            switch talk.kind {
-            case .person: try $0.removeContact(contact: id)
-            case .crowd: try $0.removeGroup(group: id)
-            case .feed: try $0.removeChannel(channel: id)
+        Task { [id = talk.id, kind = talk.kind] in
+            let done: Void? = await inLine {
+                switch kind {
+                case .person: try $0.removeContact(contact: id)
+                case .crowd: try $0.removeGroup(group: id)
+                case .feed: try $0.removeChannel(channel: id)
+                }
             }
+            // With somebody from a common group the same chat may begin again.
+            if done != nil { pending[id] = nil }
         }
     }
 
@@ -492,6 +533,8 @@ final class Core {
     func hide(_ chat: Int64, _ password: String) async -> Bool {
         guard await ask({ try $0.hide(chat: chat, password: password) }) != nil else { return false }
         concealed += 1
+        missed = true
+        talks = talks?.filter { $0.id != chat }.map(\.unnamed)
         return true
     }
 
@@ -510,12 +553,13 @@ final class Core {
         pages = []
         fresh = nil
         left = nil
+        looked = nil
         changes = [:]
         if !keepsCover { hidden = false }
         let giveBack = grace {}
         // In the line at once: what is asked of the files next, like erasing them, has to wait until they are closed.
         lane.async {
-            for (chat, words) in drafts { try? old.keepDraft(chat: chat, words: words) }
+            for (chat, draft) in drafts { try? old.keepDraft(chat: chat, words: draft.words) }
             old.lock()
             Task { @MainActor in giveBack() }
         }
@@ -523,8 +567,11 @@ final class Core {
 
     /// Tells the core which chat is before the eyes of the person.
     private func look() {
-        let chat: Int64? = if !covered, !hidden, case .chat(let id, _) = pages.last { id } else { nil }
-        session?.look(chat: chat)
+        let chat: Int64? = if !closed, case .chat(let id, _) = pages.last { id } else { nil }
+        guard let s = session, chat != looked else { return }
+        looked = chat
+        // The database may be busy for seconds.
+        lane.async { s.look(chat: chat) }
     }
 
     // MARK: Where the person goes
@@ -546,6 +593,14 @@ final class Core {
         }
     }
 }
+
+/// What is wrong with a new password.
+func problem(_ password: String, _ again: String) -> String? {
+    password.unicodeScalars.count < 8 ? "password_short" : !same(password, again) ? "password_differs" : nil
+}
+
+/// Swift takes one letter written in two ways for the same one, and the database does not.
+func same(_ one: String, _ other: String) -> Bool { one.utf8.elementsEqual(other.utf8) }
 
 /// Inside the class this name belongs to its own function.
 private func msgrDestroy(_ path: String) throws { try destroy(path: path) }
