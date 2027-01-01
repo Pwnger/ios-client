@@ -279,3 +279,9 @@ extension Core {
 
 /// A finished picture does not change, and any thread may have it.
 private struct Plate: @unchecked Sendable { let image: CGImage? }
+
+extension View {
+    /// Photos, films and recordings run the same way in every language, and a finger is measured from the left everywhere:
+    /// nothing in here is mirrored for those who write from the right.
+    func alike() -> some View { environment(\.layoutDirection, .leftToRight) }
+}

@@ -181,6 +181,7 @@ private struct Painted: View {
                 }
                 .clipped()
         }
+        .alike()
     }
 
     private func draw(_ line: Sketch.Line, on canvas: GraphicsContext, _ width: Double, _ height: Double) {
@@ -237,6 +238,7 @@ private struct Frame: View {
                     .onEnded { _ in held = nil }
             )
         }
+        .alike()
         .accessibilityElement()
         .accessibilityLabel(said("crop_frame"))
         .accessibilityActions {

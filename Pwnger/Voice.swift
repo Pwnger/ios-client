@@ -229,6 +229,7 @@ struct Waves: View {
             }
         }
         .foregroundStyle(Ink.primary)
+        .alike()
         .onChange(of: bars.contains { $0 > 0 }, initial: true) { _, here in withAnimation(.spring(duration: 0.8, bounce: 0.35)) { grown = here ? 1 : 0 } }
         .accessibilityHidden(true)
     }
@@ -418,6 +419,7 @@ private struct Trimmer: View {
             }
             .coordinateSpace(.named("trim"))
         }
+        .alike()
     }
 
     private func chosen(_ wide: Double, outside: Double) -> some View {

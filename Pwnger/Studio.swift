@@ -325,7 +325,7 @@ private final class Over: Sendable {
 /// Recordings and files on their way to become letters. They outlive the pages.
 @MainActor @Observable
 final class Studio {
-    @ObservationIgnored private unowned let core: Core
+    @ObservationIgnored unowned let core: Core
     /// Opens the microphone. `nil` — there is none now.
     @ObservationIgnored var listen: @Sendable () async -> Hearing? = { nil }
     /// Wakes the cameras up. `nil` — there are none.

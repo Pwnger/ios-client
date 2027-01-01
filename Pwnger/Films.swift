@@ -151,6 +151,7 @@ private struct Window<Inner: View>: View {
             let side = room.size.width - 16
             inner(side).frame(width: spot.half * 2 * side, height: spot.half * 2 * side).position(x: 8 + spot.x * side, y: 8 + spot.y * side)
         }
+        .alike()
     }
 }
 
@@ -214,6 +215,7 @@ private struct Screening: View {
                 }
             }
         }
+        .alike()
     }
 
     /// Pulled out of the window it makes it bigger.

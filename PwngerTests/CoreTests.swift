@@ -598,7 +598,8 @@ struct CoreTests {
         // From now on by themselves, as soon as they are seen.
         await core.translate(chat, true)
         #expect(core.lacks == nil)
-        #expect(try await #require(core.ask { try $0.chatTongue(chat: chat) })?.language == "cs")
+        let heard = await core.ask { try $0.chatTongue(chat: chat) } ?? nil
+        #expect(heard?.language == "cs")
         let second = try await come("Uvidíme se večer")
         _ = await core.ask { try $0.markRead(chat: chat, seen: second.seq, newest: second.seq, shown: [first.seq, second.seq]) }
         try await until("it is translated") { await now(second)?.content.gist == "Увидимся вечером" ? true : nil }

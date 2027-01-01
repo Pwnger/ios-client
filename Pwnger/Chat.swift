@@ -510,6 +510,7 @@ private struct Bubble: View {
     @State private var pulled = 0.0
     @State private var foot = 0.0
     @Environment(\.openURL) private var go
+    @Environment(\.layoutDirection) private var way
 
     private static let edge = 56.0
 
@@ -543,10 +544,10 @@ private struct Bubble: View {
         .offset(x: pulled)
         .overlay(alignment: .trailing) {
             let part = min(-pulled / Self.edge, 1)
-            Image(systemName: "arrowshape.turn.up.left.fill").foregroundStyle(Ink.primary).opacity(part).scaleEffect(part).accessibilityHidden(true)
+            Image(systemName: "arrowshape.turn.up.left.fill").flipsForRightToLeftLayoutDirection(true).foregroundStyle(Ink.primary).opacity(part).scaleEffect(part).accessibilityHidden(true)
         }
         .contentShape(.rect)
-        .gesture(Pull(on: talk.reacts) { by in
+        .gesture(Pull(on: talk.reacts, left: way == .rightToLeft) { by in
             let next = max(by * 0.7, -Self.edge * 1.3)
             // A click under the finger: it can be let go from here.
             if (pulled > -Self.edge) != (next > -Self.edge) { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
@@ -798,6 +799,7 @@ private struct Ticks: View {
             Tick().trim(to: fate == .delivered ? 1 : 0).stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)).offset(x: 5)
         }
         .frame(width: 17, height: 11, alignment: .leading)
+        .alike()
         .animation(.easeOut(duration: 0.45), value: fate)
         .accessibilityHidden(true)
     }
@@ -989,6 +991,9 @@ private struct Pops: ViewModifier {
 /// A pull to the left, to answer. To the right the system itself goes back.
 private struct Pull: UIGestureRecognizerRepresentable {
     let on: Bool
+    /// Written from the right, everything is pulled the other way. The view turns the shift around by itself.
+    let left: Bool
+    /// Below zero: towards the beginning of the line.
     let moved: (Double) -> Void
     /// Whether the finger was lifted. Anything else that ends the pull answers nothing.
     let ended: (Bool) -> Void
@@ -999,13 +1004,17 @@ private struct Pull: UIGestureRecognizerRepresentable {
         return pan
     }
 
-    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { pan.isEnabled = on }
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        pan.isEnabled = on
+        context.coordinator.left = left
+    }
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let by = min(pan.translation(in: pan.view).x * (left ? -1 : 1), 0)
         switch pan.state {
-        case .changed: moved(min(pan.translation(in: pan.view).x, 0))
+        case .changed: moved(by)
         case .ended:
-            moved(min(pan.translation(in: pan.view).x, 0))
+            moved(by)
             ended(true)
         case .cancelled, .failed: ended(false)
         default: break
@@ -1016,10 +1025,12 @@ private struct Pull: UIGestureRecognizerRepresentable {
 
     /// The list goes on scrolling under a finger that moves up or down.
     final class Judge: NSObject, UIGestureRecognizerDelegate {
+        var left = false
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let speed = pan.velocity(in: pan.view)
-            return speed.x < 0 && abs(speed.x) > abs(speed.y) * 1.5
+            return speed.x * (left ? -1 : 1) < 0 && abs(speed.x) > abs(speed.y) * 1.5
         }
     }
 }
