@@ -519,7 +519,7 @@ struct ShootPage: View {
             .animation(.leap, value: review == nil)
         }
         .task {
-            await core.studio.look(ours())
+            await core.studio.learn(ours())
             ready = true
         }
         .onDisappear { core.studio.rest() }

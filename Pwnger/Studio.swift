@@ -468,19 +468,21 @@ final class Studio {
     func rest() { take?.end(.keep) }
 
     /// Reads what waits in the chat. Until that succeeds nobody knows it: a new recording would take the place of the one that
-    /// waits, and what is shared into the chat has to wait too.
+    /// waits.
     func look(_ chat: Int64) async {
-        let open = core.session
-        while let session = core.session, session === open {
-            if let now = await core.inLine({ try $0.unsent(chat: chat) }) {
-                known.insert(chat)
-                guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
-                let circle = if case .circle = shape { true } else { false }
-                if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
-                return
-            }
-            known.remove(chat)
-            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+        guard let now = await core.inLine({ try $0.unsent(chat: chat) }) else { known.remove(chat); return }
+        known.insert(chat)
+        guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
+        let circle = if case .circle = shape { true } else { false }
+        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
+    }
+
+    /// The same for the page of the chat: it asks again until it knows.
+    func learn(_ chat: Int64) async {
+        while !Task.isCancelled {
+            await look(chat)
+            if knows(chat) { return }
+            try? await Task.sleep(for: .seconds(1))
         }
     }
 
