@@ -1,33 +1,34 @@
 import SwiftUI
 
-/// What does SwiftUI mirror by itself when the language is written from the right?
-@main struct Lab: App {
-    var body: some Scene { WindowGroup { Probe().environment(\.layoutDirection, .rightToLeft) } }
-}
+@main
+struct Lab: App {
+    @State private var done = false
+    var body: some Scene {
+        WindowGroup {
+            VStack(spacing: 20) {
+                Color.gray.frame(width: 200, height: 20).overlay { Color.red.scaleEffect(x: 0.3, anchor: .leading) }
+                Color.gray.frame(width: 200, height: 20).overlay { Color.blue.scaleEffect(x: 0.3, anchor: .bottomTrailing) }
+                Slider(value: .constant(0.3)).frame(width: 200)
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+            .task { await look() }
+        }
+    }
 
-struct Probe: View {
-    @State private var drag = 0.0
-    var body: some View {
-        VStack(spacing: 20) {
-            Color.red.frame(width: 40, height: 40).offset(x: 50)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { print("LAB offset frame outside", $0) }
-            Color.gray.frame(width: 200, height: 40).overlay(alignment: .topLeading) {
-                Color.blue.frame(width: 20, height: 20).offset(x: 30)
-                    .background(GeometryReader { g in Color.clear.onAppear { print("LAB leading + offset 30 in 200:", g.frame(in: .named("box")).minX) } })
-            }.coordinateSpace(.named("box"))
-            Color.gray.frame(width: 200, height: 40).overlay {
-                GeometryReader { _ in
-                    Color.green.frame(width: 20, height: 20)
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("pos")).midX } action: { print("LAB position 30 in 200:", $0) }
-                        .position(x: 30, y: 20)
-                }
-            }.coordinateSpace(.named("pos"))
-            Canvas { c, s in c.fill(Path(CGRect(x: 0, y: 0, width: 60, height: s.height)), with: .color(.purple)) }.frame(width: 200, height: 40).border(.black)
-            Path { $0.addRect(CGRect(x: 0, y: 0, width: 60, height: 40)) }.fill(.orange).frame(width: 200, height: 40).border(.black)
-            Rectangle().trim(from: 0, to: 0.3).stroke(.pink, lineWidth: 6).frame(width: 200, height: 40)
-            HStack { Image(systemName: "arrowshape.turn.up.left.fill"); Image(systemName: "chevron.right"); Image(systemName: "chevron.forward"); Image(systemName: "paperplane.fill"); Image(systemName: "rectangle.portrait.and.arrow.right"); Image(systemName: "play.fill") }.font(.largeTitle)
-            Text("مرحبا يا عالم, hello!")
-            Text("Hello, world!").frame(maxWidth: .infinity, alignment: .leading).border(.black)
-        }.padding()
+    @MainActor private func look() async {
+        for (name, way) in [("ltr", LayoutDirection.leftToRight), ("rtl", .rightToLeft)] {
+            for (at, anchor) in [("leading", UnitPoint.leading), ("trailing", .trailing)] {
+                let view = Color.white.frame(width: 200, height: 20).overlay { Color.red.scaleEffect(x: 0.3, anchor: anchor) }.environment(\.layoutDirection, way)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 1
+                guard let image = renderer.cgImage, let data = image.dataProvider?.data as Data? else { print("LAB \(name) \(at) no image"); continue }
+                let step = image.bitsPerPixel / 8, row = image.bytesPerRow * 10
+                func red(_ x: Int) -> Bool { let p = Array(data[(row + x * step)..<(row + x * step + step)]); return !(p[0] > 200 && p[1] > 200 && p[2] > 200) }
+                print("LAB \(name) \(at): left \(red(10)), right \(red(190)), width \(image.width)")
+            }
+        }
+        // The same on the screen itself: the pictures show it.
+        try? await Task.sleep(for: .seconds(20))
+        print("LAB end")
     }
 }
