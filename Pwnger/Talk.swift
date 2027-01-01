@@ -66,6 +66,15 @@ struct Talk: Identifiable, Equatable, Sendable {
     /// In a channel there is no one to reply to.
     var reacts: Bool { if case .feed = kind { false } else { ready } }
 
+    /// Somebody else writes here.
+    var hears: Bool {
+        switch kind {
+        case .person(let c): c.confirmed
+        case .crowd: true
+        case .feed(let c): !c.mine
+        }
+    }
+
     /// Something for one viewing can go here. A channel keeps everything for all its readers.
     var vanishes: Bool { if case .feed = kind { false } else { true } }
 
@@ -409,4 +418,9 @@ enum Kept: String, CaseIterable, Hashable {
         default: false
         }
     }
+}
+
+extension Letter {
+    /// It has come to us, and it has words.
+    var turns: Bool { if case .text = content { !outgoing && tale?.reaction != true } else { false } }
 }

@@ -31,7 +31,7 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
     /// So many people are answered at once: a crowd must not take all the memory.
     private static let guests = 3
     /// How long the answer of an iPhone is good for, in seconds (its name lives longer), and when one that gave none is asked again.
-    private static let (holds, rests) = (300.0, 30.0)
+    private static let (holds, rests) = (Duration.seconds(300), Duration.seconds(30))
 
     private let queue = DispatchQueue(label: "pwnger.bluetooth")
     private let session: Session
@@ -39,7 +39,9 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
     private var voice: CBPeripheralManager?
     /// What we are on the air with. The channel goes together with the name: it would give away who has taken a new one.
     private var own: Call?
-    private var asked: [UUID: (call: Call?, until: Date)] = [:]
+    /// A channel has been asked for, and the system has not named it yet.
+    private var awaiting = false
+    private var asked: [UUID: (call: Call?, until: ContinuousClock.Instant)] = [:]
     /// Whom we are calling: one at a time. `talks` — the channel is open.
     private var called: (device: CBPeripheral, call: Call?, talks: Bool)?
     private var limit = 0
@@ -48,8 +50,11 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
     /// The same for the threads of the exchanges.
     private let ended = Atomic(false)
 
-    init(_ session: Session) {
-        self.session = session
+    /// The person has not allowed it.
+    private let barred: @Sendable () -> Void
+
+    init(_ session: Session, barred: @escaping @Sendable () -> Void) {
+        (self.session, self.barred) = (session, barred)
         super.init()
         queue.async { [self] in
             // The first of them makes the system ask the person.
@@ -78,8 +83,7 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
             guard let self, !over else { return }
             if stale, let voice, voice.state == .poweredOn {
                 if talks == 0, called == nil {
-                    quiet()
-                    voice.publishL2CAPChannel(withEncryption: false)
+                    publish()
                 } else {
                     voice.stopAdvertising()
                 }
@@ -91,6 +95,13 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
     /// We are on the air with a name that is over, or with none. Until there is a new one nobody is talked to: they would learn that both
     /// are ours.
     private var stale: Bool { own == nil || (try? session.nearbyName()) != own?.name }
+
+    private func publish() {
+        guard !over, !awaiting, let voice else { return }
+        quiet()
+        awaiting = true
+        voice.publishL2CAPChannel(withEncryption: false)
+    }
 
     private func quiet() {
         voice?.stopAdvertising()
@@ -155,7 +166,7 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
         var yes: Int32 = 1
         setsockopt(ours, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
         _ = fcntl(ours, F_SETFL, O_NONBLOCK)
-        let done = Mutex<(at: Date, got: Exchanged?)?>(nil)
+        let done = Mutex<(at: ContinuousClock.Instant, got: Exchanged?)?>(nil)
         let all = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .utility).async {
             let got = try? session.exchange(socket: core, initiator: first)
@@ -164,7 +175,7 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
             all.signal()
         }
         // Our goodbye may still be on its way: hanging up at once would cut it off.
-        carry(from, to, ours) { over() || done.withLock { $0.map { -$0.at.timeIntervalSinceNow > 3 } ?? false } }
+        carry(from, to, ours) { over() || done.withLock { $0.map { $0.at.duration(to: .now) > .seconds(3) } ?? false } }
         // They have hung up: the core must not wait for them.
         shutdown(ours, SHUT_RDWR)
         all.wait()
@@ -195,14 +206,14 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
                 if n > 0 {
                     inward.removeFirst(n)
                     moved = true
-                } else if errno != EAGAIN {
+                } else if errno != EAGAIN, errno != EINTR {
                     // The exchange is over: nobody needs the rest.
                     inward = []
                 }
             }
             if outward.isEmpty, !silent {
                 let n = recv(socket, &part, part.count, 0)
-                if n > 0 { outward = Array(part[..<n]) } else if n == 0 || errno != EAGAIN { silent = true }
+                if n > 0 { outward = Array(part[..<n]) } else if n == 0 || (errno != EAGAIN && errno != EINTR) { silent = true }
             }
             if !outward.isEmpty, to.hasSpaceAvailable {
                 let n = to.write(outward, maxLength: outward.count)
@@ -241,6 +252,7 @@ extension Radio: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect device: CBPeripheral) {
         guard device == called?.device else { return }
+        guard !stale else { return hangUp() }
         device.delegate = self
         if called?.call == nil { device.discoverServices([service]) } else { open() }
     }
@@ -263,6 +275,8 @@ extension Radio: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func peripheral(_ device: CBPeripheral, didUpdateValueFor card: CBCharacteristic, error: (any Error)?) {
         guard device == called?.device, called?.talks == false else { return }
+        // It may be taking a new name just now: asked again in half a minute.
+        guard error == nil, !stale else { return hangUp() }
         guard let call = Call(card.value) else {
             // Somebody else with our service.
             asked[device.identifier] = (nil, .now + Self.holds)
@@ -279,6 +293,7 @@ extension Radio: CBCentralManagerDelegate, CBPeripheralDelegate {
             asked[device.identifier] = nil
             return hangUp()
         }
+        guard !stale else { return hangUp() }
         called?.talks = true
         talk(channel, first: true) { [weak self, who = device.identifier] in if let self, called?.device.identifier == who { hangUp() } }
     }
@@ -286,11 +301,14 @@ extension Radio: CBCentralManagerDelegate, CBPeripheralDelegate {
 
 extension Radio: CBPeripheralManagerDelegate {
     func peripheralManagerDidUpdateState(_ air: CBPeripheralManager) {
-        if air.state == .poweredOn, own == nil, !over { air.publishL2CAPChannel(withEncryption: false) } else if air.state != .poweredOn { own = nil }
+        if air.state == .poweredOn { if own == nil { publish() } } else { (own, awaiting) = (nil, false) }
+        if air.state == .unauthorized, !over { barred() }
     }
 
     func peripheralManager(_ air: CBPeripheralManager, didPublishL2CAPChannel psm: CBL2CAPPSM, error: (any Error)?) {
-        guard error == nil, !over, let name = try? session.nearbyName() else { return }
+        awaiting = false
+        guard error == nil else { return }
+        guard !over, own == nil, let name = try? session.nearbyName() else { return air.unpublishL2CAPChannel(psm) }
         own = Call(name: name, psm: psm)
         let card = CBMutableCharacteristic(type: about, properties: .read, value: nil, permissions: .readable)
         let ours = CBMutableService(type: service, primary: true)
@@ -311,7 +329,7 @@ extension Radio: CBPeripheralManagerDelegate {
 
     func peripheralManager(_ air: CBPeripheralManager, didOpen channel: CBL2CAPChannel?, error: (any Error)?) {
         // Dropped, a channel closes.
-        guard let channel, !over, !stale, talks < Self.guests else { return }
+        guard let channel, !over, !stale, channel.psm == own?.psm, talks < Self.guests else { return }
         talk(channel, first: false) {}
     }
 }
@@ -368,11 +386,18 @@ struct NearbyPage: View {
 struct OnAir: ViewModifier {
     @Environment(Core.self) private var core
 
+    /// Nobody would know otherwise why no one is ever near.
+    private static func off(_ core: Core) {
+        core.say(said("nearby_refused"))
+        core.tell { try $0.setOffline(on: false) }
+    }
+
     func body(content: Self.Content) -> some View {
         // Begun anew after each absence: nothing is promised about what the system brings back.
         content.task(id: core.status?.offline == true && !core.gone) {
-            guard core.status?.offline == true, !core.gone, !Radio.refused, let session = core.session else { return }
-            let radio = Radio(session)
+            guard core.status?.offline == true, !core.gone, let session = core.session else { return }
+            guard !Radio.refused else { return Self.off(core) }
+            let radio = Radio(session) { [core] in Task { @MainActor in if core.session === session, core.status?.offline == true { Self.off(core) } } }
             while (try? await Task.sleep(for: .seconds(86_400))) != nil {}
             radio.stop()
         }

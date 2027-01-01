@@ -490,6 +490,8 @@ final class Studio {
         guard let now = reviews[chat], !now.busy, !now.damaged else { return false }
         now.busy = true
         defer { now.busy = false }
+        // Who sees a story is decided now, not after the reading.
+        let readers = chat == ours() ? await core.inLine { try $0.whoSees() } : nil
         // The finger may have been quicker than the reading.
         await now.load(core)
         guard !now.damaged else {
@@ -497,20 +499,20 @@ final class Studio {
             return false
         }
         let (from, to, once) = (now.span.lowerBound, now.to == 1 ? .max : now.span.upperBound, now.once)
-        let gone = if now.circle { await send(now, chat, to: reply) } else { await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil }
+        let gone = if now.circle { await send(now, chat, to: reply, readers) } else { await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil }
         await look(chat)
         return gone
     }
 
     /// A circle goes as it is, or what has been decided about it is done first.
-    private func send(_ now: Review, _ chat: Int64, to reply: Int64?) async -> Bool {
+    private func send(_ now: Review, _ chat: Int64, to reply: Int64?, _ readers: Readers?) async -> Bool {
         guard let film = now.film else { return false }
         let (blob, once, tale) = (now.blob, now.once, chat == ours())
         if now.plain, !tale { return await core.inLine { [ms = now.ms] in try $0.sendFile(chat: chat, to: $0.still(chat, reply), blob: blob, shape: .circle(ms: ms), once: once, of: blob) } != nil }
         let order = Order(
             from: .ours(blob, film), part: now.from == 0 && now.to == 1 ? nil : now.span, inset: now.inset, rate: tale ? Quality.storyRate : Round.rate,
             most: tale ? storyRoom() : .max)
-        return await make(chat) { s, readers, press, seal in
+        return await make(chat, for: readers) { s, readers, press, seal in
             guard let new = try press(order) else { return false }
             let shape = Shape.circle(ms: new.ms)
             do {
@@ -531,14 +533,14 @@ final class Studio {
     /// Makes something new on the way to a chat, one after another: a phone has few encoders. For the stories it also hears who was to see
     /// them when that was decided. `work` seals it before it sends: what has been given up by then does not go. Whether it has gone.
     private func make(
-        _ chat: Int64, stop: @escaping @Sendable () -> Void = {}, _ work: @escaping @Sendable (Session, Readers?, (Order) throws -> Made?, () throws -> Void) throws -> Bool
+        _ chat: Int64, for known: Readers? = nil, stop: @escaping @Sendable () -> Void = {}, _ work: @escaping @Sendable (Session, Readers?, (Order) throws -> Made?, () throws -> Void) throws -> Bool
     ) async -> Bool {
         guard core.session != nil else { return false }
         let new = Making(chat, anew: true, stop: stop)
         makings.append(new)
         defer { makings.removeAll { $0 === new } }
-        var readers: Readers?
-        if chat == ours() {
+        var readers = known
+        if chat == ours(), readers == nil {
             // After what the person has changed about them just before.
             guard let now = await core.inLine({ try $0.whoSees() }) else { return false }
             readers = now
@@ -727,7 +729,7 @@ extension Core {
 
     /// Puts something where the system can move it to the place that the person names.
     private func lend(as name: String, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
-        let (before, page) = (departures, pages.last)
+        let (before, visit) = (departures, visits)
         let place = Self.lent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let file = await ask { s -> URL in
             let file = place.appending(path: name, directoryHint: .notDirectory)
@@ -740,7 +742,7 @@ extension Core {
             return file
         }
         // Whoever has left the page or the screen meanwhile is asked nothing when they come back.
-        if file != nil, before == departures, page == pages.last { return file }
+        if file != nil, before == departures, visit == visits { return file }
         try? FileManager.default.removeItem(at: place)
         return nil
     }

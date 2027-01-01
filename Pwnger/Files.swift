@@ -136,6 +136,8 @@ struct Saving: ViewModifier {
             giveBack()
         }
         .onChange(of: file) { if let file { given = file } }
+        // The page may go from under the question, and then nobody answers it.
+        .onDisappear(perform: giveBack)
     }
 
     private func giveBack() {

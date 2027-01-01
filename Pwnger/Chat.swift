@@ -599,6 +599,7 @@ private struct Bubble: View {
             }
             if case .checklist(let list) = m.content, talk.reacts { ForEach(list.points.indices, id: \.self) { i in Button(list.points[i]) { core.tick(talk.id, m, i) } } }
             if m.quote != nil { Button(said("to_original")) { act(.original) } }
+            if m.turns { Button(said(m.turned == .translated ? "show_original" : "translate")) { Task { await core.turn(talk.id, m) } } }
         }
     }
 
@@ -633,7 +634,8 @@ private struct Bubble: View {
         let lost = m.answers && m.quote == nil ? "\(said("reply")), \(said("no_original")). " : ""
         let missed = m.missed > 0 ? "\(said("missed", m.missed)). " : ""
         let quote = missed + lost + (m.quote.map { "\(said("reply")), \($0.outgoing ? said("you") : $0.from ?? talk.title): \($0.content.gist). " } ?? "")
-        return "\(quote)\(who): \(what), \(time)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
+        let turned = m.turned == .translated ? ", \(said("translated"))" : ""
+        return "\(quote)\(who): \(what)\(turned), \(time)" + (m.outgoing ? ", \(said(m.fate.name))" : "")
     }
 
     private var time: String { Date(timeIntervalSince1970: Double(m.timeMs) / 1000).formatted(date: .omitted, time: .shortened) }
@@ -644,9 +646,13 @@ private struct Bubble: View {
             ZStack(alignment: .bottomTrailing) {
                 Lettering(words: cut ?? words, links: links, bare: bare, foot: cut == nil ? foot + 8 : 0, ink: ink) { act(.uncover) }
                     .fixedSize(horizontal: false, vertical: true)
+                    // Other words have taken the place of these: they come out of a mist.
+                    .id(m.turned)
+                    .transition(.blurReplace)
                     .frame(minWidth: foot, alignment: .leading)
                 if cut == nil { footing }
             }
+            .animation(.glide, value: m.turned)
             if cut != nil {
                 HStack {
                     Button(said("in_full")) { act(.whole) }.font(.subheadline.weight(.semibold))
@@ -715,6 +721,7 @@ private struct Bubble: View {
     private var footing: some View {
         HStack(spacing: 4) {
             if m.lasts > 0 { Ring(letter: m) }
+            if m.turned == .translated { Image(systemName: "translate").transition(.scale) }
             Text(time)
             if m.outgoing { Ticks(fate: m.fate) }
         }
@@ -922,6 +929,10 @@ private struct Deeds: View {
                 deed(pinned ? "unpin_letter" : "pin_letter", pinned ? "pin.slash" : "pin") {
                     core.tell { [id = talk.id, seq = letter.seq, pinned] in try $0.pinLetter(chat: id, seq: seq, on: !pinned) }
                 }
+            }
+            if letter.turns {
+                let back = letter.turned == .translated
+                deed(back ? "show_original" : "translate", back ? "arrow.uturn.backward" : "translate") { Task { [core, id = talk.id, letter] in await core.turn(id, letter) } }
             }
             if veiled { deed("show_hidden", "eye") { act(.uncover) } }
             // What is hidden has to be uncovered first.
