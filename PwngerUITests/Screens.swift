@@ -488,7 +488,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("39-list-in-chat")
 
-        app.buttons["attach"].tap()
+        try attach()
         try tap("checklist")
         let food = ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]
         for n in food.indices {
@@ -612,7 +612,7 @@ final class Screens: XCTestCase {
         self.back()
 
         // It is the last one in the gallery now.
-        try see(app.buttons["attach"]).tap()
+        try attach()
         try tap("video")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'video' OR label BEGINSWITH[c] 'видео'"))
         try see(all.firstMatch)
@@ -642,7 +642,7 @@ final class Screens: XCTestCase {
     private func places(with chat: Int64) throws {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(
             coordinate: CLLocationCoordinate2D(latitude: 41.8902, longitude: 12.4922), altitude: 20, horizontalAccuracy: 12, verticalAccuracy: 5, timestamp: .now))
-        try see(app.buttons["attach"]).tap()
+        try attach()
         try tap("spot")
         try allow()
         let send = try see(named("send-spot"))
@@ -764,10 +764,9 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("26-once")
         back()
-        try see(app.buttons["attach"])
 
         // The one that was saved a moment ago is the last one in the gallery.
-        app.buttons["attach"].tap()
+        try attach()
         try tap("gallery")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'photo' OR label BEGINSWITH[c] 'фото'"))
         try see(all.firstMatch)
@@ -805,6 +804,17 @@ final class Screens: XCTestCase {
     private func button(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
 
     private func named(_ name: String) -> XCUIElement { app.descendants(matching: .any)[name].firstMatch }
+
+    /// The keyboard may still be on its way, and the button with it: a tap meant for it would come down on a key.
+    private func attach() throws {
+        let clip = try see(app.buttons["attach"])
+        var last = CGRect.null
+        for _ in 0..<20 where clip.frame != last {
+            last = clip.frame
+            RunLoop.current.run(until: .now + 0.5)
+        }
+        clip.tap()
+    }
 
     private func back() {
         let bar = app.navigationBars.firstMatch
