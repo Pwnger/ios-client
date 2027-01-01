@@ -152,7 +152,7 @@ struct SharePage: View {
         Task {
             defer { busy = false }
             // Locked or turned down meanwhile, or another file has come.
-            func still() -> Bool { core.session === before && before != nil && core.offered == files }
+            @MainActor func still() -> Bool { core.session === before && before != nil && core.offered == files }
             var given: [Given] = []
             for file in files {
                 let one = await Given(file)

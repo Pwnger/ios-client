@@ -417,7 +417,7 @@ nonisolated enum Press {
             for track in try await whole.loadTracks(withMediaType: .audio) where try await track.load(.isEnabled) {
                 on.append(track)
                 // The same sound in another form. Any other track that is switched off would be something the person has not heard.
-                spare += try await track.loadAssociatedTracks(withType: .audioFallback)
+                spare += try await track.loadAssociatedTracks(ofType: .audioFallback)
             }
             return (picture, on + spare, size, way, try await whole.load(.duration))
         }
