@@ -251,6 +251,7 @@ private struct Notice: View {
 private struct Inside: View {
     @Environment(Core.self) private var core
     @Environment(Cinema.self) private var cinema
+    @Environment(Player.self) private var player
     @Namespace private var space
 
     var body: some View {
