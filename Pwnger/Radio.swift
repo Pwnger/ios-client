@@ -2,10 +2,10 @@ import CoreBluetooth
 import SwiftUI
 import Synchronization
 
-/// The same service as in the other clients.
-private nonisolated let service = CBUUID(string: "8D0C41F7-53B2-4E6A-9B1E-F02C77A6D354")
+/// The same service as in the other clients. Nothing changes them: Apple has not marked the type as safe to share.
+private nonisolated(unsafe) let service = CBUUID(string: "8D0C41F7-53B2-4E6A-9B1E-F02C77A6D354")
 /// What an iPhone answers with its name and its channel: iOS lets no program put them on the air.
-private nonisolated let about = CBUUID(string: "8D0C41F9-53B2-4E6A-9B1E-F02C77A6D354")
+private nonisolated(unsafe) let about = CBUUID(string: "8D0C41F9-53B2-4E6A-9B1E-F02C77A6D354")
 
 /// The name of a device for now, and the channel it takes calls on.
 nonisolated struct Call: Equatable {
@@ -144,7 +144,8 @@ nonisolated final class Radio: NSObject, @unchecked Sendable {
         var yes: Int32 = 1
         setsockopt(ours, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
         _ = fcntl(ours, F_SETFL, O_NONBLOCK)
-        let (done, all) = (Mutex<(at: Date, got: Exchanged?)?>(nil), DispatchSemaphore(value: 0))
+        let done = Mutex<(at: Date, got: Exchanged?)?>(nil)
+        let all = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .utility).async {
             let got = try? session.exchange(socket: core, initiator: first)
             close(core)
@@ -266,7 +267,7 @@ extension Radio: CBCentralManagerDelegate, CBPeripheralDelegate {
             return hangUp()
         }
         called?.talks = true
-        talk(channel, first: true) { [weak self] in if let self, called?.device == device { hangUp() } }
+        talk(channel, first: true) { [weak self, who = device.identifier] in if let self, called?.device.identifier == who { hangUp() } }
     }
 }
 
