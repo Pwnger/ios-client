@@ -40,6 +40,8 @@ enum Page: Hashable {
     case duress
     case words
     case backup
+    /// The languages that are translated on this phone.
+    case tongues
 
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
@@ -52,7 +54,7 @@ enum Page: Hashable {
     var isOnce: Bool { if case .once = self { true } else { false } }
 
     /// Says nothing of any chat, so it stays when the hidden ones are hidden again.
-    var outlives: Bool { self == .invite || self == .profile || self == .open }
+    var outlives: Bool { self == .invite || self == .profile || self == .open || self == .tongues }
 }
 
 /// What is opened for one time.
@@ -118,6 +120,7 @@ private final class Ear: Listener {
             case .status: $0.status = true
             case .messages(let chat): $0.chats.insert(chat)
             case .stories: $0.chats.insert(Core.tales)
+            case .languages: $0.chats.insert(Core.tongues)
             case .contacts, .everything: $0.chats.insert(Core.every)
             }
         }
@@ -157,6 +160,8 @@ final class Core {
     nonisolated static let every: Int64 = 0
     /// The stories have changed, or who sees them.
     nonisolated static let tales: Int64 = -1
+    /// So have the languages that are here.
+    nonisolated static let tongues: Int64 = -2
     private static let minute = Duration.seconds(60)
 
     let settings = Settings()
@@ -169,11 +174,7 @@ final class Core {
         didSet {
             look()
             if let viewing, pages.last != viewing.page { endViewing() }
-            // An open copy is asked about over its own page only. Nobody tells us that the question went away with it.
-            if pages.last != oldValue.last {
-                visits += 1
-                Self.takeBackAll()
-            }
+            if pages.last != oldValue.last { visits += 1 }
         }
     }
     /// How many times another page has come to the top.
@@ -435,7 +436,7 @@ final class Core {
     private func refresh(_ chats: Set<Int64>) async {
         let before = concealed
         if let now = await ask({ $0.status() }), before == concealed { status = now }
-        guard chats.contains(where: { $0 != Self.tales }) || missed else { return }
+        guard chats.contains(where: { $0 >= Self.every }) || missed else { return }
         let whole = missed || talks == nil || chats.contains(Self.every)
         let known = whole ? [:] : Dictionary(uniqueKeysWithValues: (talks ?? []).filter { !chats.contains($0.id) }.map { ($0.id, $0) })
         let all = await ask { try Self.read($0, known) }
@@ -552,6 +553,18 @@ final class Core {
     }
 
     // MARK: Letters that are being written
+
+    /// Puts the translation of a letter into its place, or the letter itself back.
+    func turn(_ chat: Int64, _ m: Letter) async {
+        if m.turned == .translated {
+            _ = await ask { try $0.showOriginal(chat: chat, seq: m.seq, on: true) }
+        } else if await ask({ try $0.readable() })?.isEmpty == true {
+            // Nothing has been downloaded yet: it is asked for on that page and nowhere else.
+            go(.tongues)
+        } else {
+            _ = await ask { try $0.translate(chat: chat, seq: m.seq) }
+        }
+    }
 
     /// One after another, in the order they were asked for.
     func inLine<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: lane, work) }

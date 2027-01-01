@@ -16,6 +16,7 @@ struct AboutPage: View {
                 case .crowd(let g): Crowd(group: g, trouble: talk.trouble)
                 case .feed(let c): Feed(channel: c)
                 }
+                if talk.hears { Translated(chat: id) }
                 Section {
                     Button(said(Self.deletion(talk)), systemImage: "trash", role: .destructive) { deleting = talk }.tint(Ink.error)
                 }

@@ -380,6 +380,11 @@ int64_t uniffi_msgr_fn_method_session_add_set(uint64_t ptr, uint64_t pack, RustC
 void uniffi_msgr_fn_method_session_add_sticker(uint64_t ptr, int64_t chat, int64_t seq, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADD_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADD_TONGUE
+void uniffi_msgr_fn_method_session_add_tongue(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADVISED
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ADVISED
 int64_t uniffi_msgr_fn_method_session_advised(uint64_t ptr, int64_t chat, RustCallStatus *_Nonnull out_status
@@ -423,6 +428,11 @@ void uniffi_msgr_fn_method_session_change_password(uint64_t ptr, RustBuffer old,
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CHANNELS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CHANNELS
 RustBuffer uniffi_msgr_fn_method_session_channels(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CHAT_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CHAT_TONGUE
+RustBuffer uniffi_msgr_fn_method_session_chat_tongue(uint64_t ptr, int64_t chat, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CHECK_PASSWORD
@@ -770,6 +780,11 @@ void uniffi_msgr_fn_method_session_react(uint64_t ptr, int64_t chat, int64_t seq
 RustBuffer uniffi_msgr_fn_method_session_read_file(uint64_t ptr, int64_t blob, int64_t at, int32_t len, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_READABLE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_READABLE
+RustBuffer uniffi_msgr_fn_method_session_readable(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_READERS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_READERS
 int32_t uniffi_msgr_fn_method_session_readers(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -813,6 +828,11 @@ void uniffi_msgr_fn_method_session_remove_set(uint64_t ptr, int64_t id, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_REMOVE_STICKER
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_REMOVE_STICKER
 void uniffi_msgr_fn_method_session_remove_sticker(uint64_t ptr, int64_t number, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_REMOVE_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_REMOVE_TONGUE
+void uniffi_msgr_fn_method_session_remove_tongue(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_RENAME
@@ -905,6 +925,11 @@ void uniffi_msgr_fn_method_session_set_about(uint64_t ptr, RustBuffer text, Rust
 void uniffi_msgr_fn_method_session_set_audience(uint64_t ptr, RustBuffer now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_CHAT_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_CHAT_TONGUE
+void uniffi_msgr_fn_method_session_set_chat_tongue(uint64_t ptr, int64_t chat, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_DURESS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_DURESS
 void uniffi_msgr_fn_method_session_set_duress(uint64_t ptr, RustBuffer password, RustBuffer duress, RustCallStatus *_Nonnull out_status
@@ -945,6 +970,11 @@ void uniffi_msgr_fn_method_session_set_share(uint64_t ptr, int8_t on, RustCallSt
 void uniffi_msgr_fn_method_session_set_timer(uint64_t ptr, int64_t chat, int32_t seconds, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SET_TONGUE
+void uniffi_msgr_fn_method_session_set_tongue(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHARED_GROUPS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHARED_GROUPS
 RustBuffer uniffi_msgr_fn_method_session_shared_groups(uint64_t ptr, int64_t contact, RustCallStatus *_Nonnull out_status
@@ -953,6 +983,11 @@ RustBuffer uniffi_msgr_fn_method_session_shared_groups(uint64_t ptr, int64_t con
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHOW_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHOW_CONTACT
 void uniffi_msgr_fn_method_session_show_contact(uint64_t ptr, int64_t contact, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHOW_ORIGINAL
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SHOW_ORIGINAL
+void uniffi_msgr_fn_method_session_show_original(uint64_t ptr, int64_t chat, int64_t seq, int8_t on, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_SMALL_PHOTO
@@ -993,6 +1028,21 @@ void uniffi_msgr_fn_method_session_tick(uint64_t ptr, int64_t chat, int64_t seq,
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TIMER
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TIMER
 int32_t uniffi_msgr_fn_method_session_timer(uint64_t ptr, int64_t chat, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TONGUE_OFFERS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TONGUE_OFFERS
+RustBuffer uniffi_msgr_fn_method_session_tongue_offers(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TONGUES
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TONGUES
+RustBuffer uniffi_msgr_fn_method_session_tongues(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TRANSLATE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_TRANSLATE
+void uniffi_msgr_fn_method_session_translate(uint64_t ptr, int64_t chat, int64_t seq, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_UNSENT
@@ -1668,6 +1718,12 @@ uint16_t uniffi_msgr_checksum_method_session_add_sticker(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_ADD_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_ADD_TONGUE
+uint16_t uniffi_msgr_checksum_method_session_add_tongue(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_ADVISED
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_ADVISED
 uint16_t uniffi_msgr_checksum_method_session_advised(void
@@ -1719,6 +1775,12 @@ uint16_t uniffi_msgr_checksum_method_session_change_password(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_CHANNELS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_CHANNELS
 uint16_t uniffi_msgr_checksum_method_session_channels(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_CHAT_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_CHAT_TONGUE
+uint16_t uniffi_msgr_checksum_method_session_chat_tongue(void
     
 );
 #endif
@@ -2136,6 +2198,12 @@ uint16_t uniffi_msgr_checksum_method_session_read_file(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_READABLE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_READABLE
+uint16_t uniffi_msgr_checksum_method_session_readable(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_READERS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_READERS
 uint16_t uniffi_msgr_checksum_method_session_readers(void
@@ -2187,6 +2255,12 @@ uint16_t uniffi_msgr_checksum_method_session_remove_set(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_REMOVE_STICKER
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_REMOVE_STICKER
 uint16_t uniffi_msgr_checksum_method_session_remove_sticker(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_REMOVE_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_REMOVE_TONGUE
+uint16_t uniffi_msgr_checksum_method_session_remove_tongue(void
     
 );
 #endif
@@ -2298,6 +2372,12 @@ uint16_t uniffi_msgr_checksum_method_session_set_audience(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_CHAT_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_CHAT_TONGUE
+uint16_t uniffi_msgr_checksum_method_session_set_chat_tongue(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_DURESS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_DURESS
 uint16_t uniffi_msgr_checksum_method_session_set_duress(void
@@ -2346,6 +2426,12 @@ uint16_t uniffi_msgr_checksum_method_session_set_timer(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_TONGUE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SET_TONGUE
+uint16_t uniffi_msgr_checksum_method_session_set_tongue(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SHARED_GROUPS
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SHARED_GROUPS
 uint16_t uniffi_msgr_checksum_method_session_shared_groups(void
@@ -2355,6 +2441,12 @@ uint16_t uniffi_msgr_checksum_method_session_shared_groups(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SHOW_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SHOW_CONTACT
 uint16_t uniffi_msgr_checksum_method_session_show_contact(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SHOW_ORIGINAL
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_SHOW_ORIGINAL
+uint16_t uniffi_msgr_checksum_method_session_show_original(void
     
 );
 #endif
@@ -2403,6 +2495,24 @@ uint16_t uniffi_msgr_checksum_method_session_tick(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TIMER
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TIMER
 uint16_t uniffi_msgr_checksum_method_session_timer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TONGUE_OFFERS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TONGUE_OFFERS
+uint16_t uniffi_msgr_checksum_method_session_tongue_offers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TONGUES
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TONGUES
+uint16_t uniffi_msgr_checksum_method_session_tongues(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TRANSLATE
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_TRANSLATE
+uint16_t uniffi_msgr_checksum_method_session_translate(void
     
 );
 #endif

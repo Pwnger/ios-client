@@ -233,6 +233,7 @@ struct SettingsPage: View {
                 line(.words, "words_title", "key")
                 Button { core.go(.backup) } label: { about(said("backup"), said("backup_line"), "externaldrive") }
                 line(.password, "change_password", "ellipsis.rectangle")
+                Button { core.go(.tongues) } label: { about(said("translation"), said("translation_line"), "translate") }
                 Button(said("language"), systemImage: "globe") { if let own = URL(string: UIApplication.openSettingsURLString) { open(own) } }
                 Button(said("farewell"), systemImage: "trash", role: .destructive) { leaving = true }.tint(Ink.error)
             }

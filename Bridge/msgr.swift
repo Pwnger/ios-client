@@ -1268,6 +1268,8 @@ public protocol SessionProtocol: AnyObject, Sendable {
      */
     func addSticker(chat: Int64, seq: Int64) throws 
     
+    func addTongue(code: String) throws 
+    
     /**
      * Bytes that reach everyone in the chat within about five minutes.
      */
@@ -1297,6 +1299,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
     func changePassword(old: String, new: String) throws 
     
     func channels() throws  -> [Channel]
+    
+    /**
+     * The language whose letters are translated in this chat by themselves.
+     */
+    func chatTongue(chat: Int64) throws  -> String?
     
     func checkPassword(password: String) throws 
     
@@ -1412,7 +1419,8 @@ public protocol SessionProtocol: AnyObject, Sendable {
     func invite(name: String) throws  -> Invitation
     
     /**
-     * Whether anything still waits to be sent, in the hidden chats too. Not to be shown: it would give them away.
+     * Whether anything still waits to be sent, in the hidden chats too, or a former database is still being overwritten.
+     * Not to be shown: it would give them away.
      */
     func isBusy()  -> Bool
     
@@ -1573,6 +1581,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
     func readFile(blob: Int64, at: Int64, len: Int32) throws  -> Data
     
     /**
+     * What can be chosen for a chat.
+     */
+    func readable() throws  -> [Tongue]
+    
+    /**
      * How many people would get a story published now.
      */
     func readers() throws  -> Int32
@@ -1598,6 +1611,8 @@ public protocol SessionProtocol: AnyObject, Sendable {
      * Takes one of the person's own stickers away: `number` is the one of its place.
      */
     func removeSticker(number: Int64) throws 
+    
+    func removeTongue(code: String) throws 
     
     func rename(contact: Int64, name: String) throws 
     
@@ -1669,6 +1684,8 @@ public protocol SessionProtocol: AnyObject, Sendable {
      */
     func setAudience(now: Audience) throws 
     
+    func setChatTongue(chat: Int64, code: String?) throws 
+    
     /**
      * The password that erases the database instead of logging in and opens a new identity. `None` removes it.
      */
@@ -1701,6 +1718,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
     func setTimer(chat: Int64, seconds: Int32) throws 
     
     /**
+     * The language letters are turned into. Its files are asked for, and those of the former one go.
+     */
+    func setTongue(code: String?) throws 
+    
+    /**
      * Common groups: while there are any, the link to a removed person remains.
      */
     func sharedGroups(contact: Int64) throws  -> [String]
@@ -1709,6 +1731,8 @@ public protocol SessionProtocol: AnyObject, Sendable {
      * A person from a group becomes an ordinary contact.
      */
     func showContact(contact: Int64) throws 
+    
+    func showOriginal(chat: Int64, seq: Int64, on: Bool) throws 
     
     /**
      * The same, but no side is longer than `side`: many of them are in memory at once.
@@ -1746,6 +1770,18 @@ public protocol SessionProtocol: AnyObject, Sendable {
      * How many seconds after reading new messages disappear, 0 means they stay.
      */
     func timer(chat: Int64) throws  -> Int32
+    
+    /**
+     * The languages that can be had for translation.
+     */
+    func tongueOffers()  -> [TongueOffer]
+    
+    func tongues() throws  -> Tongues
+    
+    /**
+     * Translates one letter: takes as long as the engine needs, up to some seconds.
+     */
+    func translate(chat: Int64, seq: Int64) throws 
     
     /**
      * The recording that waits in the chat, to be sent. The chat may have been hidden since it was asked for.
@@ -1905,6 +1941,15 @@ open func addSticker(chat: Int64, seq: Int64)throws   {try rustCallWithError(Ffi
 }
 }
     
+open func addTongue(code: String)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_add_tongue(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
     /**
      * Bytes that reach everyone in the chat within about five minutes.
      */
@@ -2004,6 +2049,19 @@ open func channels()throws  -> [Channel]  {
         uniffiCallStatus in
     uniffi_msgr_fn_method_session_channels(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The language whose letters are translated in this chat by themselves.
+     */
+open func chatTongue(chat: Int64)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_chat_tongue(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(chat),uniffiCallStatus
     )
 })
 }
@@ -2370,7 +2428,8 @@ open func invite(name: String)throws  -> Invitation  {
 }
     
     /**
-     * Whether anything still waits to be sent, in the hidden chats too. Not to be shown: it would give them away.
+     * Whether anything still waits to be sent, in the hidden chats too, or a former database is still being overwritten.
+     * Not to be shown: it would give them away.
      */
 open func isBusy() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -2830,6 +2889,18 @@ open func readFile(blob: Int64, at: Int64, len: Int32)throws  -> Data  {
 }
     
     /**
+     * What can be chosen for a chat.
+     */
+open func readable()throws  -> [Tongue]  {
+    return try  FfiConverterSequenceTypeTongue.lift(try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_readable(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * How many people would get a story published now.
      */
 open func readers()throws  -> Int32  {
@@ -2916,6 +2987,15 @@ open func removeSticker(number: Int64)throws   {try rustCallWithError(FfiConvert
     uniffi_msgr_fn_method_session_remove_sticker(
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(number),uniffiCallStatus
+    )
+}
+}
+    
+open func removeTongue(code: String)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_remove_tongue(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 }
 }
@@ -3152,6 +3232,16 @@ open func setAudience(now: Audience)throws   {try rustCallWithError(FfiConverter
 }
 }
     
+open func setChatTongue(chat: Int64, code: String?)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_set_chat_tongue(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(chat),
+        FfiConverterOptionString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
     /**
      * The password that erases the database instead of logging in and opens a new identity. `None` removes it.
      */
@@ -3245,6 +3335,18 @@ open func setTimer(chat: Int64, seconds: Int32)throws   {try rustCallWithError(F
 }
     
     /**
+     * The language letters are turned into. Its files are asked for, and those of the former one go.
+     */
+open func setTongue(code: String?)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_set_tongue(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Common groups: while there are any, the link to a removed person remains.
      */
 open func sharedGroups(contact: Int64)throws  -> [String]  {
@@ -3265,6 +3367,17 @@ open func showContact(contact: Int64)throws   {try rustCallWithError(FfiConverte
     uniffi_msgr_fn_method_session_show_contact(
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(contact),uniffiCallStatus
+    )
+}
+}
+    
+open func showOriginal(chat: Int64, seq: Int64, on: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_show_original(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(chat),
+        FfiConverterInt64.lower(seq),
+        FfiConverterBool.lower(on),uniffiCallStatus
     )
 }
 }
@@ -3368,6 +3481,40 @@ open func timer(chat: Int64)throws  -> Int32  {
         FfiConverterInt64.lower(chat),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * The languages that can be had for translation.
+     */
+open func tongueOffers() -> [TongueOffer]  {
+    return try!  FfiConverterSequenceTypeTongueOffer.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_tongue_offers(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func tongues()throws  -> Tongues  {
+    return try  FfiConverterTypeTongues_lift(try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_tongues(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Translates one letter: takes as long as the engine needs, up to some seconds.
+     */
+open func translate(chat: Int64, seq: Int64)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_translate(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(chat),
+        FfiConverterInt64.lower(seq),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -4664,6 +4811,7 @@ public struct Letter: Equatable, Hashable {
      * It is about a story.
      */
     public var tale: Tale?
+    public var turned: Turned
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4697,7 +4845,7 @@ public struct Letter: Equatable, Hashable {
          */spent: Bool, 
         /**
          * It is about a story.
-         */tale: Tale?) {
+         */tale: Tale?, turned: Turned) {
         self.seq = seq
         self.timeMs = timeMs
         self.outgoing = outgoing
@@ -4717,6 +4865,7 @@ public struct Letter: Equatable, Hashable {
         self.once = once
         self.spent = spent
         self.tale = tale
+        self.turned = turned
     }
 
     
@@ -4753,7 +4902,8 @@ public struct FfiConverterTypeLetter: FfiConverterRustBuffer {
                 held: FfiConverterBool.read(from: &buf), 
                 once: FfiConverterBool.read(from: &buf), 
                 spent: FfiConverterBool.read(from: &buf), 
-                tale: FfiConverterOptionTypeTale.read(from: &buf)
+                tale: FfiConverterOptionTypeTale.read(from: &buf), 
+                turned: FfiConverterTypeTurned.read(from: &buf)
         )
     }
 
@@ -4777,6 +4927,7 @@ public struct FfiConverterTypeLetter: FfiConverterRustBuffer {
         FfiConverterBool.write(value.once, into: &buf)
         FfiConverterBool.write(value.spent, into: &buf)
         FfiConverterOptionTypeTale.write(value.tale, into: &buf)
+        FfiConverterTypeTurned.write(value.turned, into: &buf)
     }
 }
 
@@ -6390,6 +6541,281 @@ public func FfiConverterTypeTicked_lift(_ buf: RustBuffer) throws -> Ticked {
 }
 
 
+public struct Tongue: Equatable, Hashable {
+    public var code: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, name: String) {
+        self.code = code
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Tongue: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTongue: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Tongue {
+        return
+            try Tongue(
+                code: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Tongue, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTongue_lift(_ buf: RustBuffer) throws -> Tongue {
+    return try FfiConverterTypeTongue.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTongue_lower(_ value: Tongue) -> RustBuffer {
+    return FfiConverterTypeTongue.lower(value)
+}
+
+
+/**
+ * A language that is here or on its way.
+ */
+public struct TongueHere: Equatable, Hashable {
+    public var code: String
+    public var name: String
+    /**
+     * Letters are turned into it.
+     */
+    public var own: Bool
+    public var size: Int64
+    public var got: Int64
+    public var ready: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, name: String, 
+        /**
+         * Letters are turned into it.
+         */own: Bool, size: Int64, got: Int64, ready: Bool) {
+        self.code = code
+        self.name = name
+        self.own = own
+        self.size = size
+        self.got = got
+        self.ready = ready
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TongueHere: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTongueHere: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TongueHere {
+        return
+            try TongueHere(
+                code: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                own: FfiConverterBool.read(from: &buf), 
+                size: FfiConverterInt64.read(from: &buf), 
+                got: FfiConverterInt64.read(from: &buf), 
+                ready: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TongueHere, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.own, into: &buf)
+        FfiConverterInt64.write(value.size, into: &buf)
+        FfiConverterInt64.write(value.got, into: &buf)
+        FfiConverterBool.write(value.ready, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTongueHere_lift(_ buf: RustBuffer) throws -> TongueHere {
+    return try FfiConverterTypeTongueHere.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTongueHere_lower(_ value: TongueHere) -> RustBuffer {
+    return FfiConverterTypeTongueHere.lower(value)
+}
+
+
+/**
+ * A language, and how many bytes are downloaded for it: to read it, and to have letters turned into it. Empty: it cannot
+ * be had so.
+ */
+public struct TongueOffer: Equatable, Hashable {
+    public var code: String
+    /**
+     * As its own people call it.
+     */
+    public var name: String
+    public var read: Int64?
+    public var own: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, 
+        /**
+         * As its own people call it.
+         */name: String, read: Int64?, own: Int64?) {
+        self.code = code
+        self.name = name
+        self.read = read
+        self.own = own
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TongueOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTongueOffer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TongueOffer {
+        return
+            try TongueOffer(
+                code: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                read: FfiConverterOptionInt64.read(from: &buf), 
+                own: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TongueOffer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionInt64.write(value.read, into: &buf)
+        FfiConverterOptionInt64.write(value.own, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTongueOffer_lift(_ buf: RustBuffer) throws -> TongueOffer {
+    return try FfiConverterTypeTongueOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTongueOffer_lower(_ value: TongueOffer) -> RustBuffer {
+    return FfiConverterTypeTongueOffer.lower(value)
+}
+
+
+public struct Tongues: Equatable, Hashable {
+    /**
+     * The language of the person. For English there is nothing to download.
+     */
+    public var own: String?
+    public var all: [TongueHere]
+    /**
+     * Why they are not coming, if it is not for want of a network.
+     */
+    public var trouble: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The language of the person. For English there is nothing to download.
+         */own: String?, all: [TongueHere], 
+        /**
+         * Why they are not coming, if it is not for want of a network.
+         */trouble: String?) {
+        self.own = own
+        self.all = all
+        self.trouble = trouble
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Tongues: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTongues: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Tongues {
+        return
+            try Tongues(
+                own: FfiConverterOptionString.read(from: &buf), 
+                all: FfiConverterSequenceTypeTongueHere.read(from: &buf), 
+                trouble: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Tongues, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.own, into: &buf)
+        FfiConverterSequenceTypeTongueHere.write(value.all, into: &buf)
+        FfiConverterOptionString.write(value.trouble, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTongues_lift(_ buf: RustBuffer) throws -> Tongues {
+    return try FfiConverterTypeTongues.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTongues_lower(_ value: Tongues) -> RustBuffer {
+    return FfiConverterTypeTongues.lower(value)
+}
+
+
 /**
  * What the person has not sent yet.
  */
@@ -6593,6 +7019,7 @@ public enum Change: Equatable, Hashable {
     case messages(chat: Int64
     )
     case stories
+    case languages
     case status
 
 
@@ -6624,7 +7051,9 @@ public struct FfiConverterTypeChange: FfiConverterRustBuffer {
         
         case 4: return .stories
         
-        case 5: return .status
+        case 5: return .languages
+        
+        case 6: return .status
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -6651,8 +7080,12 @@ public struct FfiConverterTypeChange: FfiConverterRustBuffer {
             writeInt(&buf, Int32(4))
         
         
-        case .status:
+        case .languages:
             writeInt(&buf, Int32(5))
+        
+        
+        case .status:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -7597,6 +8030,88 @@ public func FfiConverterTypeTrouble_lift(_ buf: RustBuffer) throws -> Trouble {
     return FfiConverterTypeTrouble.lower(value)
 }
 
+
+/**
+ * What the device has made of a letter in another language.
+ */
+
+public enum Turned: Equatable, Hashable {
+    
+    case no
+    /**
+     * `content` is the translation.
+     */
+    case translated
+    /**
+     * There is one, and the person wants to see the letter as it came.
+     */
+    case original
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Turned: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTurned: FfiConverterRustBuffer {
+    typealias SwiftType = Turned
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Turned {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .no
+        
+        case 2: return .translated
+        
+        case 3: return .original
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Turned, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .no:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .translated:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .original:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTurned_lift(_ buf: RustBuffer) throws -> Turned {
+    return try FfiConverterTypeTurned.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTurned_lower(_ value: Turned) -> RustBuffer {
+    return FfiConverterTypeTurned.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -8535,6 +9050,81 @@ fileprivate struct FfiConverterSequenceTypeTicked: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTongue: FfiConverterRustBuffer {
+    typealias SwiftType = [Tongue]
+
+    public static func write(_ value: [Tongue], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTongue.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Tongue] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Tongue]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTongue.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTongueHere: FfiConverterRustBuffer {
+    typealias SwiftType = [TongueHere]
+
+    public static func write(_ value: [TongueHere], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTongueHere.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TongueHere] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TongueHere]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTongueHere.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTongueOffer: FfiConverterRustBuffer {
+    typealias SwiftType = [TongueOffer]
+
+    public static func write(_ value: [TongueOffer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTongueOffer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TongueOffer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TongueOffer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTongueOffer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeViewer: FfiConverterRustBuffer {
     typealias SwiftType = [Viewer]
 
@@ -8897,6 +9487,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_add_sticker() != 55052) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_msgr_checksum_method_session_add_tongue() != 19577) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_msgr_checksum_method_session_advised() != 57470) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8922,6 +9515,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_channels() != 61731) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_chat_tongue() != 19946) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_check_password() != 38016) {
@@ -9020,7 +9616,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_invite() != 38354) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_msgr_checksum_method_session_is_busy() != 27445) {
+    if (uniffi_msgr_checksum_method_session_is_busy() != 57852) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_is_here() != 59001) {
@@ -9131,6 +9727,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_read_file() != 1877) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_msgr_checksum_method_session_readable() != 56246) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_msgr_checksum_method_session_readers() != 12986) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9156,6 +9755,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_remove_sticker() != 11330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_remove_tongue() != 46744) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_rename() != 27627) {
@@ -9212,6 +9814,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_set_audience() != 11828) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_msgr_checksum_method_session_set_chat_tongue() != 55024) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_msgr_checksum_method_session_set_duress() != 44090) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9236,10 +9841,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_set_timer() != 16845) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_msgr_checksum_method_session_set_tongue() != 38014) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_msgr_checksum_method_session_shared_groups() != 6063) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_show_contact() != 7881) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_show_original() != 60350) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_small_photo() != 62768) {
@@ -9264,6 +9875,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_timer() != 42158) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_tongue_offers() != 18304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_tongues() != 31891) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_translate() != 27677) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_unsent() != 12830) {

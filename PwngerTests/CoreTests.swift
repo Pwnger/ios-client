@@ -503,6 +503,14 @@ struct CoreTests {
         #expect(core.byHand && core.latched)
         #expect(await core.unlatch() == nil && core.session != nil)
 
+        // Forbidden in the settings of the phone: it is said, and it may be allowed again.
+        core.lock()
+        let keychain = core.latch
+        core.latch.read = { _ in .barred }
+        #expect(await core.unlatch() == said("latch_none", "Face ID") && core.latched && core.session == nil)
+        core.latch = keychain
+        #expect(await core.unlatch() == nil && core.session != nil)
+
         // Another face was added to the phone: the keychain has dropped the password.
         core.lock()
         kept.withLock { $0 = [:] }
@@ -525,6 +533,13 @@ struct CoreTests {
         _ = await core.ask { [id = two.them] in try $0.sendText(chat: id, to: nil, words: words("Worth keeping")) }
         let paper = await core.ask { try $0.words(password: password) }
         let twentyFour = try #require(paper)
+        // Gone from its page and back again before the copy is there: nobody waits for it any more.
+        core.go(.backup)
+        async let late = core.lendBackup()
+        await Task.yield()
+        core.leave(.backup)
+        core.go(.backup)
+        #expect(await late == nil)
         let lent = try #require(await core.lendBackup())
         #expect(lent.lastPathComponent.hasPrefix("backup-20") && lent.pathExtension == "bin")
         let kept = two.folder.appending(path: "kept.bin")
@@ -543,6 +558,47 @@ struct CoreTests {
         let letters = await other.ask { try $0.messages(chat: chat, limit: 10) } ?? []
         #expect(letters.contains { if case .text(let text, _, _, _) = $0.content { text.text == "Worth keeping" } else { false } })
         other.lock()
+    }
+
+    @Test func lettersComeInOurLanguage() async throws {
+        let two = try await Two.met()
+        let (core, chat) = (two.core, two.them)
+        func come(_ text: String) async throws -> Letter {
+            try two.friend.sendText(chat: two.us, to: nil, words: words(text))
+            return try await until("\(text) has come") { await two.ours().last { $0.content.gist == text } }
+        }
+        func now(_ m: Letter) async -> Letter? { await two.ours().first { $0.seq == m.seq } }
+
+        // Nothing has been downloaded, and nothing is without a question: by hand one only gets to the page.
+        let first = try await come("Ahoj, jak se máš?")
+        #expect(first.turns)
+        core.visit(chat)
+        await core.turn(chat, first)
+        #expect(core.pages.last == .tongues)
+        core.leave(.tongues)
+
+        let offers = try #require(await core.ask { $0.tongueOffers() })
+        #expect(offers.first { $0.code == "ru" }?.own ?? 0 > 0 && offers.first { $0.code == "cs" }?.read ?? 0 > 0)
+        _ = await core.ask { try $0.setTongue(code: "ru") }
+        _ = await core.ask { try $0.addTongue(code: "cs") }
+        try await until("both languages are here") { await core.ask { try $0.tongues().all.count { $0.ready } } == 2 ? true : nil }
+        #expect(await now(first)?.turned == Turned.no, "nobody has asked for it")
+
+        // One letter by hand, and back.
+        await core.turn(chat, first)
+        let turned = try #require(await now(first))
+        #expect(turned.turned == .translated && turned.content.gist == "Привет, как дела?")
+        await core.turn(chat, turned)
+        let back = try #require(await now(first))
+        #expect(back.turned == .original && back.content.gist == "Ahoj, jak se máš?")
+
+        // From now on by themselves, as soon as they are seen.
+        _ = await core.ask { try $0.setChatTongue(chat: chat, code: "cs") }
+        let second = try await come("Uvidíme se večer")
+        _ = await core.ask { try $0.markRead(chat: chat, seen: second.seq, newest: second.seq, shown: [first.seq, second.seq]) }
+        try await until("it is translated") { await now(second)?.content.gist == "Увидимся вечером" ? true : nil }
+        #expect(await now(first)?.turned == .original, "the person has said so")
+        #expect(!(try #require(try two.theirs().last)).turns, "our own ones are not ours to read")
     }
 
     @Test func stickersGoAndStay() async throws {
@@ -734,7 +790,7 @@ struct RowTests {
     func letter(_ seq: Int64, at minutes: Int64, mine: Bool = false, lasts: Int32 = 0, _ content: Content = .joined) -> Letter {
         Letter(
             seq: seq, timeMs: minutes * 60_000, outgoing: mine, fate: mine ? .sent : .received, content: content, from: nil, people: 0, missed: 0,
-            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil)
+            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil, turned: .no)
     }
 
     private func said(_ text: String) -> Content { .text(words: Words(text: text, marks: []), links: [], veiled: text, short: nil) }

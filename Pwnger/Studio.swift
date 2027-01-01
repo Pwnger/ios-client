@@ -782,8 +782,6 @@ extension Core {
     /// Written once on another thread and read after that has ended.
     private final class Taken: @unchecked Sendable { var got: Exchanged? }
 
-    nonisolated static func takeBackAll() { try? FileManager.default.removeItem(at: lent) }
-
     nonisolated static func takeBack(_ file: URL) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
 
     /// The system asks about one file at a time: a second one goes back while the first is there.
@@ -805,7 +803,7 @@ extension Core {
 
     /// What was left of a save or a choice that the end of the program broke off.
     nonisolated static func clean() {
-        takeBackAll()
+        try? FileManager.default.removeItem(at: lent)
         try? FileManager.default.removeItem(at: chosen)
     }
 }
