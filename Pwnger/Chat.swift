@@ -936,7 +936,7 @@ private struct Deeds: View {
                 .scrollIndicators(.hidden)
                 .padding(.vertical, 6)
                 Divider()
-                deed("reply", "arrowshape.turn.up.left") { act(.reply) }
+                deed("reply", "arrowshape.turn.up.backward") { act(.reply) }
                 deed(pinned ? "unpin_letter" : "pin_letter", pinned ? "pin.slash" : "pin") {
                     core.tell { [id = talk.id, seq = letter.seq, pinned] in try $0.pinLetter(chat: id, seq: seq, on: !pinned) }
                 }

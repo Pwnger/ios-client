@@ -1719,9 +1719,10 @@ public protocol SessionProtocol: AnyObject, Sendable {
     func setTimer(chat: Int64, seconds: Int32) throws 
     
     /**
-     * The language letters are turned into. The files of the former one go, and the new ones have to be asked for.
+     * The language letters are turned into. The files of the former one go, and the new ones are asked for at once if `direct`
+     * says how they are to come.
      */
-    func setTongue(code: String) throws 
+    func setTongue(code: String, direct: Bool?) throws 
     
     /**
      * Common groups: while there are any, the link to a removed person remains.
@@ -3342,13 +3343,15 @@ open func setTimer(chat: Int64, seconds: Int32)throws   {try rustCallWithError(F
 }
     
     /**
-     * The language letters are turned into. The files of the former one go, and the new ones have to be asked for.
+     * The language letters are turned into. The files of the former one go, and the new ones are asked for at once if `direct`
+     * says how they are to come.
      */
-open func setTongue(code: String)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+open func setTongue(code: String, direct: Bool?)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
         uniffiCallStatus in
     uniffi_msgr_fn_method_session_set_tongue(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(code),uniffiCallStatus
+        FfiConverterString.lower(code),
+        FfiConverterOptionBool.lower(direct),uniffiCallStatus
     )
 }
 }
@@ -9911,7 +9914,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_method_session_set_timer() != 16845) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_msgr_checksum_method_session_set_tongue() != 3016) {
+    if (uniffi_msgr_checksum_method_session_set_tongue() != 43703) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_shared_groups() != 6063) {

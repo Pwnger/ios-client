@@ -15,9 +15,12 @@ private final class Asks {
     func take(_ code: String, _ name: String, _ now: Tongues, _ offers: [TongueOffer]) {
         // Nothing can be downloaded before it is known for what.
         guard let own = offers.first(where: { $0.code == now.own })?.own else { return picking = true }
-        let along = code != general && !now.all.contains(where: \.own)
-        let read = code == general ? 0 : offers.first { $0.code == code }?.read ?? 0
-        wish = Wish(name: name, size: read + (along || code == general ? own : 0), along: along) { try $0.takeTongue(code: code, direct: $1) }
+        // What is here already does not come a second time.
+        func left(_ one: TongueHere) -> Int64 { max(one.size - one.got, 0) }
+        let here = now.all.first(where: \.own)
+        let along = code != general && here == nil
+        let read = code == general ? 0 : now.all.first { !$0.own && $0.code == code }.map(left) ?? offers.first { $0.code == code }?.read ?? 0
+        wish = Wish(name: name, size: read + (along || code == general ? here.map(left) ?? own : 0), along: along) { try $0.takeTongue(code: code, direct: $1) }
     }
 }
 
@@ -193,7 +196,7 @@ private struct Way: View {
                     .frame(width: 28, height: 28)
                     .animation(.glide, value: had.got)
                 }
-                .accessibilityLabel(said("tongue_way"))
+                .accessibilityLabel("\(name): \(said("tongue_way"))")
                 .accessibilityValue(Text(Double(had.got) / Double(max(had.size, 1)), format: .percent.precision(.fractionLength(0))))
                 .transition(.scale.combined(with: .opacity))
             } else {
@@ -229,12 +232,9 @@ private struct Questions: ViewModifier {
     private func turn(_ offer: TongueOffer, _ name: String) {
         let code = offer.code
         if code != now?.own, now?.all.contains(where: \.own) == true {
-            asks.picked = Wish(name: name, size: offer.own ?? 0, along: false) {
-                try $0.setTongue(code: code)
-                try $0.takeTongue(code: general, direct: $1)
-            }
+            asks.picked = Wish(name: name, size: offer.own ?? 0, along: false) { try $0.setTongue(code: code, direct: $1) }
         } else {
-            core.tell { try $0.setTongue(code: code) }
+            core.tell { try $0.setTongue(code: code, direct: nil) }
         }
     }
 }

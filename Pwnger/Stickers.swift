@@ -402,7 +402,10 @@ struct PackPage: View {
         Section {
             Button(said("pack_send"), systemImage: "paperplane") { passing = true }
             Button(said("to_phone"), systemImage: "square.and.arrow.down") {
+                // A second one would leave the copy of the first behind.
+                guard lending == nil else { return }
                 lending = Task {
+                    defer { lending = nil }
                     guard let new = await core.lend(pack) else { return }
                     if Task.isCancelled { Core.takeBack(new) } else { lent = Core.first(lent, new) }
                 }

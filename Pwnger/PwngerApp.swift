@@ -45,6 +45,8 @@ final class Delegate: NSObject, UIApplicationDelegate {
         // The machines of the tests have no microphone.
         if ProcessInfo.processInfo.environment["PWNGER_TONE"] != nil { core.studio.listen = tone }
         #endif
+        // The end of the program may have broken off a save or a choice.
+        Core.setAside()
         Core.clean()
         shade.watch()
         return true

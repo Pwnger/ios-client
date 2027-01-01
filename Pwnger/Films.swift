@@ -282,6 +282,7 @@ struct Controls: View {
                             held = nil
                         }
                     }
+                    .alike()
                     Text(length(Int64(part * Double(cinema.length)))).font(.subheadline.monospacedDigit())
                 }
             }
@@ -502,6 +503,8 @@ struct Choosing: ViewModifier {
     @State private var chosen: Chosen?
     @State private var wrapped: Wrapped?
     @State private var clip: Clip?
+    /// What another program has given to this chat.
+    @State private var given: Handed?
 
     func body(content: Self.Content) -> some View {
         content
@@ -518,30 +521,33 @@ struct Choosing: ViewModifier {
                 busy = true
                 if kind == .film { await show(now) } else {
                     let raw = try? await now.loadTransferable(type: Data.self)
-                    if !Task.isCancelled { if kind == .sticker { await wrap(raw) } else { await take(raw) } }
+                    if !Task.isCancelled { if kind == .sticker { await wrap(raw) } else { await take { raw.flatMap { opened($0) } } } }
                 }
                 (busy, picked) = (false, nil)
             }
-            // What another program has given to this chat.
-            .task(id: core.handed?.id) {
+            // Taken over at once: what is given to another chat meanwhile is not ours.
+            .onChange(of: core.handed?.id, initial: true) {
                 guard let now = core.handed, now.chat == chat else { return }
+                (given, core.handed) = (now, nil)
+            }
+            .task(id: given?.id) {
+                guard let now = given else { return }
                 // While one page is flying in, the system shows no other.
                 try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled else { return }
+                if Task.isCancelled { return Core.takeBack(now.what.file) }
                 switch now.what {
                 case .film(let film): clip = film
                 case .photo(let file):
-                    await take(await Task.detached { try? Data(contentsOf: file) }.value)
+                    await take { opened(file) }
                     Core.takeBack(file)
                 case .file: break
                 }
-                core.handed = nil
             }
             // While one page is leaving, the system shows no other.
             .fullScreenCover(isPresented: $looking, onDismiss: {
                 guard let raw = shot else { return }
                 shot = nil
-                Task { await take(raw) }
+                Task { await take { opened(raw) } }
             }) {
                 Camera { raw in (shot, looking) = (raw, false) }.ignoresSafeArea()
             }
@@ -569,9 +575,10 @@ struct Choosing: ViewModifier {
         wrapped = Wrapped(raw: new, image: image)
     }
 
-    private func take(_ raw: Data?) async {
-        guard let raw, let image = await Task.detached(operation: { Opened(image: opened(raw)) }).value.image else { return core.say(said("damaged")) }
-        chosen = Chosen(image: image)
+    private func take(_ open: @escaping @Sendable () -> CGImage?) async {
+        let image = await Task.detached { Opened(image: open()) }.value.image
+        guard !Task.isCancelled else { return }
+        if let image { chosen = Chosen(image: image) } else { core.say(said("damaged")) }
     }
 }
 

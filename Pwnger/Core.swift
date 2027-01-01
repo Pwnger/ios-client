@@ -184,6 +184,8 @@ final class Core {
             look()
             if let viewing, pages.last != viewing.page { endViewing() }
             if pages.last != oldValue.last { visits += 1 }
+            // Under another page it waits. Left for good, nothing of it stays open on the disk.
+            if oldValue.contains(.share), !pages.contains(.share) { refuse() }
         }
     }
     /// A language that somebody has written in and that is not here, or the general package: the person is asked about it.
@@ -839,6 +841,7 @@ final class Core {
         studio.close()
         takeBackCopied()
         (offered, handed) = ([], nil)
+        Self.setAside()
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)
         saving?.cancel()
@@ -886,6 +889,12 @@ final class Core {
         guard pages.last != page else { return }
         // A link from another app comes over it: a one-time letter does not wait underneath.
         pages = pages.filter { !$0.isOnce } + [page]
+    }
+
+    /// The person has turned away from what another program has given.
+    func refuse() {
+        offered.forEach(Self.takeBack)
+        offered = []
     }
 
     /// Under another page it goes silently: nobody must find it empty on the way back.

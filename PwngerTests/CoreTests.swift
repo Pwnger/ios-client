@@ -424,9 +424,21 @@ struct CoreTests {
         try raw.write(to: file)
         studio.send(Gift(name: "Report.bin", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)
         studio.send(Gift(name: "Lost.bin", size: 1) { _ in throw Unread() }, two.them, to: nil)
-        studio.send(Gift(name: "Unwanted.bin", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)
+        // What another program has given lies open in a folder of ours: given up before its turn, it goes too.
+        let inbox = two.folder.appending(path: "Inbox-1")
+        func given(_ name: String) throws -> URL {
+            try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+            try raw.write(to: inbox.appending(path: name))
+            return try Core.adopt(inbox.appending(path: name))
+        }
+        func there(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) }
+        let unwanted = try given("Unwanted.bin")
+        #expect(there(unwanted) && unwanted.lastPathComponent == "Unwanted.bin" && !there(inbox.appending(path: "Unwanted.bin")))
+        var gift = Gift(name: "Unwanted.bin", size: Int64(raw.count)) { try $0(unwanted) }
+        gift.done = { Core.takeBack(unwanted) }
+        studio.send(gift, two.them, to: nil)
         studio.makings.last?.cancel()
-        try await until("all is done") { studio.makings.isEmpty ? true : nil }
+        try await until("all is done") { studio.makings.isEmpty && !there(unwanted) ? true : nil }
         #expect(two.core.notice == said("file_failed"))
         let ours = await two.ours().filter { $0.content.file != nil }
         #expect(ours.map(\.content.gist) == ["Report.bin"])
@@ -436,7 +448,23 @@ struct CoreTests {
         let lent = try #require(await two.core.lend(blob, as: "Report.bin"))
         #expect(try Data(contentsOf: lent) == raw)
         Core.takeBack(lent)
-        #expect(!FileManager.default.fileExists(atPath: lent.path(percentEncoded: false)))
+        #expect(!there(lent))
+
+        // Locked, all of them go, but not what comes for the next session.
+        let old = try given("old.bin")
+        two.core.offered = [old]
+        two.core.pages = [.share]
+        two.core.lock()
+        #expect(two.core.offered.isEmpty && !there(old))
+        let new = try given("new.bin")
+        two.core.offered = [new]
+        try await until("it opens") { await two.core.unlock(password) == nil ? true : nil }
+        #expect(there(new))
+        // Turned down, it does not stay either.
+        two.core.pages = [.share, .settings]
+        #expect(there(new))
+        two.core.pages = []
+        #expect(two.core.offered.isEmpty && !there(new))
     }
 
     @Test func aVoiceIsAnOrdinaryFile() {
@@ -582,7 +610,7 @@ struct CoreTests {
 
         let offers = try #require(await core.ask { $0.tongueOffers() })
         #expect(offers.first { $0.code == "ru" }?.own ?? 0 > 0 && offers.first { $0.code == "cs" }?.read ?? 0 > 0)
-        _ = await core.ask { try $0.setTongue(code: "ru") }
+        _ = await core.ask { try $0.setTongue(code: "ru", direct: nil) }
         _ = await core.ask { try $0.takeTongue(code: "cs", direct: true) }
         try await until("both languages are here") { await core.ask { try $0.tongues().all.count { $0.ready } } == 2 ? true : nil }
         #expect(await now(first)?.turned == Turned.no, "nobody has asked for it")

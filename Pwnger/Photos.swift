@@ -315,7 +315,7 @@ extension Core {
 
 /// A photo made anew, without what is written inside it.
 nonisolated func plain(_ file: URL) -> Data? {
-    guard let raw = try? Data(contentsOf: file), let image = opened(raw) else { return nil }
+    guard let image = opened(file) else { return nil }
     let room = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     let how = UIGraphicsImageRendererFormat()
     // Transparent places would turn black in a JPEG.
@@ -329,8 +329,12 @@ nonisolated func plain(_ file: URL) -> Data? {
 
 /// A photo out of a file, turned the way the camera was held and without anything else that lies in there. `side` is its longer side
 /// at most: something has to be left after a crop.
-nonisolated func opened(_ raw: Data, side: Int = 3072) -> CGImage? {
-    let source = CGImageSourceCreateWithData(raw as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+nonisolated func opened(_ raw: Data, side: Int = 3072) -> CGImage? { opened(CGImageSourceCreateWithData(raw as CFData, [kCGImageSourceShouldCache: false] as CFDictionary), side) }
+
+/// The same without reading the whole file first.
+nonisolated func opened(_ file: URL, side: Int = 3072) -> CGImage? { opened(CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary), side) }
+
+nonisolated private func opened(_ source: CGImageSource?, _ side: Int) -> CGImage? {
     let how: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side,
         kCGImageSourceShouldCacheImmediately: true,

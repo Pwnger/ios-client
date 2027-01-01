@@ -127,7 +127,7 @@ struct Tray: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 40)
                     .background(Ink.ground.opacity(0.6), in: .capsule)
-                    Button(said("erase_sign"), systemImage: "delete.left", action: erase).labelStyle(.iconOnly).foregroundStyle(Ink.faint).frame(width: 40, height: 40)
+                    Button(said("erase_sign"), systemImage: "delete.backward", action: erase).labelStyle(.iconOnly).foregroundStyle(Ink.faint).frame(width: 40, height: 40)
                 }
             }
             .padding(.horizontal, 12)
