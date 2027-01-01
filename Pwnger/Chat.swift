@@ -192,7 +192,7 @@ struct ChatPage: View {
     private var staged: Bool {
         guard core.talks?.first(where: { $0.id == id })?.ready == true else { return false }
         if let take = core.studio.take, take.chat == id { return take.film != nil }
-        return core.studio.reviews[id].map { $0.circle && !$0.damaged } ?? false
+        return core.studio.reviews[id].map { $0.circle && !$0.damaged && !$0.busy } ?? false
     }
 
     /// The letters that an address is written with may look like those of another one.
@@ -404,6 +404,12 @@ struct ChatPage: View {
 }
 
 extension Core {
+    /// The clipboard is emptied with the lock. What others have copied since then stays.
+    func takeBackCopied() {
+        if lent == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
+        (lent, copied) = (nil, nil)
+    }
+
     /// Words of a letter go to the clipboard of this phone only, and not for long.
     func copy(_ text: String) {
         UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)])
@@ -1037,7 +1043,7 @@ private struct Writer: View {
 
     private var text: String { words.text }
     private var take: Take? { core.studio.take.flatMap { $0.chat == talk.id ? $0 : nil } }
-    private var review: Review? { take == nil ? core.studio.reviews[talk.id] : nil }
+    private var review: Review? { take == nil ? core.studio.reviews[talk.id].flatMap { $0.circle && $0.busy ? nil : $0 } : nil }
     /// The words are being written, and nothing else.
     private var plain: Bool { take == nil && review == nil }
     /// The button sends, whatever lies here.

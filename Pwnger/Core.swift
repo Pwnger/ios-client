@@ -785,9 +785,7 @@ final class Core {
     private func lock(keepsCover: Bool) {
         guard let old = session else { return }
         studio.close()
-        // What others have copied since then stays.
-        if lent == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
-        (lent, copied) = (nil, nil)
+        takeBackCopied()
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)
         saving?.cancel()

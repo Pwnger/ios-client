@@ -63,7 +63,8 @@ nonisolated final class Reel {
     func close(until known: Int64 = 0) throws -> Int64? {
         guard let look, let pictures = tracks[.picture], let last = pictures.last else { return nil }
         let end = at + Int64(room.count)
-        let lasts = max(last.start + (pictures.count > 1 ? last.start - pictures[pictures.count - 2].start : Side.picture.scale / 30), known)
+        let step = pictures.count > 1 ? min(last.start - pictures[pictures.count - 2].start, Side.picture.scale) : Side.picture.scale / 30
+        let lasts = known > last.start ? known : last.start + step
         let ms = lasts * 1000 / Side.picture.scale
         let unit = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].map { be($0) }.joined
         var all = [full("mvhd", 0, be(0), be(0), be(1000), be(ms), be(0x10000), be(0x100, 2), Data(count: 10), unit, Data(count: 24), be(3))]

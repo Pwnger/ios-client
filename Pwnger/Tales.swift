@@ -508,7 +508,7 @@ struct ShootPage: View {
                         .labelStyle(.iconOnly).contentTransition(.symbolEffect(.replace)).font(.title2.weight(.bold)).foregroundStyle(review == nil ? Ink.onSignal : Ink.onPrimary).frame(width: 60, height: 60)
                         .glassEffect(.regular.tint(review == nil ? Ink.signal : Ink.primary).interactive(), in: .circle)
                         .buttonStyle(.plain)
-                        .disabled(!ready)
+                        .disabled(!ready || review?.busy == true)
                         .transition(.scale.combined(with: .opacity))
                         .accessibilityIdentifier("shoot")
                 }

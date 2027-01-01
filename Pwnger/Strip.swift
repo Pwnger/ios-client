@@ -396,13 +396,26 @@ nonisolated enum Press {
         return (old.width, old.width, try film.close(until: last - first))
     }
 
+    /// With the first sound that can be understood here, or without any: whether it can is known only once it is read.
+    private static func open(_ film: AVAsset, _ span: CMTimeRange, _ picture: AVAssetTrack, _ sounds: [AVAssetTrack]) throws -> (Spool, (data: Data, at: CMTime)?) {
+        for sound in sounds {
+            do {
+                let spool = try Spool(film, span, picture, sound)
+                return (spool, try spool.sound())
+            } catch let trouble where (trouble as? AVError)?.code != .operationInterrupted {}
+        }
+        return (try Spool(film, span, picture, nil), nil)
+    }
+
     /// A chosen film, or a part of it, made smaller. Where and when it was made stays behind.
     private static func shrink(_ s: Session, _ file: URL, _ order: Order, _ blob: Int64, _ step: (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)? {
         let whole = AVURLAsset.closed(file)
-        let (picture, sound, size, way, length) = try hold {
+        let (picture, sounds, size, way, length) = try hold {
             guard let picture = try await whole.loadTracks(withMediaType: .video).first else { throw Unread() }
             let (size, way) = try await picture.load(.naturalSize, .preferredTransform)
-            return (picture, try await whole.loadTracks(withMediaType: .audio).first, size, way, try await whole.load(.duration))
+            var (on, off): ([AVAssetTrack], [AVAssetTrack]) = ([], [])
+            for track in try await whole.loadTracks(withMediaType: .audio) { if try await track.load(.isEnabled) { on.append(track) } else { off.append(track) } }
+            return (picture, on + off, size, way, try await whole.load(.duration))
         }
         let start = CMTime(value: order.part?.lowerBound ?? 0, timescale: 1000)
         let end = order.part.map { CMTimeMinimum(CMTime(value: $0.upperBound, timescale: 1000), length) } ?? length
@@ -411,11 +424,11 @@ nonisolated enum Press {
         let scale = min(1, Double(order.short) / min(turned.width, turned.height), 1920 / max(turned.width, turned.height))
         let (width, height) = (max(Int((turned.width * scale / 2).rounded()) * 2, 16), max(Int((turned.height * scale / 2).rounded()) * 2, 16))
         let film = try Strip(reel(s, blob), width: width, height: height, rate: order.rate)
-        let spool = try Spool(whole, CMTimeRange(start: start, end: end), picture, sound)
+        let (spool, first) = try open(whole, CMTimeRange(start: start, end: end), picture, sounds)
         func ticks(_ at: CMTime, _ side: Reel.Side) -> Int64 { CMTimeConvertScale(at - start, timescale: CMTimeScale(side.scale), method: .default).value }
 
         let turn = CGImagePropertyOrientation(way)
-        var (before, heard) = (Int64?.none, try spool.sound())
+        var (before, heard) = (Int64?.none, first)
         while let (image, time) = try spool.picture() {
             let at = max(ticks(time, .picture), 0)
             // Thirty a second are enough.
