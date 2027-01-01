@@ -12,8 +12,21 @@ enum Page: Hashable {
     case media(Int64, Kept)
     /// A photo of a letter across the whole screen.
     case photo(Int64, seq: Int64, blob: Int64)
+    /// A film of a letter across the whole screen.
+    case watch(Int64, seq: Int64, blob: Int64)
     /// A letter for one viewing, or for one hearing.
-    case once(Int64, seq: Int64, sound: Bool = false)
+    case once(Int64, seq: Int64, Single = .photo)
+    /// The stories of a contact.
+    case tales(Int64)
+    /// Our own ones, one of them, and who has seen it.
+    case own
+    case mine(Int64)
+    case viewers(Int64)
+    /// A circle for a story.
+    case shoot
+    /// Who sees our stories, and a list of people for that.
+    case audience
+    case roster(Int64?)
     case invite
     case open
     case newGroup
@@ -29,7 +42,7 @@ enum Page: Hashable {
     /// The chat this page is about: it goes away together with it.
     var chat: Int64? {
         switch self {
-        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .once(let id, _, _): id
+        case .chat(let id, _), .about(let id), .media(let id, _), .photo(let id, _, _), .watch(let id, _, _), .once(let id, _, _), .tales(let id): id
         default: nil
         }
     }
@@ -39,6 +52,9 @@ enum Page: Hashable {
     /// Says nothing of any chat, so it stays when the hidden ones are hidden again.
     var outlives: Bool { self == .invite || self == .profile || self == .open }
 }
+
+/// What is opened for one time.
+enum Single { case photo, sound, film }
 
 /// Device settings. Stored unencrypted: there is nothing personal here.
 @MainActor @Observable
@@ -51,6 +67,8 @@ final class Settings {
     var noShots: Bool { didSet { file.set(noShots, forKey: "noShots") } }
     /// A photo in a chat opens by a tap.
     var blur: Bool { didSet { file.set(blur, forKey: "blur") } }
+    /// The round button records circles and not voices.
+    var circle: Bool { didSet { file.set(circle, forKey: "circle") } }
     /// The profile that was opened last.
     var profile: Int { didSet { file.set(profile, forKey: "profile") } }
 
@@ -59,6 +77,7 @@ final class Settings {
         askAfter = file.integer(forKey: "askAfter")
         noShots = file.bool(forKey: "noShots")
         blur = file.bool(forKey: "blur")
+        circle = file.bool(forKey: "circle")
         profile = file.integer(forKey: "profile")
     }
 }
@@ -217,6 +236,7 @@ final class Core {
 
     private let folder: URL
     /// The database may think for seconds, and the threads that Swift shares between all tasks must not wait for it.
+    private let slow = DispatchQueue(label: "slow", qos: .userInitiated)
     private let desk = DispatchQueue(label: "desk", qos: .userInitiated, attributes: .concurrent)
     /// Writes one at a time: otherwise an old draft could land on top of a new one.
     private let lane = DispatchQueue(label: "lane", qos: .userInitiated)
@@ -458,7 +478,7 @@ final class Core {
     private func text(of error: any Error) -> String {
         switch error as? Trouble {
         case .Said(let message), .Erased(let message): message
-        case nil: said(error is Unread ? "file_failed" : "internal")
+        case nil: if let error = error as? Crowded { said("story_many", error.free) } else { said(error is Unread ? "file_failed" : error is Heavy ? "story_heavy" : "internal") }
         }
     }
 
@@ -488,6 +508,9 @@ final class Core {
 
     /// One after another, in the order they were asked for.
     func inLine<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: lane, work) }
+
+    /// Films, one after another: it may take minutes.
+    func slowly<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: slow, work) }
 
     /// In line behind a letter that is just being sent: its text must not come back as a draft.
     func draft(_ chat: Int64) async -> Words? {

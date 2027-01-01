@@ -47,15 +47,142 @@ struct Hearing: Sendable {
 /// What to do with a recording once it has stopped.
 enum After { case keep, send, drop }
 
+/// How a circle is recorded, in points and bits. With two cameras a frame is tall: the main one above, the second one below it, and at
+/// the bottom a strip, white while the second one is on.
+nonisolated enum Round {
+    static let side = 480
+    static let band = 16
+    static let tall = 2 * side + band
+    static let rate = 1_000_000
+    static let longest: Int64 = 60_000
+}
+
+/// The cameras with the microphone, and what makes a film of them.
+@MainActor protocol Filming: AnyObject {
+    /// Films until it is stopped, by itself for a minute at most. `write` puts bytes into the file, `step` hears how long it is by now.
+    /// `nil` — nothing could be filmed.
+    func run(_ write: @escaping @Sendable (Int64, Data) throws -> Void, _ step: @escaping @MainActor (Int64) -> Void) async -> Filmed?
+    func stop()
+}
+
+struct Filmed: Sendable {
+    let ms: Int64
+    /// The second camera is somewhere in it.
+    let both: Bool
+    /// Everything has been written.
+    let whole: Bool
+}
+
+/// The round window of the second camera on a circle: its middle and half of its width as parts of the circle; y goes down.
+struct Inset: Equatable, Sendable {
+    private(set) var (x, y, half) = (0.73, 0.73, 0.16)
+
+    /// The window never leaves the circle: what is outside is not seen.
+    mutating func move(_ right: Double, _ down: Double, zoom: Double = 1) {
+        half = min(max(half * zoom, 0.08), 0.4)
+        let (far, most) = (((x + right - 0.5) * (x + right - 0.5) + (y + down - 0.5) * (y + down - 0.5)).squareRoot(), 0.5 - half)
+        let part = far > most ? most / far : 1
+        (x, y) = (0.5 + (x + right - 0.5) * part, 0.5 + (y + down - 0.5) * part)
+    }
+}
+
+/// A film that was chosen, before it is sent. It lies open in a folder of ours meanwhile: the system hands it over only like that.
+struct Clip: Sendable, Identifiable {
+    var id: URL { file }
+    let file: URL
+    /// As it is shown, already turned.
+    let width: Int
+    let height: Int
+    let ms: Int64
+    /// Bits in a second, 0 if nobody knows.
+    let rate: Int
+
+    /// The longest story; the core forgives a second more.
+    private static let story: Int64 = 60_000
+
+    /// What is longer than one story goes as several.
+    var slices: [ClosedRange<Int64>] {
+        // Less than half a second is not worth a story of its own.
+        let count = max((ms - Take.shortest + Self.story - 1) / Self.story, 1)
+        return (0..<count).map { $0 * Self.story...($0 == count - 1 ? max(ms, $0 * Self.story) : ($0 + 1) * Self.story) }
+    }
+
+    /// A story lies in a small mailbox and is watched over Tor: about 5 MB a minute.
+    var storyRate: Int { min(Quality.storyRate, Quality.medium.rate(self)) }
+}
+
+/// How strongly to compress a chosen film.
+enum Quality: Int, CaseIterable, Sendable {
+    case low = 360, medium = 480, good = 720, best = 1080
+
+    nonisolated static let sound = 64_000
+    nonisolated static let storyRate = 600_000
+
+    private var most: Int {
+        switch self {
+        case .low: 600_000
+        case .medium: 1_200_000
+        case .good: 2_500_000
+        case .best: 5_000_000
+        }
+    }
+
+    /// A film that is already smaller must not grow.
+    func rate(_ clip: Clip) -> Int { clip.rate > 0 ? min(most, clip.rate) : most }
+
+    /// About as many bytes come out.
+    nonisolated static func size(_ rate: Int, _ ms: Int64) -> Int64 { Int64(rate + sound) / 8 * ms / 1000 }
+
+    /// More points than the film has would change nothing.
+    static func choices(_ clip: Clip) -> [Quality] {
+        let enough = allCases.firstIndex { $0.rawValue >= min(clip.width, clip.height) } ?? allCases.count - 1
+        return Array(allCases[...enough])
+    }
+}
+
+/// A film to be made anew: of what, which part of it, and how strongly to compress it.
+struct Order: Sendable {
+    enum Source: Sendable {
+        /// A circle of ours that waits in the database.
+        case ours(Int64, Footage)
+        case file(URL)
+    }
+
+    let from: Source
+    var part: ClosedRange<Int64>?
+    var inset = Inset()
+    /// The shorter side at most.
+    var short = Int.max
+    var rate: Int
+    /// No more bytes than this may come out.
+    var most = Int64.max
+}
+
+/// A new film in the database.
+struct Made: Sendable {
+    let blob: Int64
+    let width: Int
+    let height: Int
+    let ms: Int64
+}
+
+/// It does not become small enough.
+struct Heavy: Error {}
+
+/// There is room for so many stories only.
+struct Crowded: Error { let free: Int }
+
 /// A recording in progress. It lies in the chat as a draft from its first second, so nothing can lose it.
 @MainActor @Observable
 final class Take {
     /// Shorter than this is an accidental touch.
-    static let shortest: Int64 = 500
+    nonisolated static let shortest: Int64 = 500
     private static let bars = 64
 
     let chat: Int64
-    private(set) var ms: Int64 = 0
+    /// What films it, if it is a circle.
+    let film: (any Filming)?
+    fileprivate(set) var ms: Int64 = 0
     private(set) var levels: [Float] = []
     /// When the last piece came, and how many bars it brought: between two of them the picture flows by the clock.
     private(set) var heard = (at: Date.now, bars: 0)
@@ -72,7 +199,7 @@ final class Take {
     @ObservationIgnored fileprivate var work: Task<Bool, Never>?
     @ObservationIgnored fileprivate var hearing: Hearing? { didSet { if !on { hearing?.stop() } } }
 
-    fileprivate init(_ chat: Int64) { self.chat = chat }
+    fileprivate init(_ chat: Int64, _ film: (any Filming)?) { (self.chat, self.film) = (chat, film) }
 
     fileprivate func hear(_ piece: Data) {
         let new = stride(from: 0, to: piece.count, by: Sound.step).map { Sound.loudness(piece.dropFirst($0).prefix(Sound.step)) }
@@ -90,6 +217,7 @@ final class Take {
     fileprivate func stop() {
         on = false
         hearing?.stop()
+        film?.stop()
     }
 }
 
@@ -105,8 +233,16 @@ final class Review {
     private(set) var to = 1.0
     fileprivate(set) var once: Bool
     fileprivate(set) var busy = false
+    let circle: Bool
+    /// The frames of a circle.
+    private(set) var film: Footage?
+    /// Where the second camera goes.
+    var inset = Inset()
 
-    fileprivate init(_ blob: Int64, once: Bool) { (self.blob, self.once) = (blob, once) }
+    fileprivate init(_ blob: Int64, circle: Bool, once: Bool) { (self.blob, self.circle, self.once) = (blob, circle, once) }
+
+    /// It can go as it is.
+    fileprivate var plain: Bool { from == 0 && to == 1 && film?.height == film?.width }
 
     var span: ClosedRange<Int64> { Int64(from * Double(ms))...Int64(to * Double(ms)) }
     private var least: Double { min(Double(Take.shortest) / Double(max(ms, 1)), 1) }
@@ -116,6 +252,12 @@ final class Review {
 
     func load(_ core: Core) async {
         guard ms == 0, !damaged else { return }
+        if circle {
+            let read = await core.ask { [blob] in try $0.footage(blob) } ?? nil
+            guard !Task.isCancelled else { return }
+            (film, ms) = (read, read?.ms ?? 0)
+            return damaged = ms == 0
+        }
         let read = await core.ask { [blob] s in
             let raw = try s.voice(blob: blob)
             return (ms: Sound.ms(raw), bars: Sound.waves(raw))
@@ -139,15 +281,17 @@ struct Gift: Sendable {
 /// A file could not be read or written.
 struct Unread: Error {}
 
-/// A file that is being copied into the database to go to a chat.
+/// A file or a film on its way into the database, to go to a chat or to the stories.
 @MainActor @Observable
 final class Making: Identifiable {
     let chat: Int64
+    /// It is made anew and not only copied.
+    let anew: Bool
     fileprivate(set) var part = 0.0
     private let over = Over()
     private let stop: @Sendable () -> Void
 
-    fileprivate init(_ chat: Int64, _ stop: @escaping @Sendable () -> Void) { (self.chat, self.stop) = (chat, stop) }
+    fileprivate init(_ chat: Int64, anew: Bool = false, stop: @escaping @Sendable () -> Void = {}) { (self.chat, self.anew, self.stop) = (chat, anew, stop) }
 
     func cancel() {
         over.set()
@@ -169,6 +313,11 @@ final class Studio {
     @ObservationIgnored private unowned let core: Core
     /// Opens the microphone. `nil` — there is none now.
     @ObservationIgnored var listen: @Sendable () async -> Hearing? = { nil }
+    /// Wakes the cameras up. `nil` — there are none.
+    @ObservationIgnored var film: @MainActor () -> (any Filming)? = { nil }
+    /// Makes a film in the new file it is given: how wide and how high it is and how long. It is told how far that is and whether to go
+    /// on; `nil` — given up.
+    @ObservationIgnored var press: @Sendable (Session, Order, Int64, (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)? = { _, _, _, _ in throw Unread() }
     /// There is one microphone, so there is one recording.
     private(set) var take: Take?
     /// What waits in the chats that have been opened.
@@ -183,10 +332,15 @@ final class Studio {
 
     // MARK: Recordings
 
-    /// Begins a voice message. `false` — it cannot now: another recording may be waiting here, and a new one would take its place.
-    func record(_ chat: Int64) -> Bool {
+    /// Begins a voice message or a circle. `false` — it cannot now: another recording may be waiting here, and a new one would take its place.
+    func record(_ chat: Int64, circle: Bool = false) -> Bool {
         guard take == nil, core.session != nil, !core.closed, known.contains(chat), reviews[chat] == nil else { return false }
-        let new = Take(chat)
+        let camera = circle ? film() : nil
+        guard !circle || camera != nil else {
+            core.say(said("no_camera"))
+            return false
+        }
+        let new = Take(chat, camera)
         take = new
         new.work = Task {
             let gone = await run(new)
@@ -197,15 +351,41 @@ final class Studio {
     }
 
     private func run(_ take: Take) async -> Bool {
+        let (chat, film) = (take.chat, take.film)
+        let recorded = if let film { await shoot(take, film) } else { await hear(take) }
+        guard let whole = recorded else { return false }
+
+        let (reply, once, short) = (take.reply, take.once, take.ms < Take.shortest)
+        var gone = false
+        if short || take.then == .drop {
+            if take.then != .drop { core.say(said("record_short")) }
+            await drop(chat)
+        } else {
+            // Not everything has been written: the person has to hear it before it goes.
+            if take.then == .send, whole, film == nil { gone = await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: 0, toMs: .max, once: once) } != nil }
+            if !gone, once { _ = await core.inLine { try $0.markOnce(chat: chat, once: true) } }
+        }
+        // In this order, or the empty field would flash between the recording and its review.
+        await look(chat)
+        // With two cameras the person first decides where the second one goes.
+        if film != nil, take.then == .send, whole, let review = reviews[chat] {
+            await review.load(core)
+            if review.film?.both == false { gone = await send(chat, to: reply) }
+        }
+        return gone
+    }
+
+    /// Whether everything has been written. `nil` — there was nothing.
+    private func hear(_ take: Take) async -> Bool? {
         let chat = take.chat
         guard let hearing = await listen() else {
             core.say(said("no_mic"))
-            return false
+            return nil
         }
         take.hearing = hearing
         guard let out = await core.inLine({ try $0.dictate(chat: chat) }) else {
             take.stop()
-            return false
+            return nil
         }
         var (full, broken) = (false, false)
         for await piece in hearing.pieces where !full && !broken {
@@ -220,20 +400,28 @@ final class Studio {
         take.stop()
         if await core.inLine({ _ in try out.finish() }) == nil { broken = true }
         if full { core.say(said("record_cut")) }
+        return !broken
+    }
 
-        let (reply, once, short) = (take.reply, take.once, take.ms < Take.shortest)
-        var gone = false
-        if short || take.then == .drop {
-            if take.then != .drop { core.say(said("record_short")) }
+    private func shoot(_ take: Take, _ film: any Filming) async -> Bool? {
+        let chat = take.chat
+        guard let s = core.session, let blob = await core.inLine({ s in
+            let new = try s.newFile()
+            try s.attach(chat: chat, blob: new, shape: .circle(ms: 0))
+            return new
+        }) else { return nil }
+        let done = await film.run({ try s.writeFile(blob: blob, at: $0, data: $1) }, { take.ms = $0 })
+        // The system may have ended it.
+        take.stop()
+        guard let done else {
+            // Let go before the camera has woken up: it is not to blame.
+            if take.then == .keep { core.say(said("no_camera")) }
             await drop(chat)
-        } else {
-            // Not everything has been written: the person has to hear it before it goes.
-            if take.then == .send, !broken { gone = await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: 0, toMs: .max, once: once) } != nil }
-            if !gone, once { _ = await core.inLine { try $0.markOnce(chat: chat, once: true) } }
+            return nil
         }
-        // In this order, or the empty field would flash between the recording and its review.
-        await look(chat)
-        return gone
+        take.ms = done.ms
+        if done.ms >= Round.longest { core.say(said("record_cut")) }
+        return await core.inLine { try $0.attach(chat: chat, blob: blob, shape: .circle(ms: done.ms)) } != nil && done.whole
     }
 
     /// Whether it has gone.
@@ -250,8 +438,9 @@ final class Studio {
     func look(_ chat: Int64) async {
         guard let now = await core.inLine({ try $0.unsent(chat: chat) }) else { return }
         known.insert(chat)
-        guard let blob = now.blob, case .voice = now.shape else { return reviews[chat] = nil }
-        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, once: now.once) }
+        guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
+        let circle = if case .circle = shape { true } else { false }
+        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
     }
 
     func mark(_ chat: Int64, once: Bool) {
@@ -272,9 +461,106 @@ final class Studio {
         now.busy = true
         defer { now.busy = false }
         let (from, to, once) = (now.span.lowerBound, now.to == 1 ? .max : now.span.upperBound, now.once)
-        let gone = await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil
+        let gone = if now.circle { await send(now, chat, to: reply) } else { await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil }
         await look(chat)
         return gone
+    }
+
+    /// A circle goes as it is, or what has been decided about it is done first.
+    private func send(_ now: Review, _ chat: Int64, to reply: Int64?) async -> Bool {
+        guard let film = now.film else { return false }
+        let (blob, once, tale) = (now.blob, now.once, chat == ours())
+        if now.plain, !tale { return await core.inLine { [ms = now.ms] in try $0.sendFile(chat: chat, to: $0.still(chat, reply), blob: blob, shape: .circle(ms: ms), once: once, of: blob) } != nil }
+        let order = Order(
+            from: .ours(blob, film), part: now.from == 0 && now.to == 1 ? nil : now.span, inset: now.inset, rate: tale ? Quality.storyRate : Round.rate,
+            most: tale ? storyRoom() : .max)
+        return await make(chat) { s, readers, press in
+            guard let new = try press(order) else { return false }
+            let shape = Shape.circle(ms: new.ms)
+            do {
+                if let readers { try s.publishFiles(parts: [Part(blob: new.blob, shape: shape)], to: readers, of: blob) } else {
+                    try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: shape, once: once, of: blob)
+                }
+            } catch {
+                try? s.dropFile(blob: new.blob)
+                throw error
+            }
+            return true
+        }
+    }
+
+    // MARK: Films
+
+    /// Makes something new on the way to a chat, one after another: a phone has few encoders. For the stories it also hears who was to see
+    /// them when that was decided. Whether it has gone.
+    private func make(_ chat: Int64, _ work: @escaping @Sendable (Session, Readers?, (Order) throws -> Made?) throws -> Bool) async -> Bool {
+        guard core.session != nil else { return false }
+        let new = Making(chat, anew: true)
+        makings.append(new)
+        defer { makings.removeAll { $0 === new } }
+        var readers: Readers?
+        if chat == ours() {
+            // After what the person has changed about them just before.
+            guard let now = await core.inLine({ try $0.whoSees() }) else { return false }
+            readers = now
+        }
+        let (over, press) = (new.flag, press)
+        return await core.slowly { [readers] s in
+            guard !over.isSet else { return false }
+            return try work(s, readers) { order in
+                try s.make(order, press) { done in
+                    Task { @MainActor in new.part = done }
+                    return !over.isSet
+                }
+            }
+        } ?? false
+    }
+
+    func send(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) {
+        let order = Order(from: .file(clip.file), short: quality.rawValue, rate: quality.rate(clip))
+        Task {
+            _ = await make(chat) { s, _, press in
+                guard let new = try press(order) else { return false }
+                do {
+                    try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: .video(width: Int32(new.width), height: Int32(new.height), ms: new.ms), once: once)
+                } catch {
+                    try? s.dropFile(blob: new.blob)
+                    throw error
+                }
+                return true
+            }
+            try? FileManager.default.removeItem(at: clip.file)
+        }
+    }
+
+    /// A film as one story or as several, a minute each: all of them or none, or a second try would repeat the first ones.
+    func publish(_ clip: Clip) {
+        let (parts, rate) = (clip.slices, clip.storyRate)
+        Task {
+            _ = await make(ours()) { s, readers, press in
+                // The core looks at it once more, but the person should not wait for minutes to hear that.
+                let free = try Int(mostStories()) - s.ownStories().count
+                guard let readers, free >= parts.count else { throw Crowded(free: max(free, 0)) }
+                var made: [Made] = []
+                do {
+                    for part in parts {
+                        let order = Order(from: .file(clip.file), part: parts.count > 1 ? part : nil, short: Quality.medium.rawValue, rate: rate, most: storyRoom())
+                        guard let new = try press(order) else { break }
+                        made.append(new)
+                    }
+                    if made.count == parts.count {
+                        try s.publishFiles(parts: made.map { Part(blob: $0.blob, shape: .video(width: Int32($0.width), height: Int32($0.height), ms: $0.ms)) }, to: readers)
+                        return true
+                    }
+                } catch {
+                    made.forEach { try? s.dropFile(blob: $0.blob) }
+                    throw error
+                }
+                made.forEach { try? s.dropFile(blob: $0.blob) }
+                return false
+            }
+            try? FileManager.default.removeItem(at: clip.file)
+        }
     }
 
     // MARK: Files
@@ -282,7 +568,7 @@ final class Studio {
     /// The file goes as it is, with everything that is written inside.
     func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) {
         guard core.session != nil else { return }
-        let new = Making(chat, gift.stop)
+        let new = Making(chat, stop: gift.stop)
         makings.append(new)
         cart = Task { [before = cart, over = new.flag] in
             await before?.value
@@ -350,6 +636,29 @@ nonisolated extension Session {
         return whole ? blob : nil
     }
 
+    func footage(_ blob: Int64) throws -> Footage? { try Footage(fileSize(blob: blob)) { try readFile(blob: blob, at: $0, len: Int32($1)) } }
+
+    /// Makes a film. Encoders take the rate for advice: what has come out too big is made anew, but no more than three times, for each may
+    /// take minutes. With less than the least rate nothing would be seen.
+    fileprivate func make(
+        _ order: Order, _ press: @escaping (Session, Order, Int64, (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)?, step: (Double) -> Bool
+    ) throws -> Made? {
+        let least = 100_000
+        var (now, kept) = (order, false)
+        while true {
+            let blob = try newFile()
+            defer { if !kept { try? dropFile(blob: blob) } }
+            guard let new = try press(self, now, blob, step) else { return nil }
+            let size = try fileSize(blob: blob)
+            if size <= order.most {
+                kept = true
+                return Made(blob: blob, width: new.width, height: new.height, ms: new.ms)
+            }
+            guard now.rate > least else { throw Heavy() }
+            now.rate = now.rate == order.rate ? max(Int(Double(now.rate) * 0.8 * Double(order.most) / Double(size)), least) : least
+        }
+    }
+
     /// Writes a file of the database into an open one.
     fileprivate func copy(_ blob: Int64, to file: FileHandle) throws {
         let size = try fileSize(blob: blob)
@@ -402,4 +711,21 @@ extension Core {
     }
 
     nonisolated static func takeBack() { try? FileManager.default.removeItem(at: lent) }
+
+    /// Films that were chosen lie here until they are sent or given up.
+    private nonisolated static let chosen = URL.temporaryDirectory.appending(path: "chosen", directoryHint: .isDirectory)
+
+    /// Takes over a film that the system lends only for a moment.
+    nonisolated static func keep(_ film: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+        let own = chosen.appending(path: UUID().uuidString + "." + film.pathExtension, directoryHint: .notDirectory)
+        try FileManager.default.copyItem(at: film, to: own)
+        return own
+    }
+
+    /// What was left of a save or a choice that the end of the program broke off.
+    nonisolated static func clean() {
+        takeBack()
+        try? FileManager.default.removeItem(at: chosen)
+    }
 }

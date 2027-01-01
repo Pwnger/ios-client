@@ -6,6 +6,35 @@ import Testing
 
 private let password = "correct horse battery"
 
+/// A film of so many milliseconds. Nobody could play it, but it is put together like a real one: ten pictures a second and the sound.
+@discardableResult
+private func film(_ ms: Int64, height: Int = Round.side, both: Bool = false, weight: Int = 50, _ write: @escaping (Int64, Data) throws -> Void) throws -> Int64 {
+    let reel = Reel(write)
+    (reel.skip, reel.both) = (2112, both)
+    reel.shape(width: Round.side, height: height, config: Data([1, 2, 3]))
+    for i in 0..<(ms / 100) { try reel.add(Data(repeating: UInt8(i % 251), count: weight), at: i * 9000, key: i % 10 == 0, to: .picture) }
+    for i in 0..<(ms * 44_100 / 1000 / Reel.packet + 2) { try reel.add(Data(repeating: 9, count: 20), at: i * Reel.packet, to: .sound) }
+    return try reel.close() ?? 0
+}
+
+/// A camera of the tests.
+@MainActor
+private final class Cameras: Filming {
+    let (ms, both): (Int64, Bool)
+    private var over = false
+
+    init(_ ms: Int64, both: Bool = false) { (self.ms, self.both) = (ms, both) }
+
+    func run(_ write: @escaping @Sendable (Int64, Data) throws -> Void, _ step: @escaping @MainActor (Int64) -> Void) async -> Filmed? {
+        step(ms)
+        while !over { try? await Task.sleep(for: .milliseconds(5)) }
+        guard let ms = try? film(ms, height: Round.tall, both: both, write) else { return nil }
+        return Filmed(ms: ms, both: both, whole: true)
+    }
+
+    func stop() { over = true }
+}
+
 /// A set by the letter of §9.9 of the specification, written without the core. All its stickers show the same picture, a strict file
 /// that was made for a letter.
 private func pack(_ name: String, _ stickers: [(word: String, emoji: [String])], of picture: Data) -> Data {
@@ -528,6 +557,136 @@ struct CoreTests {
         #expect(throws: Never.self) { try openPack(name: file.lastPathComponent, file: raw) }
         #expect(throws: Trouble.self) { try openPack(name: "Dots__\(String(repeating: "0", count: 30)).pwngerStick", file: raw) }
         Core.takeBack()
+    }
+
+    @Test func aFilmIsReadAsItWasWritten() throws {
+        var file = Data()
+        func write(_ at: Int64, _ data: Data) {
+            file += Data(count: max(Int(at) + data.count - file.count, 0))
+            file.replaceSubrange(Int(at)..<Int(at) + data.count, with: data)
+        }
+        #expect(try film(3000, height: Round.tall, both: true, weight: 20_000, write) == 3000)
+        let back = try #require(try Footage(Int64(file.count)) { Data(file.dropFirst(Int($0)).prefix($1)) })
+        #expect(back.width == Round.side && back.height == Round.tall && back.both && back.ms == 3000 && back.skip == 2112 && back.config == Data([1, 2, 3]))
+        #expect(back.pictures.count == 30 && back.pictures.filter(\.key).map(\.start) == [0, 90_000, 180_000])
+        #expect(back.pictures.allSatisfy { file[Int($0.place)] == UInt8($0.start / 9000) && $0.size == 20_000 })
+        // A second from the middle: what is not meant to be heard is there only for the decoder.
+        let cut = back.sound(1000...2000)
+        #expect(cut.packets.first?.start == 0 && cut.skip >= Reel.packet && cut.skip < 2 * Reel.packet)
+        #expect(Int64(cut.packets.count) * Reel.packet - cut.skip >= 44_100)
+        // Cut off anywhere, or with a wrong number in it, it is no film and no trouble either.
+        for at in stride(from: 0, to: file.count, by: 4_999) { #expect(try Footage(Int64(at)) { Data(file.dropFirst(Int($0)).prefix($1)) } == nil) }
+        for at in (file.count - 900)..<file.count {
+            var bad = file
+            bad[at] ^= 0xFF
+            _ = try Footage(Int64(bad.count)) { Data(bad.dropFirst(Int($0)).prefix($1)) }
+        }
+    }
+
+    @Test func theWindowNeverLeavesTheCircle() {
+        var spot = Inset()
+        for (x, y, zoom) in [(1.0, 0.0, 1.0), (-3, 2, 3), (0, 0, 0.01), (0.2, -0.1, 1.5), (-0.4, -0.4, 1)] {
+            spot.move(x, y, zoom: zoom)
+            let far = ((spot.x - 0.5) * (spot.x - 0.5) + (spot.y - 0.5) * (spot.y - 0.5)).squareRoot()
+            #expect(far + spot.half <= 0.5001 && spot.half >= 0.08 && spot.half <= 0.4)
+        }
+    }
+
+    @Test func whatIsChosenIsMeasured() {
+        func clip(_ ms: Int64, _ short: Int = 720, rate: Int = 0) -> Clip { Clip(file: URL(filePath: "/none.mov"), width: short * 16 / 9, height: short, ms: ms, rate: rate) }
+        #expect(clip(200).slices == [0...200] && clip(60_400).slices == [0...60_400])
+        #expect(clip(130_000).slices == [0...60_000, 60_000...120_000, 120_000...130_000])
+        #expect(Quality.choices(clip(1, 240)) == [.low] && Quality.choices(clip(1, 500)) == [.low, .medium, .good] && Quality.choices(clip(1, 2160)) == Quality.allCases)
+        #expect(Quality.best.rate(clip(1, rate: 900_000)) == 900_000 && Quality.low.rate(clip(1)) == 600_000)
+    }
+
+    @Test func circlesGoAsTheyWereDecided() async throws {
+        let two = try await Two.met()
+        let (core, chat) = (two.core, two.them)
+        let orders = Mutex<[Order]>([])
+        core.studio.press = { s, order, blob, step in
+            orders.withLock { $0.append(order) }
+            guard step(0.5) else { return nil }
+            // An encoder that takes the rate for advice.
+            let ms = try film(1000, weight: order.rate / 100) { try s.writeFile(blob: blob, at: $0, data: $1) }
+            return (Round.side, Round.side, ms)
+        }
+        await core.studio.look(chat)
+
+        // No camera.
+        #expect(!core.studio.record(chat, circle: true) && core.studio.take == nil)
+        // One camera and a finger that is lifted: the empty half of the frame is cut off on the way.
+        core.studio.film = { Cameras(2000) }
+        #expect(core.studio.record(chat, circle: true))
+        try await until("it films") { core.studio.take?.ms == 2000 ? true : nil }
+        #expect(await core.studio.end(.send))
+        let first = try await until("the circle has come") { try two.theirs().last { if case .circle(_, 1000, _, true) = $0.content { true } else { false } } }
+        #expect(!first.once && orders.withLock { $0.count } == 1 && core.studio.reviews[chat] == nil)
+
+        // Two cameras: the person decides first. What was decided goes along.
+        core.studio.film = { Cameras(2000, both: true) }
+        #expect(core.studio.record(chat, circle: true))
+        try await until("it films") { core.studio.take?.ms == 2000 ? true : nil }
+        #expect(await !core.studio.end(.send))
+        let review = try #require(core.studio.reviews[chat])
+        await review.load(core)
+        #expect(review.circle && review.ms == 2000 && review.film?.both == true)
+        // It waits for the next time too.
+        core.lock()
+        #expect(await core.unlock(password) == nil)
+        await core.studio.look(chat)
+        let again = try #require(core.studio.reviews[chat])
+        await again.load(core)
+        again.inset.move(-0.3, 0)
+        again.begin(at: 0.5)
+        core.studio.mark(chat, once: true)
+        #expect(await core.studio.send(chat, to: first.seq))
+        let order = try #require(orders.withLock { $0.last })
+        #expect(order.part == 1000...2000 && order.inset == again.inset)
+        let second = try await until("the one that was cut") { try two.theirs().last { $0.seq > first.seq && $0.content.file?.ready == true } }
+        #expect(second.once)
+
+        // Too short.
+        core.studio.film = { Cameras(300) }
+        #expect(core.studio.record(chat, circle: true))
+        try await until("it films") { core.studio.take?.ms == 300 ? true : nil }
+        #expect(await !core.studio.end(.send))
+        #expect(core.notice == said("record_short") && core.studio.reviews[chat] == nil)
+    }
+
+    @Test func storiesGoAllOrNone() async throws {
+        let two = try await Two.met()
+        let core = two.core
+        let tried = Mutex<[Int]>([])
+        core.studio.press = { s, order, blob, step in
+            tried.withLock { $0.append(order.rate) }
+            guard step(0.1) else { return nil }
+            // It gives twice as much as it was asked for.
+            let ms = try film(1000, weight: min(order.rate, 600_000) * 2) { try s.writeFile(blob: blob, at: $0, data: $1) }
+            return (640, 480, ms)
+        }
+        let file = URL.temporaryDirectory.appending(path: "chosen-\(UUID().uuidString).mov")
+        try Data([1]).write(to: file)
+        core.studio.publish(Clip(file: file, width: 1280, height: 720, ms: 70_000, rate: 0))
+        try await until("it is being made") { core.studio.makings.map(\.chat) == [ours()] ? true : nil }
+        let own = try await until("they are published") { await core.ask { try $0.ownStories() }.flatMap { $0.count == 2 ? $0 : nil } }
+        #expect(tried.withLock { $0.first == 600_000 && $0.count > 2 && $0[1] < 600_000 })
+        try await until("the copy is gone") { FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) ? nil : true }
+        #expect(own.allSatisfy { $0.people == 1 })
+
+        // The friend opens one, and we see who it was. Until then nothing of it is loaded.
+        let tale = try await until("the friend knows of them") { try two.friend.stories().first }
+        #expect(tale.state == .no)
+        try two.friend.openStory(contact: two.us, story: tale.id)
+        try await until("it is loaded") { try two.friend.stories().first { $0.id == tale.id }?.state == .ready ? true : nil }
+        try two.friend.watchStory(contact: two.us, story: tale.id)
+        try await until("it is seen") { await core.ask { try $0.ownStories() }?.contains { $0.seen.map(\.contact) == [two.them] } == true ? true : nil }
+
+        // There is no room for so many: none is made.
+        let before = tried.withLock { $0.count }
+        core.studio.publish(Clip(file: file, width: 1280, height: 720, ms: 60_000 * 40, rate: 0))
+        try await until("it is refused") { core.notice == said("story_many", Int(mostStories()) - 2) ? true : nil }
+        #expect(tried.withLock { $0.count } == before)
     }
 }
 
