@@ -197,7 +197,7 @@ struct FreshWords: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Steps(done: 4, back: nil)
+                Steps(done: 4, back: nil).padding(.horizontal, -24)
                 Text(said("words_title")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 Text(said("words_about")).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
                 Worded(words: core.fresh ?? "")

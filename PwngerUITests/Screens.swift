@@ -123,12 +123,16 @@ final class Screens: XCTestCase {
         // The switch itself is at the end of the line.
         see(app.switches[said("words_written")].firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         tap("go_on")
+        XCTAssertTrue(app.staticTexts[said("words_title")].waitForNonExistence(timeout: 30))
         see(app.buttons["add"])
         shot("07-empty")
 
         // A friend gives a link.
         let invitation = try friend.invite(name: "Robin")
+        // The link starts the app anew and waits until the password is in.
         app.open(URL(string: invitation.link)!)
+        type(password, into: app.secureTextFields[said("password")])
+        tap("unlock")
         type("Alice", into: app.textFields[said("contact_name")])
         shot("08-open")
         app.swipeDown()
