@@ -128,7 +128,8 @@ struct Fastening: View {
             let typed = password
             let answer = await core.ask(typed) { try $0.checkPassword(password: $1) }
             if case .wrong(let what) = answer { trouble = what }
-            if answer == .done {
+            // Left meanwhile, our question would meet that of the curtain. The sheet is still here for another attempt.
+            if answer == .done, !core.closed {
                 if await core.fasten(typed) {
                     // It is turned on for the sake of the question at the entrance.
                     if core.settings.askAfter < 0 { core.settings.askAfter = 0 }

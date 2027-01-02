@@ -221,10 +221,11 @@ struct Root: View {
     var body: some View {
         ZStack {
             Ink.ground.ignoresSafeArea()
-            if core.session == nil {
-                StartPage().transition(.opacity.combined(with: .scale(scale: 1.04)))
-            } else {
+            if core.session != nil {
                 Inside().transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if !core.hidden {
+                // Under the curtain one database only takes the place of another: this page would tell it as the curtain lifts.
+                StartPage().transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
         }
         .animation(.glide, value: core.session == nil)
