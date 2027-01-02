@@ -201,6 +201,8 @@ final class Core {
     var above = 0
     /// How many times another page has come to the top.
     @ObservationIgnored private(set) var visits = 0
+    /// How many databases have been opened. Whoever held the session itself would keep a closed one from being opened again.
+    @ObservationIgnored private(set) var logins = 0
     /// The database is being opened.
     private(set) var entering = false
     /// The messages are hidden until opened with the password.
@@ -439,6 +441,7 @@ final class Core {
     private func start(_ new: Session, left: Bool) {
         let ear = Ear()
         session = new
+        logins += 1
         exists = true
         missed = false
         settings.profile = profile
@@ -983,10 +986,11 @@ final class Core {
         notice = nil
     }
 
-    /// What whoever comes back has to know too.
-    func sayOnReturn(_ text: String) async {
+    /// What whoever comes back has to know too. Not in the chats that the duress password has opened meanwhile, and at the
+    /// entrance, where anybody reads it, only if it is `aloud`.
+    func sayOnReturn(_ text: String, since login: Int, aloud: Bool) async {
         while closed, (try? await Task.sleep(for: .milliseconds(200))) != nil {}
-        say(text)
+        if logins == login, aloud || session != nil { say(text) }
     }
 
     func say(_ text: String) {

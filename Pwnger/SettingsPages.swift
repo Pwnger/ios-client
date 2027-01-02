@@ -425,12 +425,14 @@ struct PasswordPage: View {
         trouble = problem(new, again).map { said($0) } ?? ""
         guard !busy, trouble.isEmpty else { return }
         busy = true
-        let visit = core.visits
+        let (visit, login) = (core.visits, core.logins)
         Task { [old, new] in
             let answer = await core.ask(old) { try $0.changePassword(old: $1, new: new) }
             defer { busy = false }
             if case .wrong(let what) = answer { trouble = what }
             guard answer == .done || answer == .late else { return }
+            // A link may have laid another page over this one.
+            (self.old, self.new, again) = ("", "", "")
             // The old one lies behind the face or the finger.
             var off = core.latched
             // Left meanwhile, the question of the curtain would meet ours.
@@ -438,7 +440,7 @@ struct PasswordPage: View {
             // Opened anew meanwhile, it is another one, with something else typed in it.
             if core.visits == visit, core.pages.last == .password { core.pages.removeLast() }
             // The page may be left before the answer comes, and the person still has to know which password is right now.
-            await core.sayOnReturn(said("password_changed") + (off ? ". \(said("latch_off", knownBy ?? "Face ID"))" : ""))
+            await core.sayOnReturn(said("password_changed") + (off ? ". \(said("latch_off", knownBy ?? "Face ID"))" : ""), since: login, aloud: true)
         }
     }
 }
@@ -486,16 +488,17 @@ struct DuressPage: View {
     private func set(_ password: String?) {
         guard !busy else { return }
         busy = true
-        let visit = core.visits
+        let (visit, login) = (core.visits, core.logins)
         Task {
             let answer = await core.ask(real) { try $0.setDuress(password: $1, duress: password) }
             defer { busy = false }
             if case .wrong(let what) = answer { trouble = what }
             guard answer == .done || answer == .late else { return }
+            (real, new, again) = ("", "", "")
             // A face or a finger would open the real messages, and forcing one is easier than forcing a password.
             if password != nil { core.unfasten() }
             if core.visits == visit, core.pages.last == .duress { core.pages.removeLast() }
-            await core.sayOnReturn(said(password == nil ? "duress_removed" : "duress_set"))
+            await core.sayOnReturn(said(password == nil ? "duress_removed" : "duress_set"), since: login, aloud: false)
         }
     }
 }

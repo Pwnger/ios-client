@@ -704,10 +704,14 @@ struct CoreTests {
         core.leave()
         core.comeBack()
         #expect(core.hidden && !core.covered)
-        let word = Task { await core.sayOnReturn("It is done") }
+        let login = core.logins
+        let word = Task { await core.sayOnReturn("It is done", since: login, aloud: true) }
+        let secret = Task { await core.sayOnReturn("It is set", since: login, aloud: false) }
         try await Task.sleep(for: .milliseconds(300))
         #expect(core.notice != "It is done")
         core.lock()
+        await secret.value
+        #expect(core.notice != "It is set", "the entrance tells it to anybody")
         await word.value
         #expect(core.notice == "It is done")
         #expect(await core.unlock("another long password") == nil)
@@ -725,12 +729,22 @@ struct CoreTests {
         #expect(await core.unlock("under duress again") == nil)
         #expect(await core.ask("under duress again") { try $0.setDuress(password: $1, duress: "the third duress") } == .done)
         #expect(await core.fasten("under duress again"))
+        // What waits for the return tells of the chats that go now.
+        core.leave()
+        core.comeBack()
+        #expect(core.hidden)
+        let waiting = Task { [login = core.logins] in await core.sayOnReturn("It is set", since: login, aloud: false) }
         let coerced = Task { await core.uncover("the third duress") }
         try await until("the new one opens") { core.entering ? true : nil }
         core.leave()
         #expect(await coerced.value == nil)
         #expect(!core.latched && core.session != nil)
+        core.settings.askAfter = -1
         core.comeBack()
+        _ = await core.uncover("the third duress")
+        #expect(!core.closed)
+        await waiting.value
+        #expect(core.notice != "It is set")
     }
 
     @Test func aBackupBringsEverythingBack() async throws {
