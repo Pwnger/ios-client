@@ -694,11 +694,23 @@ struct CoreTests {
                 while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
                 try work(s, now)
             }
-            while !begun.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
+            try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
             core.lock()
             held.withLock { $0 = false }
             return await answer
         }
+        // Under the curtain nobody would see it: it waits until that is lifted.
+        core.settings.askAfter = 0
+        core.leave()
+        core.comeBack()
+        #expect(core.hidden && !core.covered)
+        let word = Task { await core.sayOnReturn("It is done") }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(core.notice != "It is done")
+        core.lock()
+        await word.value
+        #expect(core.notice == "It is done")
+        #expect(await core.unlock("another long password") == nil)
         let last = "the last long password"
         #expect(await late("another long password") { try $0.changePassword(old: $1, new: last) } == .late)
         #expect(await core.unlock(last) == nil)
@@ -708,6 +720,17 @@ struct CoreTests {
         #expect(await core.fasten(last))
         #expect(await late("under duress again") { try $0.checkPassword(password: $1) } == .over)
         #expect(!core.latched && kept.withLock { $0.isEmpty })
+
+        // Left while the new database opens: the curtain that stays does not ask for the face.
+        #expect(await core.unlock("under duress again") == nil)
+        #expect(await core.ask("under duress again") { try $0.setDuress(password: $1, duress: "the third duress") } == .done)
+        #expect(await core.fasten("under duress again"))
+        let coerced = Task { await core.uncover("the third duress") }
+        try await until("the new one opens") { core.entering ? true : nil }
+        core.leave()
+        #expect(await coerced.value == nil)
+        #expect(!core.latched && core.session != nil)
+        core.comeBack()
     }
 
     @Test func aBackupBringsEverythingBack() async throws {
@@ -724,7 +747,7 @@ struct CoreTests {
             begun.withLock { $0 = true }
             while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
         }
-        while !begun.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
         core.leave(.backup)
         core.go(.backup)
         held.withLock { $0 = false }

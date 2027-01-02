@@ -554,7 +554,8 @@ final class Core {
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
         if before == departures || session == nil { hidden = false }
-        unlatchSoon()
+        // The entrance or the curtain is there to stay, and would ask for a face that opens nothing.
+        if before == departures, session != nil { unlatchSoon() } else { latched = latch.has(name) }
         look()
         return .over
     }
@@ -984,7 +985,7 @@ final class Core {
 
     /// What whoever comes back has to know too.
     func sayOnReturn(_ text: String) async {
-        while covered, (try? await Task.sleep(for: .milliseconds(200))) != nil {}
+        while closed, (try? await Task.sleep(for: .milliseconds(200))) != nil {}
         say(text)
     }
 
