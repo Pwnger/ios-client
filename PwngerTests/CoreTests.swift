@@ -686,7 +686,7 @@ struct CoreTests {
         try await until("it is seen") { core.latched ? nil : true }
 
         // Logged out before the answer: what was done is known all the same, and what lies behind the face goes.
-        func late(_ typed: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Core.Answer {
+        func late(_ typed: String, leaves: Bool = false, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Core.Answer {
             let held = Mutex(true)
             let begun = Mutex(false)
             async let answer = core.ask(typed) { s, now in
@@ -695,7 +695,8 @@ struct CoreTests {
                 try work(s, now)
             }
             _ = try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
-            core.lock()
+            #expect(core.checking == 1)
+            if leaves { core.leave() } else { core.lock() }
             held.withLock { $0 = false }
             return await answer
         }
@@ -745,6 +746,13 @@ struct CoreTests {
         #expect(!core.closed)
         await waiting.value
         #expect(core.notice != "It is set")
+
+        // Left while it is still being looked at, and not back yet when the new one opens.
+        #expect(await core.ask("the third duress") { try $0.setDuress(password: $1, duress: "the fourth duress") } == .done)
+        core.settings.askAfter = 0
+        #expect(await late("the fourth duress", leaves: true) { try $0.checkPassword(password: $1) } == .over)
+        core.comeBack()
+        #expect(core.hidden && core.session != nil && core.checking == 0)
     }
 
     @Test func aBackupBringsEverythingBack() async throws {

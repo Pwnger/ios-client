@@ -205,6 +205,8 @@ final class Core {
     @ObservationIgnored private(set) var logins = 0
     /// The database is being opened.
     private(set) var entering = false
+    /// How many passwords are being looked at. What lies behind the face may go with one of them.
+    private(set) var checking = 0
     /// The messages are hidden until opened with the password.
     private(set) var hidden = false
     /// The program is not the one in front: nothing of it may get into the pictures of the system.
@@ -396,6 +398,8 @@ final class Core {
     /// Keeps the password behind the face or the finger. It has been checked. `false` — the phone does not give that.
     func fasten(_ password: String) async -> Bool {
         let (whose, now, before) = (name, session, departures)
+        // The former one goes first, and the curtain must not ask for it meanwhile.
+        latched = false
         let done = await latch.keep(whose, password)
         // Its dialog still covers us for a moment, and what is said then nobody hears.
         while covered, before == departures, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
@@ -543,7 +547,10 @@ final class Core {
     /// asked has nothing more to do.
     func ask(_ password: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Answer {
         guard let s = session else { return .over }
+        let before = departures
+        checking += 1
         let done = await off(desk) { try work(s, password) }
+        checking -= 1
         guard session === s else {
             // What lies behind the face opened the old database.
             if case .failure(Trouble.Erased) = done { unfasten() }
@@ -552,11 +559,11 @@ final class Core {
         guard case .failure(let error) = done else { return .done }
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
-        let before = departures
         latch.forget(name)
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
-        if before == departures || session == nil { hidden = false }
+        // As with the ordinary password: whoever has left meanwhile is asked anew.
+        if before == departures || session == nil { hidden = false } else if covered, left == nil { leave() }
         // The entrance or the curtain is there to stay, and would ask for a face that opens nothing.
         if before == departures, session != nil { unlatchSoon() } else { latched = latch.has(name) }
         look()
