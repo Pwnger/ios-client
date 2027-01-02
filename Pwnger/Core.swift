@@ -156,8 +156,8 @@ private final class Sight: Watched {
 
 /// What keeps the password of a database behind the face or the finger of its owner. There is one for each profile, by its name.
 struct Latch: Sendable {
-    enum Found: Equatable, Sendable { case password(String), refused, lost, barred }
-    enum Kept: Sendable { case kept, refused, barred }
+    enum Found: Equatable, Sendable { case password(String), refused, lost, barred, tired }
+    enum Kept: Sendable { case kept, refused, barred, tired }
 
     var has: @Sendable (String) -> Bool = { _ in false }
     var keep: @Sendable (String, String) async -> Kept = { _, _ in .barred }
@@ -462,6 +462,7 @@ final class Core {
             return await unlock(password)
         case .refused: return nil
         case .barred: return said("latch_none", knownBy ?? "Face ID")
+        case .tired: return said("latch_tired", knownBy ?? "Face ID")
         case .lost:
             unfasten()
             return said("latch_lost")

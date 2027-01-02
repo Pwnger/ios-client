@@ -34,7 +34,7 @@ extension Latch {
             let context: LAContext
             switch await confirmed() {
             case .success(let now): context = now
-            case .failure(let error): return error.turnedDown ? .refused : .barred
+            case .failure(let error): return error.turnedDown ? .refused : error.code == .biometryLockout ? .tired : .barred
             }
             guard let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return .barred }
             var secret = Data(password.utf8)
@@ -48,7 +48,8 @@ extension Latch {
             // No face and no finger is known to the phone any more: with the last one the password has gone too.
             case .failure(let error) where error.code == .biometryNotEnrolled: return .lost
             case .failure(let error) where error.turnedDown: return .refused
-            // Forbidden to us in the settings of the phone, or too many faces were wrong.
+            case .failure(let error) where error.code == .biometryLockout: return .tired
+            // Forbidden to us in the settings of the phone.
             case .failure: return .barred
             }
             var found: CFTypeRef?
@@ -147,6 +148,9 @@ struct Fastening: View {
                     dismiss()
                 case .barred:
                     core.say(said("latch_none", knownBy ?? "Face ID"))
+                    dismiss()
+                case .tired:
+                    core.say(said("latch_tired", knownBy ?? "Face ID"))
                     dismiss()
                 // Turned down by the person, who may press once more.
                 case .refused: break

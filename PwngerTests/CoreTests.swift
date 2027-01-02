@@ -712,6 +712,8 @@ struct CoreTests {
         // Forbidden in the settings of the phone: it is said, and it may be allowed again.
         core.lock()
         let keychain = core.latch
+        core.latch.read = { _ in .tired }
+        #expect(await core.unlatch() == said("latch_tired", knownBy ?? "Face ID") && core.latched && core.session == nil)
         core.latch.read = { _ in .barred }
         #expect(await core.unlatch() == said("latch_none", knownBy ?? "Face ID") && core.latched && core.session == nil)
         core.latch = keychain

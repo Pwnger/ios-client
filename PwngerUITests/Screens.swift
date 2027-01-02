@@ -807,13 +807,18 @@ final class Screens: XCTestCase {
 
     /// The keyboard may still be on its way, and the button with it: a tap meant for it would come down on a key.
     private func attach() throws {
-        let clip = try see(app.buttons["attach"])
-        var last = CGRect.null
-        for _ in 0..<20 where clip.frame != last {
-            last = clip.frame
-            RunLoop.current.run(until: .now + 0.5)
+        for _ in 0..<3 {
+            let clip = try see(app.buttons["attach"])
+            var last = CGRect.null
+            for _ in 0..<20 where clip.frame != last {
+                last = clip.frame
+                RunLoop.current.run(until: .now + 0.5)
+            }
+            clip.tap()
+            if app.buttons[said("gallery")].waitForExistence(timeout: 5) { return }
+            // It has come up even later, and what was typed has put the button away.
+            if !clip.exists { app.keys["delete"].tap() }
         }
-        clip.tap()
     }
 
     private func back() {
