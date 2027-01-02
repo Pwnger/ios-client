@@ -71,13 +71,14 @@ extension Latch {
 
 /// Opens by itself, once after each time the program was away.
 private struct Opens: ViewModifier {
+    let over: Bool
     let work: () -> Void
     @Environment(Core.self) private var core
     @State private var asked: Int?
 
     func body(content: Self.Content) -> some View {
         // Either the page of the entrance or the lock over an open database: the other one may lie under it or be leaving.
-        content.onChange(of: core.latched && (core.session == nil) != core.hidden && !core.covered && !core.taken && !core.byHand && !core.entering && core.checking == 0, initial: true) { _, may in
+        content.onChange(of: core.latched && (core.session != nil) == over && core.hidden == over && !core.covered && !core.taken && !core.byHand && !core.entering && core.checking == 0, initial: true) { _, may in
             guard may, asked != core.departures else { return }
             asked = core.departures
             work()
@@ -86,7 +87,8 @@ private struct Opens: ViewModifier {
 }
 
 extension View {
-    func opensByItself(_ work: @escaping () -> Void) -> some View { modifier(Opens(work: work)) }
+    /// `over`: the lock over an open database, otherwise the page of the entrance.
+    func opensByItself(over: Bool, _ work: @escaping () -> Void) -> some View { modifier(Opens(over: over, work: work)) }
 }
 
 /// Opening with the face or the finger. To keep the password, it has to be entered once more.

@@ -189,7 +189,7 @@ struct Curtain: View {
         // The dialog of the system covers us too, and what came of it has to be seen.
         .onChange(of: core.covered) { if core.covered { (password, trouble) = ("", "") } }
         .onChange(of: core.hidden) { typing = false }
-        .background { if core.hidden { Color.clear.opensByItself(unlatch) } }
+        .background { if core.hidden { Color.clear.opensByItself(over: true, unlatch) } }
         .onChange(of: captured, initial: true) { core.captured = captured }
         // A field under the curtain would still take what is typed.
         .onChange(of: core.taken) { if core.taken { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }

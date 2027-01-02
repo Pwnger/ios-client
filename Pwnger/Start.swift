@@ -112,7 +112,7 @@ struct StartPage: View {
             if now == .unlock, core.latched {
                 Button(said("latch_go", knownBy ?? "Face ID"), systemImage: knownBy == "Touch ID" ? "touchid" : "faceid", action: unlatch)
                     .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking || core.checking > 0)
-                    .opensByItself(unlatch)
+                    .opensByItself(over: false, unlatch)
             }
             if now == .restore {
                 Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
