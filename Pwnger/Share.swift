@@ -34,9 +34,9 @@ enum Given: Sendable {
     /// About how many bytes go. A photo is always small, and a film on its own is weighed on its page.
     fileprivate func weight(alone: Bool) -> Int64? {
         switch self {
-        case .photo, .set: nil
+        case .photo: nil
         case .film(let clip): alone ? nil : Quality.size(Quality.medium.rate(clip), clip.ms)
-        case .file(let file): Gift(file).size ?? 0
+        case .file(let file), .set(let file, _): Gift(file).size ?? 0
         }
     }
 }
@@ -122,7 +122,11 @@ struct SharePage: View {
         .page(said("share_with"))
         .overlay { if busy { ProgressView().controlSize(.large) } }
         .animation(.glide, value: busy)
-        .onChange(of: core.offered) { (chosen, heavy) = (nil, nil) }
+        .onChange(of: core.offered) {
+            (chosen, heavy) = (nil, nil)
+            // The set that is looked at came with what has been taken back.
+            if case .file(let file) = pack?.place, !core.offered.contains(file) { pack = nil }
+        }
         .confirmationDialog(said("share_sure", chosen?.talk.title ?? ""), isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }, titleVisibility: .visible, presenting: chosen) { plan in
             Button(said("send")) { give(plan) }
             Button(said("cancel"), role: .cancel) {}

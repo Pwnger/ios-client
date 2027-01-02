@@ -731,6 +731,7 @@ final class Studio {
                 if let pack, bad.isEmpty {
                     _ = await core.ask { s in
                         guard (try? over.seal()) != nil else { return }
+                        Task { @MainActor in new.sealed = true }
                         try s.sendSet(chat: chat, to: s.still(chat, reply), pack: pack)
                     }
                 } else if !over.isSet { core.say(bad) }
@@ -854,6 +855,20 @@ extension Core {
         if file != nil, anywhere || before == departures && visit == visits { return file }
         try? FileManager.default.removeItem(at: place)
         return nil
+    }
+
+    /// A copy that lies with us: whoever reads it does not wait for a cloud.
+    nonisolated static func fetch(_ gift: Gift) throws -> URL {
+        let place = lent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let own = place.appending(path: "copy", directoryHint: .notDirectory)
+        do {
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+            try gift.read { try FileManager.default.copyItem(at: $0, to: own) }
+        } catch {
+            takeBack(own)
+            throw error
+        }
+        return own
     }
 
     /// An open copy of a file of ours.

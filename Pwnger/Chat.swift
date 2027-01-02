@@ -1243,7 +1243,7 @@ private struct Writer: View {
             guard await core.send(talk.id, to: to, place, instead: instead) else { return }
             if reply?.seq == to { reply = nil }
             // More may have been typed since.
-            if let instead, text == instead { words = Words(text: "", marks: []) }
+            if let instead { words = words.after(Words(text: instead, marks: [])) }
         }
     }
 

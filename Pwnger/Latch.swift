@@ -14,6 +14,11 @@ var knownBy: String? {
     }
 }
 
+private extension LAError {
+    /// The person has given it up, or something has come over the question: nothing to say about that.
+    nonisolated var turnedDown: Bool { [.userCancel, .userFallback, .systemCancel, .appCancel, .authenticationFailed].contains(code) }
+}
+
 extension Latch {
     /// The password lies in the keychain of this phone, and no copy of it leaves it. The secure chip gives it out only after the
     /// face or the finger, and destroys it as soon as another one is added to the phone or the passcode is taken off.
@@ -29,7 +34,7 @@ extension Latch {
             let context: LAContext
             switch await confirmed() {
             case .success(let now): context = now
-            case .failure(let error): return [.biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet].contains(error.code) ? .barred : .refused
+            case .failure(let error): return error.turnedDown ? .refused : .barred
             }
             guard let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return .barred }
             var secret = Data(password.utf8)
@@ -42,9 +47,9 @@ extension Latch {
             case .success(let now): context = now
             // No face and no finger is known to the phone any more: with the last one the password has gone too.
             case .failure(let error) where error.code == .biometryNotEnrolled: return .lost
-            // Forbidden to us in the settings of the phone.
-            case .failure(let error) where error.code == .biometryNotAvailable: return .barred
-            case .failure: return .refused
+            case .failure(let error) where error.turnedDown: return .refused
+            // Forbidden to us in the settings of the phone, or too many faces were wrong.
+            case .failure: return .barred
             }
             var found: CFTypeRef?
             switch SecItemCopyMatching(item(name, [kSecReturnData: true, kSecUseAuthenticationContext: context]), &found) {

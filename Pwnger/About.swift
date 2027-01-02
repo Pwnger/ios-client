@@ -14,7 +14,7 @@ struct AboutPage: View {
                 Section { Heading(talk: talk).bare() }
                 Section { Shelves(chat: id).bare() }
                 switch talk.kind {
-                case .person(let c): if c.confirmed { Fading(id: id, ours: !c.blocked) }
+                case .person(let c): if c.confirmed { Fading(id: id, ours: !c.blocked, why: "person_blocked") }
                 case .crowd(let g): Crowd(group: g, trouble: talk.trouble)
                 case .feed(let c): Feed(channel: c)
                 }
@@ -202,6 +202,8 @@ struct SafetyCode: View {
 private struct Fading: View {
     let id: Int64
     let ours: Bool
+    /// Who sets it, if not we.
+    var why = "fading_led"
     @Environment(Core.self) private var core
     @State private var now: Int32 = 0
 
@@ -215,7 +217,7 @@ private struct Fading: View {
                     Label(said("fading_after"), systemImage: "timer")
                 }
             } else {
-                LabeledContent(said("fading_led"), value: now == 0 ? said("off") : span(now))
+                LabeledContent(said(why), value: now == 0 ? said("off") : span(now))
             }
         } header: {
             Text(said("fading"))
