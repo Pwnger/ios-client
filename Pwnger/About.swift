@@ -14,13 +14,13 @@ struct AboutPage: View {
                 Section { Heading(talk: talk).bare() }
                 Section { Shelves(chat: id).bare() }
                 switch talk.kind {
-                case .person(let c): if c.confirmed { Fading(id: id, ours: true) }
+                case .person(let c): if c.confirmed { Fading(id: id, ours: !c.blocked) }
                 case .crowd(let g): Crowd(group: g, trouble: talk.trouble)
                 case .feed(let c): Feed(channel: c)
                 }
                 if talk.hears { Translated(chat: id) }
                 Section {
-                    if let c = talk.contact, c.confirmed {
+                    if let c = talk.contact, c.confirmed || c.blocked {
                         Button(said(c.blocked ? "unblock" : "block"), systemImage: "hand.raised") {
                             if c.blocked { core.tell { [id] in try $0.block(contact: id, on: false) } } else { blocking = true }
                         }

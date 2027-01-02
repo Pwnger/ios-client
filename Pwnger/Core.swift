@@ -540,8 +540,9 @@ final class Core {
         case .success(let answer): return answer
         case .failure(let error):
             if case Trouble.Erased = error {
-                // What lies behind the face opened the old database.
+                // What lies behind the face opened the old database, and what was still to be told is of the old one.
                 unfasten()
+                logins += 1
                 lock()
             } else {
                 say(text(of: error))
@@ -570,13 +571,14 @@ final class Core {
         checking -= 1
         guard session === s else {
             // What lies behind the face opened the old database.
-            if case .failure(Trouble.Erased) = done { unfasten() }
+            if case .failure(Trouble.Erased) = done { unfasten(); logins += 1 }
             return if case .success = done { .late } else { .over }
         }
         guard case .failure(let error) = done else { return .done }
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
         latch.forget(name)
+        logins += 1
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
         // As with the ordinary password: whoever has left meanwhile is asked anew.

@@ -416,7 +416,7 @@ struct ChatPage: View {
     }
 
     /// A sheet or a question of this page lies over the letters.
-    private var covered: Bool { reacting != nil || pack != nil || lent != nil || mapped != nil || leaving != nil || deleting != nil || keeping != nil }
+    private var covered: Bool { complaining || reacting != nil || pack != nil || lent != nil || mapped != nil || leaving != nil || deleting != nil || keeping != nil }
 
     /// Only what has been on the screen counts as read: letters below stay new and do not start to fade.
     private func report() {
@@ -990,7 +990,7 @@ private struct Deeds: View {
             if letter.outgoing, letter.fate == .waiting {
                 deed("cancel_sending", "xmark.circle") { core.tell { [id = talk.id, seq = letter.seq] in try $0.cancelSending(chat: id, seq: seq) } }
             }
-            if !letter.outgoing { deed("report", "exclamationmark.bubble") { act(.report) } }
+            if !letter.outgoing, talk.hears { deed("report", "exclamationmark.bubble") { act(.report) } }
             deed("delete_here", "trash", Ink.error) { act(.delete) }
         }
         .padding(.vertical, 4)
