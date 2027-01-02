@@ -348,6 +348,8 @@ final class Studio {
     private(set) var makings: [Making] = []
     /// The chats about which we know whether something waits there.
     private var known: Set<Int64> = []
+    /// Recordings for one hearing that could not be read yet and may not be marked on the disk.
+    private var chosen: Set<Int64> = []
     func knows(_ chat: Int64) -> Bool { known.contains(chat) }
     /// The file before: they go one after another, in the order they were chosen.
     @ObservationIgnored private var cart: Task<Void, Never>?
@@ -392,7 +394,9 @@ final class Studio {
         // In this order, or the empty field would flash between the recording and its review.
         await look(chat)
         // Whatever the disk has kept of it, it does not go for good against the person's word.
-        if once { reviews[chat]?.once = true }
+        if once {
+            if let review = reviews[chat] { review.once = true } else if self.take === take, !short, take.then != .drop, !gone { chosen.insert(chat) }
+        }
         // With two cameras the person first decides where the second one goes.
         if film != nil, take.then == .send, whole, let review = reviews[chat] {
             await review.load(core)
@@ -472,9 +476,10 @@ final class Studio {
     func look(_ chat: Int64) async {
         guard let now = await core.inLine({ try $0.unsent(chat: chat) }) else { known.remove(chat); return }
         known.insert(chat)
+        let once = chosen.remove(chat) != nil || now.once
         guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
         let circle = if case .circle = shape { true } else { false }
-        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
+        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: once) }
     }
 
     /// The same for the page of the chat: it asks again until it knows.
@@ -694,7 +699,7 @@ final class Studio {
         makings = []
         cart = nil
         reviews = [:]
-        known = []
+        (known, chosen) = ([], [])
     }
 }
 

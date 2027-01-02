@@ -518,7 +518,7 @@ struct ShootPage: View {
             .animation(.leap, value: take == nil)
             .animation(.leap, value: review == nil)
         }
-        .task {
+        .task(id: core.studio.knows(ours())) {
             await core.studio.learn(ours())
             ready = true
         }
