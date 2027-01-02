@@ -129,6 +129,8 @@ struct Fastening: View {
         }
         .interactiveDismissDisabled(busy)
         .presentationDetents([.medium, .large])
+        // Whoever comes back is not told of a mistake that was made before.
+        .onChange(of: core.covered) { if core.covered { (password, trouble) = ("", "") } }
     }
 
     private func keep() {

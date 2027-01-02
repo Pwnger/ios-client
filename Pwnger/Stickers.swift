@@ -379,8 +379,8 @@ struct PackPage: View {
             left = true
         }
         .task(id: Key(full: pack?.full(), sets: core.sets)) {
-            guard let full = pack?.full(), let sets = await core.ask({ try $0.stickerSets() }) else { return }
-            kept = sets.lazy.filter { $0.full == full }.compactMap { if case .kept(let id) = $0.source { id } else { nil } }.first ?? -1
+            guard let pack, let number = await core.ask({ try $0.numberOf(pack: pack) }) else { return }
+            kept = number ?? -1
         }
     }
 

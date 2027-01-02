@@ -203,7 +203,7 @@ struct OpenPage: View {
     }
 
     private func accept() {
-        let (sent, then) = (link, core.concealed)
+        let (sent, then, visit) = (link, core.concealed, core.visits)
         busy = true
         Task {
             let id: Int64?? = await core.ask { [name, channel, seen] s in
@@ -213,8 +213,8 @@ struct OpenPage: View {
                 return here ? id : nil
             }
             busy = false
-            // Another link may have come first.
-            guard let id, link == sent, core.pages.last == .open else { return }
+            // Another link may have come first, in this page or in a new one.
+            guard let id, link == sent, visit == core.visits else { return }
             if let id, core.concealed == then { core.visit(id) } else { core.pages = [] }
         }
     }
@@ -223,7 +223,9 @@ struct OpenPage: View {
 /// Where a code comes from: the camera or a picture.
 struct Finder: View {
     /// Another one is what the person has put there by hand meanwhile.
-    var typed = 0
+    var typed: AnyHashable = 0
+    /// A code that proves who it is comes only by the camera: whoever passed a picture on could have replaced it.
+    var live = false
     /// The code, and whether our camera took it right from a screen.
     let found: (String, Bool) -> Void
     @State private var looking = false
@@ -240,10 +242,12 @@ struct Finder: View {
     var body: some View {
         Menu {
             if DataScannerViewController.isSupported { Button(said("camera"), systemImage: "camera", action: look) }
-            Button(said("gallery"), systemImage: "photo") { choosing = true }
+            if !live { Button(said("gallery"), systemImage: "photo") { choosing = true } }
         } label: {
-            Label(said("camera_or_gallery"), systemImage: "qrcode.viewfinder")
+            Label(said(live ? "camera" : "camera_or_gallery"), systemImage: "qrcode.viewfinder")
         }
+        // There would be nothing in the menu.
+        .disabled(live && !DataScannerViewController.isSupported)
         .photosPicker(isPresented: $choosing, selection: $chosen, matching: .images)
         .onChange(of: typed) { chosen = nil }
         // Together with the page: a cloud that answers late must not undo what was decided after it.

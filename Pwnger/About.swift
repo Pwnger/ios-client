@@ -156,7 +156,7 @@ struct SafetyCode: View {
                         if same { Section { Label(said("code_same"), systemImage: "checkmark.seal.fill").foregroundStyle(Ink.primary) } }
                     } else {
                         Section {
-                            Finder { seen, _ in compare(seen) }
+                            Finder(live: true) { seen, _ in compare(seen) }
                             Button(said(shown ? "hide_code" : "show_code"), systemImage: "qrcode") { shown.toggle() }
                             if shown, let mark { Code(text: mark).padding(.vertical, 8).frame(maxWidth: .infinity) }
                         }

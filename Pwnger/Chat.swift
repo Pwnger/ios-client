@@ -166,6 +166,8 @@ struct ChatPage: View {
                 if player.letter != nil || player.playing == core.studio.reviews[id]?.blob { player.stop() }
                 if cinema.letter != nil { cinema.stop() }
                 core.studio.rest()
+                // Nobody looks after them here any more, and their time may come.
+                if rows?.contains(where: { $0.letter.lasts > 0 }) == true { core.pictures.removeAllObjects() }
             }
             .onChange(of: core.closed) { if core.closed { player.stop() } }
             .environment(\.openURL, OpenURLAction { url in
@@ -353,9 +355,9 @@ struct ChatPage: View {
         if let heard = player.letter, !letters.contains(where: { $0.seq == heard }) { Task { if await gone(heard), player.letter == heard { player.stop() } } }
         if let seen = cinema.letter, !letters.contains(where: { $0.seq == seen }) { Task { if await gone(seen), cinema.letter == seen { cinema.stop() } } }
         guard let old = rows else { return rows = new }
-        // The small pictures of those whose time is up must not stay in memory.
-        let here = Set(letters.map(\.seq))
-        if old.contains(where: { $0.letter.lasts > 0 && !here.contains($0.letter.seq) }) { core.pictures.removeAllObjects() }
+        // The small pictures of those that are gone must not stay in memory. What has only fallen out of this page may.
+        let (here, edge) = (Set(letters.map(\.seq)), letters.first?.seq ?? 0)
+        if old.contains(where: { !here.contains($0.letter.seq) && ($0.letter.lasts > 0 || $0.letter.seq > edge) }) { core.pictures.removeAllObjects() }
         // So many have come at once that what is being read would fall out of the page: a longer one is read first.
         if !atEnd, new.count >= Int(limit), let top = visible.min(), let first = new.first, top < first.id { return limit *= 2 }
         // Only what comes while we watch moves. Our own letter is always gone to, another one only from the end of the chat. Whoever

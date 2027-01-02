@@ -1537,6 +1537,11 @@ public protocol SessionProtocol: AnyObject, Sendable {
     func newest(chat: Int64) throws  -> Letter?
     
     /**
+     * The number under which this set is kept here already.
+     */
+    func numberOf(pack: StickerPack) throws  -> Int64?
+    
+    /**
      * The letters on the screen have changed, and nothing among them is new to read: what is being translated depends on it.
      */
     func onScreen(chat: Int64, shown: [Int64]) throws 
@@ -2782,6 +2787,19 @@ open func newest(chat: Int64)throws  -> Letter?  {
     uniffi_msgr_fn_method_session_newest(
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(chat),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The number under which this set is kept here already.
+     */
+open func numberOf(pack: StickerPack)throws  -> Int64?  {
+    return try  FfiConverterOptionInt64.lift(try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_number_of(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeStickerPack_lower(pack),uniffiCallStatus
     )
 })
 }
@@ -9935,6 +9953,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_newest() != 43699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_number_of() != 10077) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_on_screen() != 1781) {

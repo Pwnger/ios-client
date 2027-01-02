@@ -611,13 +611,13 @@ final class Screens: XCTestCase {
         try see(app.staticTexts[said("saved_open")])
         self.back()
 
-        // It is the last one in the gallery now.
+        // It is the only one in the gallery.
         try attach()
         try tap("video")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'video' OR label BEGINSWITH[c] 'видео'"))
         try see(all.firstMatch)
         RunLoop.current.run(until: .now + 2)
-        all.element(boundBy: all.count - 1).tap()
+        press(all.firstMatch)
         let go = try see(named("send-film"))
         RunLoop.current.run(until: .now + 1.5)
         shot("57-send-video")
@@ -765,14 +765,14 @@ final class Screens: XCTestCase {
         shot("26-once")
         back()
 
-        // The one that was saved a moment ago is the last one in the gallery.
+        // The one that was saved a moment ago is the first one in the gallery.
         try attach()
         try tap("gallery")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'photo' OR label BEGINSWITH[c] 'фото'"))
         try see(all.firstMatch)
         RunLoop.current.run(until: .now + 2)
         shot("27-gallery")
-        all.element(boundBy: all.count - 1).tap()
+        press(all.firstMatch)
         try see(named("send-photo"))
         try tap("draw")
         let board = try see(app.images[said("photo")].exists ? app.images[said("photo")] : named(said("photo")))
@@ -799,6 +799,9 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("31-photo-sent")
     }
+
+    /// By its place: the gallery is another program, and its pictures do not always say that they can be pressed.
+    private func press(_ picture: XCUIElement) { picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
 
     /// Whatever is pressed like a button and says this among other things.
     private func button(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }

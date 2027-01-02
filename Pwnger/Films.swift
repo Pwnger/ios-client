@@ -343,13 +343,10 @@ extension Core {
         let login = logins
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: login, aloud: false) }
         guard login == logins, let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
-        defer { Self.takeBack(file) }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
-            await sayOnReturn(said("saved_open"), since: login, aloud: false)
-        } catch {
-            await sayOnReturn(said("file_failed"), since: login, aloud: false)
-        }
+        let done: Void? = try? await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
+        // At once: the person may come back much later.
+        Self.takeBack(file)
+        await sayOnReturn(said(done == nil ? "file_failed" : "saved_open"), since: login, aloud: false)
     }
 }
 

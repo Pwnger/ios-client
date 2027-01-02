@@ -725,6 +725,11 @@ int64_t uniffi_msgr_fn_method_session_new_file(uint64_t ptr, RustCallStatus *_No
 RustBuffer uniffi_msgr_fn_method_session_newest(uint64_t ptr, int64_t chat, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_NUMBER_OF
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_NUMBER_OF
+RustBuffer uniffi_msgr_fn_method_session_number_of(uint64_t ptr, uint64_t pack, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ON_SCREEN
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_ON_SCREEN
 void uniffi_msgr_fn_method_session_on_screen(uint64_t ptr, int64_t chat, RustBuffer shown, RustCallStatus *_Nonnull out_status
@@ -2194,6 +2199,12 @@ uint16_t uniffi_msgr_checksum_method_session_new_file(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_NEWEST
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_NEWEST
 uint16_t uniffi_msgr_checksum_method_session_newest(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_NUMBER_OF
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_NUMBER_OF
+uint16_t uniffi_msgr_checksum_method_session_number_of(void
     
 );
 #endif
