@@ -425,7 +425,12 @@ struct CoreTests {
         try await until("the recording has ended") { studio.take == nil ? true : nil }
         #expect(!studio.knows(two.them) && studio.reviews[two.them] == nil)
         #expect(!studio.record(two.them), "a new one would take the place of the one that waits")
-        studio.unsent = reads
+        // Nor has the disk taken the mark.
+        studio.unsent = {
+            var now = try reads($0, $1)
+            now.once = false
+            return now
+        }
         await studio.learn(two.them)
         #expect(studio.knows(two.them) && studio.reviews[two.them]?.once == true)
     }

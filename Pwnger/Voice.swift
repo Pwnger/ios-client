@@ -341,7 +341,7 @@ struct Recording: View {
                 Text(take.locked ? "" : said("lift_to_lock")).font(.subheadline).foregroundStyle(Ink.faint).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
             }
             if take.locked {
-                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { core.studio.mark(take, once: $0) } }
+                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { core.studio.mark(take, once: $0) }.disabled(!take.on) }
                 Button(said("stop"), systemImage: "stop.fill", action: stop).labelStyle(.iconOnly).font(.title3).foregroundStyle(Ink.error).frame(width: 40, height: 48).transition(.scale.combined(with: .opacity))
             }
         }

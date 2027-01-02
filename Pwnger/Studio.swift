@@ -251,7 +251,8 @@ final class Review {
     func finish(at part: Double) { to = max(min(part, 1), min(from + least, 1)) }
 
     func load(_ core: Core) async {
-        guard ms == 0, !damaged else { return }
+        // Once more for a damaged one too: perhaps it only could not be read then.
+        guard ms == 0 else { return }
         if circle {
             let read = await core.ask { [blob] in try $0.footage(blob) } ?? nil
             guard !Task.isCancelled else { return }
@@ -498,6 +499,8 @@ final class Studio {
 
     /// The same while it is being recorded. Kept at once: the program may end before the recording does.
     func mark(_ take: Take, once: Bool) {
+        // Over already: from now on its review has the say.
+        guard take.on else { return }
         take.once = once
         Task { _ = await core.inLine { [chat = take.chat] in try $0.markOnce(chat: chat, once: once) } }
     }
