@@ -694,7 +694,7 @@ struct CoreTests {
                 while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
                 try work(s, now)
             }
-            try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
+            _ = try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
             core.lock()
             held.withLock { $0 = false }
             return await answer
@@ -747,7 +747,7 @@ struct CoreTests {
             begun.withLock { $0 = true }
             while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
         }
-        try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
+        _ = try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
         core.leave(.backup)
         core.go(.backup)
         held.withLock { $0 = false }
