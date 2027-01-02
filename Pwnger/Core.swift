@@ -157,9 +157,10 @@ private final class Sight: Watched {
 /// What keeps the password of a database behind the face or the finger of its owner. There is one for each profile, by its name.
 struct Latch: Sendable {
     enum Found: Equatable, Sendable { case password(String), refused, lost, barred }
+    enum Kept: Sendable { case kept, refused, barred }
 
     var has: @Sendable (String) -> Bool = { _ in false }
-    var keep: @Sendable (String, String) async -> Bool = { _, _ in false }
+    var keep: @Sendable (String, String) async -> Kept = { _, _ in .barred }
     var read: @Sendable (String) async -> Found = { _ in .refused }
     var forget: @Sendable (String) -> Void = { _ in }
 }
@@ -412,8 +413,8 @@ final class Core {
         if case .failure(let error) = done { say(text(of: error)) }
     }
 
-    /// Keeps the password behind the face or the finger. It has been checked. `false` — the phone does not give that.
-    func fasten(_ password: String) async -> Bool {
+    /// Keeps the password behind the face or the finger. It has been checked.
+    func fasten(_ password: String) async -> Latch.Kept {
         let (whose, now, before) = (name, session, departures)
         // The former one goes first, and the curtain must not ask for it meanwhile.
         latched = false
@@ -423,9 +424,9 @@ final class Core {
         // It takes a while, and the database may have been closed or erased meanwhile.
         guard let now, session === now else {
             latch.forget(whose)
-            return false
+            return .refused
         }
-        latched = done
+        latched = done == .kept
         return done
     }
 
@@ -803,8 +804,8 @@ final class Core {
             _ = await off(lane) {}
             while !over.withLock({ $0 }), left != nil, .now < end {
                 try? await Task.sleep(for: .milliseconds(500))
-                // A circle that was being filmed is still written to its end.
-                if studio.take != nil { continue }
+                // A circle that was being filmed is still written to its end, and what was chosen gets into the database.
+                if studio.take != nil || !studio.makings.isEmpty || studio.passing > 0 { continue }
                 guard await ask({ $0.isBusy() }) == true else { break }
             }
             giveBack()
@@ -881,6 +882,7 @@ final class Core {
             // With somebody from a common group the same chat may begin again.
             guard done != nil else { return }
             pending[id] = nil
+            pictures.removeAllObjects()
             if listing?.chat == id { listing = nil }
         }
     }
@@ -890,6 +892,7 @@ final class Core {
         guard await ask({ try $0.hide(chat: chat, password: password) }) != nil else { return false }
         concealed += 1
         missed = true
+        pictures.removeAllObjects()
         talks = talks?.filter { $0.id != chat }.map(\.unnamed)
         return true
     }
@@ -1031,6 +1034,11 @@ final class Core {
     private func hush() {
         saying?.cancel()
         notice = nil
+    }
+
+    /// The whole database is read for each answer of a search: not more often than this, and not under another page or the curtain.
+    func rest(until shown: () -> Bool) async {
+        repeat { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } } while closed || !shown()
     }
 
     /// What whoever comes back has to know too. Not in the chats that the duress password has opened meanwhile, and at the

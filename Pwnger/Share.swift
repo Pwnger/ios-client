@@ -2,11 +2,6 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-extension URL {
-    /// It calls itself a set of stickers.
-    nonisolated var isSet: Bool { pathExtension.lowercased() == "pwngerstick" }
-}
-
 /// A file of another program, by the way it goes: a photo or a film never goes as a file, with the place and the time that are written inside.
 enum Given: Sendable {
     case photo(URL), film(Clip), file(URL), set(URL, StickerPack)
@@ -14,7 +9,7 @@ enum Given: Sendable {
     /// `nil` — it calls itself a photo, a film or a set and cannot be read as one.
     init?(_ file: URL) async {
         if file.isSet {
-            guard let pack = await Task.detached(operation: { PackPage.read(file).0.flatMap { pack in (try? pack.check()).map { pack } } }).value else { return nil }
+            guard let pack = await Task.detached(operation: { StickerPack.read(Gift(file)).0 }).value, await pack.wrong().isEmpty else { return nil }
             self = .set(file, pack)
             return
         }
@@ -57,7 +52,9 @@ extension Studio {
     /// What another program has given goes without being looked at once more: there are several. In their order and one after
     /// another: whatever breaks it off, those that have gone are the first ones.
     func send(_ all: [Given], _ chat: Int64) {
+        passing += 1
         Task { [session = core.session] in
+            defer { passing -= 1 }
             for one in all {
                 guard core.session === session else {
                     Core.takeBack(one.file)

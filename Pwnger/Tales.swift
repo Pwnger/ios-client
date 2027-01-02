@@ -653,7 +653,12 @@ struct RosterPage: View {
         .task {
             guard !ready else { return }
             // After a change that is still being saved.
-            if let id, let old = await core.inLine({ try $0.rosters().first { $0.id == id } }) ?? nil { (name, chosen) = (old.name, old.people) }
+            if let id {
+                // Not read, it must not be saved empty.
+                guard let all = await core.inLine({ try $0.rosters() }) else { return }
+                guard let old = all.first(where: { $0.id == id }) else { return core.leave(.roster(id)) }
+                (name, chosen) = (old.name, old.people)
+            }
             ready = true
         }
     }

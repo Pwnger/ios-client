@@ -340,7 +340,7 @@ struct Premiere: View {
 extension Core {
     /// The film goes to the gallery of the phone, where it is encrypted no more.
     func save(film blob: Int64) async {
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: logins, aloud: false) }
         guard let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
         defer { Self.takeBack(file) }
         do {
@@ -573,7 +573,7 @@ struct Choosing: ViewModifier {
 
     /// The first time the system asks whether we may.
     private func look() {
-        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
+        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { await core.sayOnReturn(said("no_camera"), since: core.logins, aloud: false) } }
     }
 
     private func show(_ item: PhotosPickerItem) async {

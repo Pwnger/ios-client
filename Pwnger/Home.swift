@@ -163,8 +163,8 @@ struct HomePage: View {
         if await core.reveal(words.straight, veils: veils) { opened = words }
         await core.watch(nil) { [words] in try $0.search(words: words, chat: nil) } then: {
             found = $0
-            // The whole database is read each time, and a file on its way is news many times a second.
-            try? await Task.sleep(for: .seconds(1))
+            // A file on its way is news many times a second.
+            await core.rest { core.pages.isEmpty }
         }
     }
 }

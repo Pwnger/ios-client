@@ -26,12 +26,15 @@ extension Latch {
         keep: { name, password in
             SecItemDelete(item(name))
             // Seen once by the one who turns it on: that it works, and that the program may.
-            guard case .success(let context) = await confirmed(),
-                let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
-            else { return false }
+            let context: LAContext
+            switch await confirmed() {
+            case .success(let now): context = now
+            case .failure(let error): return [.biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet].contains(error.code) ? .barred : .refused
+            }
+            guard let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return .barred }
             var secret = Data(password.utf8)
             defer { secret.resetBytes(in: 0..<secret.count) }
-            return SecItemAdd(item(name, [kSecValueData: secret, kSecAttrAccessControl: guarded, kSecUseAuthenticationContext: context]), nil) == errSecSuccess
+            return SecItemAdd(item(name, [kSecValueData: secret, kSecAttrAccessControl: guarded, kSecUseAuthenticationContext: context]), nil) == errSecSuccess ? .kept : .barred
         },
         read: { name in
             let context: LAContext
@@ -132,13 +135,17 @@ struct Fastening: View {
             if case .wrong(let what) = answer, before == core.departures { trouble = what }
             // Left meanwhile, our question would meet that of the curtain. The sheet is still here for another attempt.
             if answer == .done, !core.closed {
-                if await core.fasten(typed) {
+                switch await core.fasten(typed) {
+                case .kept:
                     // It is turned on for the sake of the question at the entrance.
                     if core.settings.askAfter < 0 { core.settings.askAfter = 0 }
-                } else {
+                    dismiss()
+                case .barred:
                     core.say(said("latch_none", knownBy ?? "Face ID"))
+                    dismiss()
+                // Turned down by the person, who may press once more.
+                case .refused: break
                 }
-                dismiss()
             }
             busy = false
         }

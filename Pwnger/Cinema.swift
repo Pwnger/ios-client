@@ -233,7 +233,10 @@ final class Cinema {
     }
 
     /// A picture that stands still has nothing to be looked for.
-    private func wake() { (idle, link?.isPaused) = (0, false) }
+    private func wake() {
+        idle = 0
+        link?.isPaused = false
+    }
 
     @objc private func draw() {
         guard let output, let now = player.currentItem?.currentTime(), output.hasNewPixelBuffer(forItemTime: now), let picture = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) else {

@@ -284,6 +284,34 @@ struct Gift: Sendable {
 /// A file could not be read or written.
 struct Unread: Error {}
 
+extension URL {
+    /// It calls itself a set of stickers.
+    nonisolated var isSet: Bool { pathExtension.lowercased() == "pwngerstick" }
+}
+
+extension StickerPack {
+    /// The set in a file, or what is wrong with it.
+    nonisolated static func read(_ file: Gift) -> (StickerPack?, String) {
+        var raw: Data?
+        try? file.read { now in
+            let from = try FileHandle(forReadingFrom: now)
+            defer { try? from.close() }
+            // One byte too many is enough to refuse it.
+            raw = try from.read(upToCount: Int(heaviestPack()) + 1)
+        }
+        guard let raw else { return (nil, said("file_failed")) }
+        do { return (try openPack(name: file.name, file: raw), "") } catch Trouble.Said(let message) { return (nil, message) } catch { return (nil, said("damaged")) }
+    }
+
+    /// A set is not shown in part: with one sticker damaged there is nothing to add or to give away.
+    nonisolated func wrong() async -> String {
+        await Task.detached {
+            do { try self.check() } catch Trouble.Said(let message) { return message } catch { return said("damaged") }
+            return ""
+        }.value
+    }
+}
+
 /// A file or a film on its way into the database, to go to a chat or to the stories.
 @MainActor @Observable
 final class Making: Identifiable {
@@ -349,6 +377,8 @@ final class Studio {
     /// What waits in the chats that have been opened.
     private(set) var reviews: [Int64: Review] = [:]
     private(set) var makings: [Making] = []
+    /// What other programs have given and what is not in the database yet.
+    @ObservationIgnored var passing = 0
     /// The chats about which we know whether something waits there.
     private var known: Set<Int64> = []
     /// Whether a recording that could not be read yet is for one hearing: the disk may not know the person's last word.
@@ -678,7 +708,7 @@ final class Studio {
 
     // MARK: Files
 
-    /// The file goes as it is, with everything that is written inside.
+    /// The file goes as it is, with everything that is written inside. Only a set of stickers is known by its name and goes as a set.
     @discardableResult func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) -> Task<Void, Never>? {
         guard core.session != nil else {
             gift.done()
@@ -694,7 +724,17 @@ final class Studio {
             defer { gift.done() }
             await before?.value
             new.waits = nil
-            if !over.isSet {
+            if over.isSet {
+            } else if URL(filePath: gift.name).isSet {
+                let (pack, trouble) = await Task.detached { StickerPack.read(gift) }.value
+                let bad = if let pack { await pack.wrong() } else { trouble }
+                if let pack, bad.isEmpty {
+                    _ = await core.ask { s in
+                        guard (try? over.seal()) != nil else { return }
+                        try s.sendSet(chat: chat, to: s.still(chat, reply), pack: pack)
+                    }
+                } else if !over.isSet { core.say(bad) }
+            } else {
                 _ = await core.ask { s in
                     guard let blob = try s.copy(gift, step: { done in
                         if let size = gift.size, size > 0 { Task { @MainActor in new.part = min(Double(done) / Double(size), 1) } }

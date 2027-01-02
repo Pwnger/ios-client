@@ -574,6 +574,9 @@ struct CoreTests {
         try raw.write(to: file)
         studio.send(Gift(name: "Report.bin", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)
         studio.send(Gift(name: "Lost.bin", size: 1) { _ in throw Unread() }, two.them, to: nil)
+        // What calls itself a set of stickers and is none goes in no form.
+        await studio.send(Gift(name: "Cat.PwngerStick", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)?.value
+        #expect(two.core.notice != nil && two.core.notice != said("file_failed"))
         // What another program has given lies open in a folder of ours: given up before its turn, it goes too.
         let inbox = two.folder.appending(path: "Inbox-1")
         func given(_ name: String) throws -> URL {
@@ -690,10 +693,10 @@ struct CoreTests {
         // A keychain that knows its owner.
         let kept = Mutex<[String: String]>([:])
         core.latch = Latch(
-            has: { name in kept.withLock { $0[name] != nil } }, keep: { name, password in kept.withLock { $0[name] = password } ; return true },
+            has: { name in kept.withLock { $0[name] != nil } }, keep: { name, password in kept.withLock { $0[name] = password } ; return .kept },
             read: { name in kept.withLock { $0[name] }.map(Latch.Found.password) ?? .lost }, forget: { name in kept.withLock { $0[name] = nil } })
         #expect(!core.latched)
-        #expect(await core.fasten(password) && core.latched)
+        #expect(await core.fasten(password) == .kept && core.latched)
 
         // Over the open database it only lifts the curtain.
         core.settings.askAfter = 0

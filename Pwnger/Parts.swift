@@ -163,7 +163,7 @@ private struct Complaining: ViewModifier {
                 // Not by `openURL`: in a chat that one asks about every link.
                 UIApplication.shared.open(letter) { done in if !done { core.say(address) } }
             }
-            Button(said("copy")) { UIPasteboard.general.string = address }
+            Button(said("copy")) { core.copy(address) }
             Button(said("cancel"), role: .cancel) {}
         } message: {
             Text(said("report_about") + "\n\n" + address)

@@ -399,7 +399,9 @@ extension Core {
     func mayRecord(circle: Bool) -> Bool {
         if AVAudioApplication.shared.recordPermission == .granted, !circle || Filmer.allowed { return true }
         Task {
-            if await !AVAudioApplication.requestRecordPermission() { say(said("no_mic")) } else if circle, await !Filmer.ask() { say(said("no_camera")) }
+            let missing = if await !AVAudioApplication.requestRecordPermission() { "no_mic" } else if circle, await !Filmer.ask() { "no_camera" } else { "" }
+            // The dialog of the system still covers us for a moment.
+            if !missing.isEmpty { await sayOnReturn(said(missing), since: logins, aloud: false) }
         }
         return false
     }

@@ -224,7 +224,7 @@ struct Finder: View {
     /// The first time the system asks whether we may.
     private func look() {
         chosen = nil
-        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
+        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { await core.sayOnReturn(said("no_camera"), since: core.logins, aloud: false) } }
     }
 
     var body: some View {

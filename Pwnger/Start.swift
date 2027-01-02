@@ -34,6 +34,7 @@ struct StartPage: View {
         VStack(spacing: 0) {
             // The last quarter is the password and then the words.
             if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: (core.me.step > 0 || core.exists) && !core.entering ? { back() } : nil) }
+            if now == .restore, core.exists { Backward { change(nil) }.disabled(core.entering).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).padding(.horizontal, 20) }
             ZStack {
                 if first, core.me.step < Me.passwordStep {
                     Welcome(me: $core.me) { change(.restore) }
@@ -184,6 +185,14 @@ struct StartPage: View {
     }
 }
 
+private struct Backward: View {
+    let go: () -> Void
+
+    var body: some View {
+        Button(said("back"), systemImage: "chevron.backward", action: go).labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+    }
+}
+
 /// How far the first start has come.
 struct Steps: View {
     let done: Double
@@ -191,13 +200,7 @@ struct Steps: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let back {
-                Button(said("back"), systemImage: "chevron.backward", action: back)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .transition(.scale.combined(with: .opacity))
-            }
+            if let back { Backward(go: back).transition(.scale.combined(with: .opacity)) }
             Capsule().fill(Ink.primarySoft).frame(height: 8).overlay(alignment: .leading) {
                 GeometryReader { room in Capsule().fill(Ink.primary).frame(width: room.size.width * done / 4) }
             }

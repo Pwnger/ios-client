@@ -439,7 +439,7 @@ struct PasswordPage: View {
             // The old one lies behind the face or the finger.
             var off = core.latched
             // Left meanwhile, the question of the curtain would meet ours.
-            if off, answer == .late || core.closed || core.visits != visit { core.unfasten() } else if off { off = await !core.fasten(new) }
+            if off, answer == .late || core.closed || core.visits != visit { core.unfasten() } else if off { off = await core.fasten(new) != .kept }
             // Opened anew meanwhile, it is another one, with something else typed in it.
             if core.visits == visit, core.pages.last == .password { core.pages.removeLast() }
             // The page may be left before the answer comes, and the person still has to know which password is right now.
