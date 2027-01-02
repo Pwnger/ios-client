@@ -351,8 +351,10 @@ final class Studio {
     private(set) var makings: [Making] = []
     /// The chats about which we know whether something waits there.
     private var known: Set<Int64> = []
-    /// Recordings for one hearing that could not be read yet and may not be marked on the disk.
-    private var chosen: Set<Int64> = []
+    /// Whether a recording that could not be read yet is for one hearing: the disk may not know the person's last word.
+    private var chosen: [Int64: Bool] = [:]
+    /// The recording that has left each chat last: a reading begun before that may still bring it.
+    private var left: [Int64: Int64] = [:]
     func knows(_ chat: Int64) -> Bool { known.contains(chat) }
     /// The file before: they go one after another, in the order they were chosen.
     @ObservationIgnored private var cart: Task<Void, Never>?
@@ -392,14 +394,12 @@ final class Studio {
         } else {
             // Not everything has been written: the person has to hear it before it goes.
             if take.then == .send, whole, film == nil { gone = await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: 0, toMs: .max, once: once) } != nil }
-            if !gone, once { _ = await core.inLine { try $0.markOnce(chat: chat, once: true) } }
+            if gone { forget(chat) } else { _ = await core.inLine { try $0.markOnce(chat: chat, once: once) } }
         }
         // In this order, or the empty field would flash between the recording and its review.
         await look(chat)
         // Whatever the disk has kept of it, it does not go for good against the person's word.
-        if once {
-            if let review = reviews[chat] { review.once = true } else if core.session === session, !short, take.then != .drop, !gone { chosen.insert(chat) }
-        }
+        if let review = reviews[chat] { review.once = once } else if core.session === session, !short, take.then != .drop, !gone { chosen[chat] = once }
         // With two cameras the person first decides where the second one goes.
         if film != nil, take.then == .send, whole, let review = reviews[chat] {
             await review.load(core)
@@ -479,7 +479,8 @@ final class Studio {
     func look(_ chat: Int64) async {
         guard let now = await core.inLine({ [unsent] in try unsent($0, chat) }) else { known.remove(chat); return }
         known.insert(chat)
-        let once = chosen.remove(chat) != nil || now.once
+        guard now.blob == nil || now.blob != left[chat] else { return }
+        let once = chosen.removeValue(forKey: chat) ?? now.once
         guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
         let circle = if case .circle = shape { true } else { false }
         if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: once) }
@@ -506,11 +507,22 @@ final class Studio {
     }
 
     func discard(_ chat: Int64) async {
+        // Nor can it be sent any more while it is being thrown away.
+        guard let now = reviews[chat], !now.busy else { return }
+        now.busy = true
+        defer { now.busy = false }
         await drop(chat)
         await look(chat)
     }
 
-    private func drop(_ chat: Int64) async { _ = await core.inLine { try $0.attach(chat: chat, blob: nil, shape: nil) } }
+    private func drop(_ chat: Int64) async {
+        if await core.inLine({ try $0.attach(chat: chat, blob: nil, shape: nil) }) != nil { forget(chat) }
+    }
+
+    /// Here already, before the chat is read again: should that fail, the recording would stay on the screen.
+    private func forget(_ chat: Int64) {
+        left[chat] = reviews.removeValue(forKey: chat)?.blob
+    }
 
     /// Sends the chosen part of what waits in the chat.
     func send(_ chat: Int64, to reply: Int64?) async -> Bool {
@@ -528,6 +540,7 @@ final class Studio {
         }
         let (from, to, once) = (now.span.lowerBound, now.to == 1 ? .max : now.span.upperBound, now.once)
         let gone = if now.circle { await send(now, chat, to: reply, readers) } else { await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil }
+        if gone { forget(chat) }
         await look(chat)
         return gone
     }
@@ -702,7 +715,7 @@ final class Studio {
         makings = []
         cart = nil
         reviews = [:]
-        (known, chosen) = ([], [])
+        (known, chosen, left) = ([], [:], [:])
     }
 }
 

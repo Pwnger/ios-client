@@ -433,6 +433,33 @@ struct CoreTests {
         }
         await studio.learn(two.them)
         #expect(studio.knows(two.them) && studio.reviews[two.them]?.once == true)
+
+        // The other way round: taken back in the last moment, and the disk still has it.
+        await studio.discard(two.them)
+        studio.unsent = {
+            var now = try reads($0, $1)
+            now.once = true
+            return now
+        }
+        #expect(studio.record(two.them))
+        let take = try #require(studio.take)
+        studio.mark(take, once: true)
+        studio.mark(take, once: false)
+        let review = try await until("it waits") { studio.take == nil ? studio.reviews[two.them] : nil }
+        #expect(!review.once)
+
+        // Thrown away while an earlier reading still has it: it does not come back, and nobody can send it meanwhile.
+        let old = try reads(try #require(two.core.session), two.them)
+        studio.unsent = { _, _ in old }
+        let held = Mutex(true)
+        let writing = Task { await two.core.inLine { _ in while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) } } }
+        let thrown = Task { await studio.discard(two.them) }
+        try await until("it is being thrown away") { review.busy ? true : nil }
+        #expect(await !studio.send(two.them, to: nil))
+        held.withLock { $0 = false }
+        _ = await writing.value
+        await thrown.value
+        #expect(studio.reviews[two.them] == nil && studio.knows(two.them))
     }
 
     @Test func aVoiceWaitsInTheChat() async throws {
