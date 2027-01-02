@@ -55,6 +55,8 @@ struct StartPage: View {
         } message: {
             Text(said("start_over_about"))
         }
+        // Whoever comes here next must not find it typed. The words of an identity that is being made or restored stay.
+        .onChange(of: core.covered) { if core.covered, now == .unlock { (password, trouble) = ("", "") } }
         .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing, then: erase)
     }
 
@@ -161,7 +163,11 @@ struct StartPage: View {
         trouble = now == .unlock ? "" : problem(password, again).map { said($0) } ?? ""
         Task {
             if trouble.isEmpty {
-                trouble = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy)) ?? ""
+                let before = core.departures
+                let wrong = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy))
+                // Left meanwhile: a mistake is not told to whoever is there now, and they may be typing already.
+                if now == .unlock, core.session == nil, core.departures != before { return }
+                trouble = wrong ?? ""
                 if trouble.isEmpty { return change(nil) }
             }
             shake += 1

@@ -430,8 +430,8 @@ struct PasswordPage: View {
             let answer = await core.ask(old) { try $0.changePassword(old: $1, new: new) }
             defer { busy = false }
             if case .wrong(let what) = answer {
-                // The page may have gone under the curtain, and they must not believe that the new one is in force.
-                if core.visits == visit { trouble = what } else { await core.sayOnReturn(what, since: login, aloud: false) }
+                // The page may go under the curtain, and they must not believe that the new one is in force.
+                if core.visits == visit, !core.closed { trouble = what } else { await core.sayOnReturn(what, since: login, aloud: false) }
             }
             guard answer == .done || answer == .late else { return }
             // A link may have laid another page over this one.
@@ -496,8 +496,8 @@ struct DuressPage: View {
             let answer = await core.ask(real) { try $0.setDuress(password: $1, duress: password) }
             defer { busy = false }
             if case .wrong(let what) = answer {
-                // The page may have gone under the curtain, and they must not believe that the new one is in force.
-                if core.visits == visit { trouble = what } else { await core.sayOnReturn(what, since: login, aloud: false) }
+                // The page may go under the curtain, and they must not believe that the new one is in force.
+                if core.visits == visit, !core.closed { trouble = what } else { await core.sayOnReturn(what, since: login, aloud: false) }
             }
             guard answer == .done || answer == .late else { return }
             (real, new, again) = ("", "", "")

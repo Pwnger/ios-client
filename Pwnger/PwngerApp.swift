@@ -164,10 +164,10 @@ struct Curtain: View {
                         } else if core.taken {
                             Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
                         } else if core.hidden {
-                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, enabled: core.checking == 0, action: unlatch) }
+                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, enabled: core.checking == 0 && !core.entering, action: unlatch) }
                             if core.latched, !typing { Quiet(said("by_password")) { typing = true } } else {
                                 Secret(said("password"), $password, $at, done: open)
-                                Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
+                                Main(said("unlock"), busy: busy, enabled: !password.isEmpty && core.session != nil, action: open)
                             }
                             if !trouble.isEmpty { Wrong(trouble) }
                         }
@@ -205,11 +205,14 @@ struct Curtain: View {
     }
 
     private func open() {
-        guard !busy, !password.isEmpty else { return }
+        // While other chats open in place of these there is nobody to ask.
+        guard !busy, !password.isEmpty, core.session != nil else { return }
         busy = true
         Task {
-            trouble = await core.uncover(password) ?? ""
-            if trouble.isEmpty { password = "" }
+            let typed = password
+            trouble = await core.uncover(typed) ?? ""
+            // Left and back again meanwhile, they may be typing already.
+            if trouble.isEmpty, password == typed { password = "" }
             busy = false
         }
     }

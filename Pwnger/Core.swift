@@ -428,8 +428,8 @@ final class Core {
 
     /// Opens with the face or the finger. Returns what is wrong; nothing is if the person has refused.
     func unlatch() async -> String? {
-        // What lies behind the face may be going with one of them, and the chats with it.
-        guard checking == 0 else { return nil }
+        // What lies behind the face may be going with one of them, and the chats with it. Or has gone: the next ones are opening.
+        guard checking == 0, !entering else { return nil }
         let before = departures
         switch await latch.read(name) {
         case .password(let password):
