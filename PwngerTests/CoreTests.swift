@@ -725,7 +725,7 @@ struct CoreTests {
         // The password of duress takes the real one away with the messages.
         #expect(await core.unlock(password) == nil)
         #expect(await core.ask(password) { try $0.setDuress(password: $1, duress: "another long password") } == .done)
-        #expect(await core.fasten(password))
+        #expect(await core.fasten(password) == .kept)
         core.lock()
         #expect(await core.unlock("another long password") == nil)
         #expect(kept.withLock { $0.isEmpty })
@@ -776,14 +776,14 @@ struct CoreTests {
         #expect(await late("a wrong long password") { try $0.changePassword(old: $1, new: "one more password") } == .over)
         #expect(await core.unlock(last) == nil)
         #expect(await core.ask(last) { try $0.setDuress(password: $1, duress: "under duress again") } == .done)
-        #expect(await core.fasten(last))
+        #expect(await core.fasten(last) == .kept)
         #expect(await late("under duress again") { try $0.checkPassword(password: $1) } == .over)
         #expect(!core.latched && kept.withLock { $0.isEmpty })
 
         // Left while the new database opens: the curtain that stays does not ask for the face.
         #expect(await core.unlock("under duress again") == nil)
         #expect(await core.ask("under duress again") { try $0.setDuress(password: $1, duress: "the third duress") } == .done)
-        #expect(await core.fasten("under duress again"))
+        #expect(await core.fasten("under duress again") == .kept)
         // What waits for the return tells of the chats that go now.
         core.leave()
         core.comeBack()
@@ -803,7 +803,7 @@ struct CoreTests {
 
         // Left while it is still being looked at, and not back yet when the new one opens.
         #expect(await core.ask("the third duress") { try $0.setDuress(password: $1, duress: "the fourth duress") } == .done)
-        #expect(await core.fasten("the third duress"))
+        #expect(await core.fasten("the third duress") == .kept)
         core.settings.askAfter = 0
         #expect(await late("the fourth duress", leaves: true) { try $0.checkPassword(password: $1) } == .over)
         core.comeBack()
@@ -811,7 +811,9 @@ struct CoreTests {
 
         // A mistake of whoever has left is not told to the next one.
         let wrong = Task { await core.uncover("a wrong long password") }
-        try await until("it is looked at") { core.checking == 1 ? true : nil }
+        // A moment shorter than the pauses of `until`.
+        for _ in 0..<10_000 where core.checking == 0 { await Task.yield() }
+        #expect(core.checking == 1)
         core.leave()
         core.comeBack()
         #expect(await wrong.value == nil && core.hidden)
@@ -819,7 +821,7 @@ struct CoreTests {
         // Left while the page with the password is still going away: the curtain asks for no face that opens nothing.
         #expect(await core.uncover("the fourth duress") == nil && !core.hidden)
         #expect(await core.ask("the fourth duress") { try $0.setDuress(password: $1, duress: "the fifth duress") } == .done)
-        #expect(await core.fasten("the fourth duress"))
+        #expect(await core.fasten("the fourth duress") == .kept)
         #expect(await core.ask("the fifth duress") { try $0.checkPassword(password: $1) } == .over)
         #expect(core.latched)
         core.leave()
