@@ -145,6 +145,31 @@ extension View {
     }
 }
 
+/// A complaint is a letter in the person's own mail app: this one sends nothing itself.
+private struct Complaining: ViewModifier {
+    @Binding var asked: Bool
+    @Environment(Core.self) private var core
+
+    func body(content: Self.Content) -> some View {
+        let address = complaints()
+        content.alert(said("report"), isPresented: $asked) {
+            Button(said("report_write")) {
+                guard let letter = URL(string: "mailto:\(address)?subject=Pwnger") else { return }
+                // Not by `openURL`: in a chat that one asks about every link.
+                UIApplication.shared.open(letter) { done in if !done { core.say(address) } }
+            }
+            Button(said("copy")) { UIPasteboard.general.string = address }
+            Button(said("cancel"), role: .cancel) {}
+        } message: {
+            Text(said("report_about") + "\n\n" + address)
+        }
+    }
+}
+
+extension View {
+    func complaining(_ asked: Binding<Bool>) -> some View { modifier(Complaining(asked: asked)) }
+}
+
 private struct Above: ViewModifier {
     let on: Bool
     @Environment(Core.self) private var core

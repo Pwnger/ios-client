@@ -54,10 +54,13 @@ struct Talk: Identifiable, Equatable, Sendable {
 
     var contact: Contact? { if case .person(let c) = kind { c } else { nil } }
 
+    /// Nothing from this person is shown.
+    var blocked: Bool { contact?.blocked == true }
+
     /// One can write here.
     var ready: Bool {
         switch kind {
-        case .person(let c): c.confirmed
+        case .person(let c): c.confirmed && !c.blocked
         case .crowd(let g): g.standing == .member && !g.unsure
         case .feed(let c): c.mine
         }
@@ -88,7 +91,7 @@ struct Talk: Identifiable, Equatable, Sendable {
     var standing: String {
         switch kind {
         case .person(let c):
-            let state = c.expired ? "expired" : !c.confirmed ? "awaiting" : c.verified ? nil : "unverified"
+            let state = c.blocked ? "person_blocked" : c.expired ? "expired" : !c.confirmed ? "awaiting" : c.verified ? nil : "unverified"
             return [
                 c.online ? said("online") : nil, state.map { said($0) }, c.verified ? nil : c.via.map { said("via_group", $0) },
                 c.sameAs.map { said("same_as", $0) },

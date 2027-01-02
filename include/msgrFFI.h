@@ -400,6 +400,16 @@ void uniffi_msgr_fn_method_session_attach(uint64_t ptr, int64_t chat, RustBuffer
 RustBuffer uniffi_msgr_fn_method_session_audience(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_BLOCK
+void uniffi_msgr_fn_method_session_block(uint64_t ptr, int64_t contact, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_BLOCK_MEMBER
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_BLOCK_MEMBER
+void uniffi_msgr_fn_method_session_block_member(uint64_t ptr, RustBuffer peer, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CALL_TO_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_METHOD_SESSION_CALL_TO_GROUP
 void uniffi_msgr_fn_method_session_call_to_group(uint64_t ptr, int64_t group, int64_t contact, RustCallStatus *_Nonnull out_status
@@ -1185,6 +1195,12 @@ RustBuffer uniffi_msgr_fn_func_bridges(RustBuffer text, RustCallStatus *_Nonnull
 RustBuffer uniffi_msgr_fn_func_brief(int32_t count, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_COMPLAINTS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_COMPLAINTS
+RustBuffer uniffi_msgr_fn_func_complaints(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_DESTROY
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_FN_FUNC_DESTROY
 void uniffi_msgr_fn_func_destroy(RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -1587,6 +1603,12 @@ uint16_t uniffi_msgr_checksum_func_brief(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_COMPLAINTS
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_COMPLAINTS
+uint16_t uniffi_msgr_checksum_func_complaints(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_DESTROY
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_FUNC_DESTROY
 uint16_t uniffi_msgr_checksum_func_destroy(void
@@ -1782,6 +1804,18 @@ uint16_t uniffi_msgr_checksum_method_session_attach(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_AUDIENCE
 #define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_AUDIENCE
 uint16_t uniffi_msgr_checksum_method_session_audience(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_BLOCK
+uint16_t uniffi_msgr_checksum_method_session_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_BLOCK_MEMBER
+#define UNIFFI_FFIDEF_UNIFFI_MSGR_CHECKSUM_METHOD_SESSION_BLOCK_MEMBER
+uint16_t uniffi_msgr_checksum_method_session_block_member(void
     
 );
 #endif

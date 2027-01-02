@@ -188,6 +188,8 @@ struct Curtain: View {
         .animation(core.closed ? nil : .glide, value: core.closed)
         // The dialog of the system covers us too, and what came of it has to be seen.
         .onChange(of: core.covered) { if core.covered { (password, trouble) = ("", "") } }
+        // An answer may come after the cover and before the program is away.
+        .onChange(of: core.departures) { (password, trouble) = ("", "") }
         .onChange(of: core.hidden) { typing = false }
         .background { if core.hidden { Color.clear.opensByItself(over: true, unlatch) } }
         .onChange(of: captured, initial: true) { core.captured = captured }
@@ -209,11 +211,13 @@ struct Curtain: View {
         guard !busy, !password.isEmpty, core.session != nil else { return }
         busy = true
         Task {
-            let typed = password
-            trouble = await core.uncover(typed) ?? ""
-            // Left and back again meanwhile, they may be typing already.
-            if trouble.isEmpty, password == typed { password = "" }
+            let before = core.departures
+            let wrong = await core.uncover(password)
             busy = false
+            // Left and back again meanwhile, they may be typing already.
+            guard before == core.departures else { return }
+            trouble = wrong ?? ""
+            if wrong == nil { password = "" }
         }
     }
 }

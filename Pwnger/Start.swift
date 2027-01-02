@@ -56,7 +56,9 @@ struct StartPage: View {
             Text(said("start_over_about"))
         }
         // Whoever comes here next must not find it typed. The words of an identity that is being made or restored stay.
-        .onChange(of: core.covered) { if core.covered, now == .unlock { (password, trouble) = ("", "") } }
+        .onChange(of: core.covered) { if core.covered { forget() } }
+        // An answer may come after the cover and before the program is away.
+        .onChange(of: core.departures) { forget() }
         .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing, then: erase)
     }
 
@@ -96,6 +98,7 @@ struct StartPage: View {
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
                     .boxed()
+                    .disabled(core.entering)
                 HStack {
                     Button(said(copy == nil ? "choose_copy" : "copy_chosen"), systemImage: copy == nil ? "square.and.arrow.down" : "checkmark") { choosing = true }
                         .contentTransition(.symbolEffect(.replace)).buttonStyle(.glass).controlSize(.large)
@@ -105,8 +108,9 @@ struct StartPage: View {
                 .animation(.leap, value: copy == nil)
                 .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { if let file = try? $0.get() { copy = Gift(file) } }
             }
-            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil)
-            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
+            // What is being made has its password already: another one typed now would be lost.
+            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil).disabled(core.entering && now != .unlock)
+            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit).disabled(core.entering) }
             if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
             Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
             if now == .unlock, core.latched {
@@ -158,10 +162,15 @@ struct StartPage: View {
         core.me.step -= 1
     }
 
+    private func forget() {
+        if now == .unlock { (password, trouble) = ("", "") }
+    }
+
     private func submit() {
         guard !core.entering else { return }
         trouble = now == .unlock ? "" : problem(password, again).map { said($0) } ?? ""
-        Task {
+        // At once: the keyboard and the button may both ask for it, and only the first one is to be heard.
+        Task.immediate {
             if trouble.isEmpty {
                 let before = core.departures
                 let wrong = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy))

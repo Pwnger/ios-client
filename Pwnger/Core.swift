@@ -341,7 +341,8 @@ final class Core {
         guard wrong == nil else { return wrong }
         // Behind it lies the password of a database that is gone. Not before: a mistake in the words leaves the old one where it was.
         unfasten()
-        if copy != nil { say(said("restored")) }
+        // Whoever has gone away meanwhile hears of it inside.
+        if copy != nil { Task { [logins] in await sayOnReturn(said("restored"), since: logins, aloud: false) } }
         return nil
     }
 
@@ -426,11 +427,16 @@ final class Core {
         latched = false
     }
 
+    /// The system is asking for the face or the finger.
+    private(set) var asking = false
+
     /// Opens with the face or the finger. Returns what is wrong; nothing is if the person has refused.
     func unlatch() async -> String? {
         // What lies behind the face may be going with one of them, and the chats with it. Or has gone: the next ones are opening.
         guard checking == 0, !entering else { return nil }
         let before = departures
+        asking = true
+        defer { asking = false }
         switch await latch.read(name) {
         case .password(let password):
             // The screen was left meanwhile: whoever is there now has not been looked at.

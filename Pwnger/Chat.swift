@@ -24,6 +24,7 @@ struct ChatPage: View {
     /// The letter whose actions are open, the one about to be deleted and the one that is pointed at.
     @State private var chosen: Int64?
     @State private var deleting: Letter?
+    @State private var complaining = false
     @State private var reacting: Letter?
     @State private var lit: Int64?
     /// The letter on the way to which we are. What is passed on the way has not been read.
@@ -201,6 +202,7 @@ struct ChatPage: View {
             .sheet(item: $reacting) { m in
                 Board(marked: Set(m.reactions.filter(\.mine).map(\.emoji))) { core.react(id, m, $0) }
             }
+            .complaining($complaining)
             .sure(said("delete_here"), said(deletion(talk)), said("delete"), Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
                 if let m = deleting { core.tell { [id] in try $0.removeLetter(chat: id, seq: m.seq) } }
             }
@@ -272,6 +274,7 @@ struct ChatPage: View {
                     switch deed {
                     case .reply: reply = m
                     case .delete: deleting = m
+                    case .report: complaining = true
                     case .react: reacting = m
                     case .uncover: bare.insert(m.seq)
                     case .whole: withAnimation(.glide) { _ = whole.insert(m.seq) }
@@ -518,7 +521,7 @@ private struct Seen: ViewModifier {
 }
 
 /// What a person does with a letter.
-private enum Deed { case reply, delete, react, uncover, whole, original, open, save }
+private enum Deed { case reply, delete, report, react, uncover, whole, original, open, save }
 
 private struct Bubble: View {
     let row: Row
@@ -987,6 +990,7 @@ private struct Deeds: View {
             if letter.outgoing, letter.fate == .waiting {
                 deed("cancel_sending", "xmark.circle") { core.tell { [id = talk.id, seq = letter.seq] in try $0.cancelSending(chat: id, seq: seq) } }
             }
+            if !letter.outgoing { deed("report", "exclamationmark.bubble") { act(.report) } }
             deed("delete_here", "trash", Ink.error) { act(.delete) }
         }
         .padding(.vertical, 4)
@@ -1359,6 +1363,7 @@ private struct Silence: View {
     var body: some View {
         VStack(spacing: 4) {
             if case .feed(let c) = talk.kind { Text(said(c.broken ? "broken_about" : "read_only")) } else { Text(talk.standing) }
+            if talk.blocked { Quiet(said("unblock")) { core.tell { [id = talk.id] in try $0.block(contact: id, on: false) } } }
             if case .crowd(let g) = talk.kind, g.unsure { Quiet(said("members_title")) { core.go(.about(talk.id)) } }
         }
         .font(.subheadline)

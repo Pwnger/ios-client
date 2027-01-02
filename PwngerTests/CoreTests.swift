@@ -128,6 +128,20 @@ struct CoreTests {
         try await until("the badge is gone") { two.talk?.unread == 0 ? true : nil }
     }
 
+    @Test func nothingIsShownFromTheBlocked() async throws {
+        let two = try await Two.met()
+        two.core.tell { [them = two.them] in try $0.block(contact: them, on: true) }
+        try await until("the list shows it") { two.talk?.blocked == true ? true : nil }
+        #expect(two.talk?.ready == false && two.talk?.standing.contains(said("person_blocked")) == true)
+        try two.friend.sendText(chat: two.us, to: nil, words: words("Where are you?"))
+        try await until("it is taken from them") { try two.theirs().last { $0.outgoing && $0.fate == .delivered } }
+        two.core.tell { [them = two.them] in try $0.block(contact: them, on: false) }
+        try await until("one can write again") { two.talk?.ready == true ? true : nil }
+        try two.friend.sendText(chat: two.us, to: nil, words: words("Hello again"))
+        try await until("it has come") { await two.ours().first { $0.content.gist == "Hello again" } }
+        #expect(await two.ours().contains { $0.content.gist == "Where are you?" } == false)
+    }
+
     @Test func aChannelCountsAndNamesNobody() async throws {
         let two = try await Two.met()
         let ours = try #require(await two.core.ask { try $0.createChannel(name: "News") })
@@ -811,7 +825,12 @@ struct CoreTests {
         #expect(await other.create(password, words: theirs, copy: gift) != nil)
         #expect(!other.exists)
         #expect(await other.create("another long password", words: twentyFour, copy: gift) == nil)
-        #expect(other.notice == said("restored"))
+        // Not while it is out of sight, but after that.
+        other.cover()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(other.notice == nil)
+        other.comeBack()
+        #expect(try await until("it is told") { other.notice } == said("restored"))
         let chat = try await until("the chats are there") { other.talks?.first { $0.name == "Alice" }?.id }
         let letters = await other.ask { try $0.messages(chat: chat, limit: 10) } ?? []
         #expect(letters.contains { if case .text(let text, _, _, _) = $0.content { text.text == "Worth keeping" } else { false } })

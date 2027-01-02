@@ -1285,6 +1285,16 @@ public protocol SessionProtocol: AnyObject, Sendable {
     
     func audience() throws  -> Audience
     
+    /**
+     * Shows nothing from this person any more, in common groups either, or shows them again. They are not told.
+     */
+    func block(contact: Int64, on: Bool) throws 
+    
+    /**
+     * The same for a member of a group.
+     */
+    func blockMember(peer: Data, on: Bool) throws 
+    
     func callToGroup(group: Int64, contact: Int64) throws 
     
     /**
@@ -2020,6 +2030,32 @@ open func audience()throws  -> Audience  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Shows nothing from this person any more, in common groups either, or shows them again. They are not told.
+     */
+open func block(contact: Int64, on: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_block(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(contact),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The same for a member of a group.
+     */
+open func blockMember(peer: Data, on: Bool)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
+        uniffiCallStatus in
+    uniffi_msgr_fn_method_session_block_member(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(peer),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
 }
     
 open func callToGroup(group: Int64, contact: Int64)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
@@ -4475,6 +4511,10 @@ public struct Contact: Equatable, Hashable {
      */
     public var hidden: Bool
     /**
+     * Nothing from them is shown, here or in a group.
+     */
+    public var blocked: Bool
+    /**
      * What they say about themselves.
      */
     public var about: String
@@ -4490,6 +4530,9 @@ public struct Contact: Equatable, Hashable {
         /**
          * Hidden, but its password has been typed: otherwise it would not be here.
          */hidden: Bool, 
+        /**
+         * Nothing from them is shown, here or in a group.
+         */blocked: Bool, 
         /**
          * What they say about themselves.
          */about: String, 
@@ -4507,6 +4550,7 @@ public struct Contact: Equatable, Hashable {
         self.via = via
         self.pinned = pinned
         self.hidden = hidden
+        self.blocked = blocked
         self.about = about
         self.calls = calls
         self.photo = photo
@@ -4539,6 +4583,7 @@ public struct FfiConverterTypeContact: FfiConverterRustBuffer {
                 via: FfiConverterOptionString.read(from: &buf), 
                 pinned: FfiConverterBool.read(from: &buf), 
                 hidden: FfiConverterBool.read(from: &buf), 
+                blocked: FfiConverterBool.read(from: &buf), 
                 about: FfiConverterString.read(from: &buf), 
                 calls: FfiConverterOptionString.read(from: &buf), 
                 photo: FfiConverterOptionTypePortrait.read(from: &buf)
@@ -4557,6 +4602,7 @@ public struct FfiConverterTypeContact: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.via, into: &buf)
         FfiConverterBool.write(value.pinned, into: &buf)
         FfiConverterBool.write(value.hidden, into: &buf)
+        FfiConverterBool.write(value.blocked, into: &buf)
         FfiConverterString.write(value.about, into: &buf)
         FfiConverterOptionString.write(value.calls, into: &buf)
         FfiConverterOptionTypePortrait.write(value.photo, into: &buf)
@@ -5216,16 +5262,24 @@ public struct Member: Equatable, Hashable {
     public var me: Bool
     public var contact: Int64?
     public var verified: Bool
+    /**
+     * Nothing from them is shown.
+     */
+    public var blocked: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(peer: Data, name: String, leader: Bool, me: Bool, contact: Int64?, verified: Bool) {
+    public init(peer: Data, name: String, leader: Bool, me: Bool, contact: Int64?, verified: Bool, 
+        /**
+         * Nothing from them is shown.
+         */blocked: Bool) {
         self.peer = peer
         self.name = name
         self.leader = leader
         self.me = me
         self.contact = contact
         self.verified = verified
+        self.blocked = blocked
     }
 
     
@@ -5249,7 +5303,8 @@ public struct FfiConverterTypeMember: FfiConverterRustBuffer {
                 leader: FfiConverterBool.read(from: &buf), 
                 me: FfiConverterBool.read(from: &buf), 
                 contact: FfiConverterOptionInt64.read(from: &buf), 
-                verified: FfiConverterBool.read(from: &buf)
+                verified: FfiConverterBool.read(from: &buf), 
+                blocked: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -5260,6 +5315,7 @@ public struct FfiConverterTypeMember: FfiConverterRustBuffer {
         FfiConverterBool.write(value.me, into: &buf)
         FfiConverterOptionInt64.write(value.contact, into: &buf)
         FfiConverterBool.write(value.verified, into: &buf)
+        FfiConverterBool.write(value.blocked, into: &buf)
     }
 }
 
@@ -9323,6 +9379,16 @@ public func brief(count: Int32) -> String  {
 })
 }
 /**
+ * Where complaints, reports of abuse and questions of security are taken.
+ */
+public func complaints() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_msgr_fn_func_complaints(uniffiCallStatus
+    )
+})
+}
+/**
  * Erases the database, its keys and all the databases set aside here.
  */
 public func destroy(path: String)throws   {try rustCallWithError(FfiConverterTypeTrouble_lift) {
@@ -9574,6 +9640,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_msgr_checksum_func_brief() != 36854) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_msgr_checksum_func_complaints() != 22818) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_msgr_checksum_func_destroy() != 38783) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9671,6 +9740,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_audience() != 46384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_block() != 36231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_msgr_checksum_method_session_block_member() != 58735) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_msgr_checksum_method_session_call_to_group() != 12479) {
