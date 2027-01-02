@@ -341,6 +341,8 @@ final class Studio {
     /// Makes a film in the new file it is given: how wide and how high it is and how long. It is told how far that is and whether to go
     /// on; `nil` — given up.
     @ObservationIgnored var press: @Sendable (Session, Order, Int64, (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)? = { _, _, _, _ in throw Unread() }
+    /// What waits in a chat, as the database has it.
+    @ObservationIgnored var unsent: @Sendable (Session, Int64) throws -> Unsent = { try $0.unsent(chat: $1) }
     /// There is one microphone, so there is one recording.
     private(set) var take: Take?
     /// What waits in the chats that have been opened.
@@ -377,7 +379,7 @@ final class Studio {
     }
 
     private func run(_ take: Take) async -> Bool {
-        let (chat, film) = (take.chat, take.film)
+        let (chat, film, session) = (take.chat, take.film, core.session)
         let recorded = if let film { await shoot(take, film) } else { await hear(take) }
         guard let whole = recorded else { return false }
 
@@ -395,7 +397,7 @@ final class Studio {
         await look(chat)
         // Whatever the disk has kept of it, it does not go for good against the person's word.
         if once {
-            if let review = reviews[chat] { review.once = true } else if self.take === take, !short, take.then != .drop, !gone { chosen.insert(chat) }
+            if let review = reviews[chat] { review.once = true } else if core.session === session, !short, take.then != .drop, !gone { chosen.insert(chat) }
         }
         // With two cameras the person first decides where the second one goes.
         if film != nil, take.then == .send, whole, let review = reviews[chat] {
@@ -474,7 +476,7 @@ final class Studio {
     /// Reads what waits in the chat. Until that succeeds nobody knows it: a new recording would take the place of the one that
     /// waits.
     func look(_ chat: Int64) async {
-        guard let now = await core.inLine({ try $0.unsent(chat: chat) }) else { known.remove(chat); return }
+        guard let now = await core.inLine({ [unsent] in try unsent($0, chat) }) else { known.remove(chat); return }
         known.insert(chat)
         let once = chosen.remove(chat) != nil || now.once
         guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
@@ -482,12 +484,10 @@ final class Studio {
         if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: once) }
     }
 
-    /// The same for the page of the chat: it asks again until it knows.
+    /// The page of the chat asks again each second until it knows.
     func learn(_ chat: Int64) async {
-        while !Task.isCancelled {
-            await look(chat)
-            if knows(chat) { return }
-            try? await Task.sleep(for: .seconds(1))
+        while !knows(chat), (try? await Task.sleep(for: .seconds(1))) != nil {
+            if !knows(chat) { await look(chat) }
         }
     }
 

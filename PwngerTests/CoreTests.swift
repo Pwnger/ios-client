@@ -413,6 +413,23 @@ struct CoreTests {
         #expect(abs(Sound.ms(try two.friend.voice(blob: blob)) - 3000) < 100)
     }
 
+    @Test func whatWaitsIsNotLostWhenItCannotBeRead() async throws {
+        let two = try await Two.met()
+        let studio = two.core.studio
+        await studio.look(two.them)
+        let reads = studio.unsent
+        studio.unsent = { _, _ in throw Trouble.Said(message: "The disk does not answer") }
+        studio.listen = microphone(2000, call: true)
+        #expect(studio.record(two.them))
+        studio.mark(try #require(studio.take), once: true)
+        try await until("the recording has ended") { studio.take == nil ? true : nil }
+        #expect(!studio.knows(two.them) && studio.reviews[two.them] == nil)
+        #expect(!studio.record(two.them), "a new one would take the place of the one that waits")
+        studio.unsent = reads
+        await studio.learn(two.them)
+        #expect(studio.knows(two.them) && studio.reviews[two.them]?.once == true)
+    }
+
     @Test func aVoiceWaitsInTheChat() async throws {
         let two = try await Two.met()
         let studio = two.core.studio
@@ -632,8 +649,12 @@ struct CoreTests {
         // Gone from its page and back again before the copy is there: nobody waits for it any more.
         core.go(.backup)
         // Of this very actor: it has begun and waits for the disk once it is our turn again.
-        let late = Task { await core.lendBackup() }
-        await Task.yield()
+        let begun = Mutex(false)
+        let late = Task {
+            begun.withLock { $0 = true }
+            return await core.lendBackup()
+        }
+        while !begun.withLock({ $0 }) { await Task.yield() }
         core.leave(.backup)
         core.go(.backup)
         #expect(await late.value == nil)

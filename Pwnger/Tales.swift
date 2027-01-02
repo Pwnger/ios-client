@@ -488,7 +488,6 @@ struct ViewersPage: View {
 /// A circle for a story: filmed and looked through like in a chat, but it goes only after a look.
 struct ShootPage: View {
     @Environment(Core.self) private var core
-    @State private var ready = false
 
     var body: some View {
         let take = core.studio.take.flatMap { $0.chat == ours() ? $0 : nil }
@@ -509,7 +508,7 @@ struct ShootPage: View {
                         .labelStyle(.iconOnly).contentTransition(.symbolEffect(.replace)).font(.title2.weight(.bold)).foregroundStyle(review == nil ? Ink.onSignal : Ink.onPrimary).frame(width: 60, height: 60)
                         .glassEffect(.regular.tint(review == nil ? Ink.signal : Ink.primary).interactive(), in: .circle)
                         .buttonStyle(.plain)
-                        .disabled(!ready || review?.busy == true)
+                        .disabled(!core.studio.knows(ours()) || review?.busy == true)
                         .transition(.scale.combined(with: .opacity))
                         .accessibilityIdentifier("shoot")
                 }
@@ -518,10 +517,8 @@ struct ShootPage: View {
             .animation(.leap, value: take == nil)
             .animation(.leap, value: review == nil)
         }
-        .task(id: core.studio.knows(ours())) {
-            await core.studio.learn(ours())
-            ready = true
-        }
+        .task { await core.studio.look(ours()) }
+        .task(id: core.studio.knows(ours())) { await core.studio.learn(ours()) }
         .onDisappear { core.studio.rest() }
     }
 
