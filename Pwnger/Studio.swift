@@ -790,7 +790,7 @@ extension Core {
 
     /// Puts something where the system can move it to the place that the person names.
     /// `anywhere`: the person is not asked about it, so they need not wait on the page.
-    private func lend(as name: String, anywhere: Bool = false, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
+    func lend(as name: String, anywhere: Bool = false, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
         let (before, visit) = (departures, visits)
         let place = Self.lent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let file = await ask { s -> URL in

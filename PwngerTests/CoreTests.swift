@@ -686,9 +686,8 @@ struct CoreTests {
         try await until("it is seen") { core.latched ? nil : true }
 
         // Logged out before the answer: what was done is known all the same, and what lies behind the face goes.
-        let held = Mutex(true)
         func late(_ typed: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Core.Answer {
-            held.withLock { $0 = true }
+            let held = Mutex(true)
             let begun = Mutex(false)
             async let answer = core.ask(typed) { s, now in
                 begun.withLock { $0 = true }
@@ -719,16 +718,17 @@ struct CoreTests {
         let twentyFour = try #require(paper)
         // Gone from its page and back again before the copy is there: nobody waits for it any more.
         core.go(.backup)
-        // Of this very actor: it has begun and waits for the disk once it is our turn again.
         let begun = Mutex(false)
-        let late = Task {
+        let held = Mutex(true)
+        async let late = core.lend(as: "late.bin") { _, _ in
             begun.withLock { $0 = true }
-            return await core.lendBackup()
+            while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
         }
-        while !begun.withLock({ $0 }) { await Task.yield() }
+        while !begun.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
         core.leave(.backup)
         core.go(.backup)
-        #expect(await late.value == nil)
+        held.withLock { $0 = false }
+        #expect(await late == nil)
         let lent = try #require(await core.lendBackup())
         #expect(lent.lastPathComponent.hasPrefix("backup-20") && lent.pathExtension == "bin")
         let kept = two.folder.appending(path: "kept.bin")
