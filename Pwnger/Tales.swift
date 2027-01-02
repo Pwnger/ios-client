@@ -667,7 +667,7 @@ struct RosterPage: View {
     private func save() {
         busy = true
         Task { [name, chosen, visit = core.visits] in
-            let done: Void? = await core.inLine { [id] in try $0.putRoster(roster: id, name: name, people: chosen) }
+            let done = await core.inLine { [id] in try $0.putRoster(roster: id, name: name, people: chosen) }
             // Another one like this may have been opened meanwhile.
             if done != nil, visit == core.visits { core.leave(.roster(id)) }
             busy = false
