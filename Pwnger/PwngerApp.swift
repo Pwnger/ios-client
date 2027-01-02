@@ -164,7 +164,7 @@ struct Curtain: View {
                         } else if core.taken {
                             Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
                         } else if core.hidden {
-                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, action: unlatch) }
+                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, enabled: core.checking == 0, action: unlatch) }
                             if core.latched, !typing { Quiet(said("by_password")) { typing = true } } else {
                                 Secret(said("password"), $password, $at, done: open)
                                 Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)

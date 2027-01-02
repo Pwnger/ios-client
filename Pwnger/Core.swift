@@ -205,6 +205,7 @@ final class Core {
     @ObservationIgnored private(set) var logins = 0
     /// The database is being opened.
     private(set) var entering = false
+    @ObservationIgnored private var fading: Task<Void, Never>?
     /// How many passwords are being looked at. What lies behind the face may go with one of them.
     private(set) var checking = 0
     /// The messages are hidden until opened with the password.
@@ -376,10 +377,18 @@ final class Core {
 
     /// The page with the password is still going away, and it must not show that the face opens nothing any more.
     private func unlatchSoon() {
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            latched = latch.has(name)
+        fading = Task {
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            unlatchNow()
         }
+    }
+
+    /// That page is out of sight: the next one must not ask for a face that opens nothing.
+    private func unlatchNow() {
+        guard let old = fading else { return }
+        old.cancel()
+        fading = nil
+        latched = latch.has(name)
     }
 
     /// Nothing of the account stays on this phone.
@@ -419,6 +428,8 @@ final class Core {
 
     /// Opens with the face or the finger. Returns what is wrong; nothing is if the person has refused.
     func unlatch() async -> String? {
+        // What lies behind the face may be going with one of them, and the chats with it.
+        guard checking == 0 else { return nil }
         let before = departures
         switch await latch.read(name) {
         case .password(let password):
@@ -758,6 +769,7 @@ final class Core {
         lacks = nil
         byHand = false
         departures += 1
+        unlatchNow()
         hush()
         studio.rest()
         guard session != nil, left == nil else { return }
@@ -817,7 +829,8 @@ final class Core {
     func uncover(_ password: String) async -> String? {
         let before = departures
         let answer = await ask(password) { try $0.checkPassword(password: $1) }
-        if case .wrong(let trouble) = answer { return trouble }
+        // Nor is a mistake told to whoever is there now.
+        if case .wrong(let trouble) = answer { return before == departures ? trouble : nil }
         // Left again while the password was being checked: it is asked for once more.
         if answer == .done, before == departures { hidden = false }
         look()
@@ -860,6 +873,7 @@ final class Core {
 
     func lock() {
         byHand = true
+        unlatchNow()
         lock(keepsCover: false)
     }
 

@@ -501,6 +501,7 @@ struct DuressPage: View {
             }
             guard answer == .done || answer == .late else { return }
             (real, new, again) = ("", "", "")
+            on = password != nil
             // A face or a finger would open the real messages, and forcing one is easier than forcing a password.
             if password != nil { core.unfasten() }
             if core.visits == visit, core.pages.last == .duress { core.pages.removeLast() }

@@ -696,7 +696,14 @@ struct CoreTests {
             }
             _ = try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
             #expect(core.checking == 1)
-            if leaves { core.leave() } else { core.lock() }
+            if leaves {
+                core.leave()
+                core.comeBack()
+                #expect(await core.unlatch() == nil && core.hidden, "what lies behind the face may be going")
+                core.leave()
+            } else {
+                core.lock()
+            }
             held.withLock { $0 = false }
             return await answer
         }
@@ -749,10 +756,27 @@ struct CoreTests {
 
         // Left while it is still being looked at, and not back yet when the new one opens.
         #expect(await core.ask("the third duress") { try $0.setDuress(password: $1, duress: "the fourth duress") } == .done)
+        #expect(await core.fasten("the third duress"))
         core.settings.askAfter = 0
         #expect(await late("the fourth duress", leaves: true) { try $0.checkPassword(password: $1) } == .over)
         core.comeBack()
         #expect(core.hidden && core.session != nil && core.checking == 0)
+
+        // A mistake of whoever has left is not told to the next one.
+        let wrong = Task { await core.uncover("a wrong long password") }
+        try await until("it is looked at") { core.checking == 1 ? true : nil }
+        core.leave()
+        core.comeBack()
+        #expect(await wrong.value == nil && core.hidden)
+
+        // Left while the page with the password is still going away: the curtain asks for no face that opens nothing.
+        #expect(await core.uncover("the fourth duress") == nil && !core.hidden)
+        #expect(await core.ask("the fourth duress") { try $0.setDuress(password: $1, duress: "the fifth duress") } == .done)
+        #expect(await core.fasten("the fourth duress"))
+        #expect(await core.ask("the fifth duress") { try $0.checkPassword(password: $1) } == .over)
+        #expect(core.latched)
+        core.leave()
+        #expect(!core.latched)
     }
 
     @Test func aBackupBringsEverythingBack() async throws {

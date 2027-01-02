@@ -109,7 +109,7 @@ struct StartPage: View {
             Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
             if now == .unlock, core.latched {
                 Button(said("latch_go", knownBy ?? "Face ID"), systemImage: knownBy == "Touch ID" ? "touchid" : "faceid", action: unlatch)
-                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking)
+                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking || core.checking > 0)
                     .opensByItself(unlatch)
             }
             if now == .restore {
