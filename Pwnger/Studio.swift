@@ -622,21 +622,24 @@ final class Studio {
     }
 
     func send(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) {
+        Task { await carry(clip, quality, once: once, chat, to: reply) }
+    }
+
+    /// The same for somebody who waits until it has gone or has been given up.
+    func carry(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) async {
         let order = Order(from: .file(clip.file), short: quality.rawValue, rate: quality.rate(clip))
-        Task {
-            _ = await make(chat, stop: stop(clip)) { s, _, press, seal in
-                guard let new = try press(order) else { return false }
-                do {
-                    try seal()
-                    try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: .video(width: Int32(new.width), height: Int32(new.height), ms: new.ms), once: once)
-                } catch {
-                    try? s.dropFile(blob: new.blob)
-                    throw error
-                }
-                return true
+        _ = await make(chat, stop: stop(clip)) { s, _, press, seal in
+            guard let new = try press(order) else { return false }
+            do {
+                try seal()
+                try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: .video(width: Int32(new.width), height: Int32(new.height), ms: new.ms), once: once)
+            } catch {
+                try? s.dropFile(blob: new.blob)
+                throw error
             }
-            try? FileManager.default.removeItem(at: clip.file)
+            return true
         }
+        try? FileManager.default.removeItem(at: clip.file)
     }
 
     /// Given up, the open copy does not wait for its turn.
@@ -676,8 +679,11 @@ final class Studio {
     // MARK: Files
 
     /// The file goes as it is, with everything that is written inside.
-    func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) {
-        guard core.session != nil else { return gift.done() }
+    @discardableResult func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) -> Task<Void, Never>? {
+        guard core.session != nil else {
+            gift.done()
+            return nil
+        }
         let new = Making(chat, stop: gift.stop)
         makings.append(new)
         new.waits = { [weak self, weak new] in
@@ -706,6 +712,7 @@ final class Studio {
             }
             makings.removeAll { $0 === new }
         }
+        return cart
     }
 
     /// The database is about to close: a recording stays in its chat, the rest is given up.

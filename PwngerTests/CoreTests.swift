@@ -162,6 +162,36 @@ struct CoreTests {
         #expect(warm.reactions.map(\.emoji) == ["🔥"] && warm.reactions.allSatisfy { $0.count == 1 && !$0.mine } && feed()?.reacts(to: warm) == true)
     }
 
+    /// What one person has shared and left does not go with what the next one shares.
+    @Test func whatWasSharedBeforeTheScreenWasLeftStaysBehind() async throws {
+        let two = try await Two.met()
+        func give(_ name: String) throws -> URL {
+            let inbox = two.folder.appending(path: "\(name)-Inbox", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+            let file = inbox.appending(path: name)
+            try Data([1]).write(to: file)
+            two.core.offer(file)
+            return try #require(two.core.offered.last)
+        }
+        func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) }
+        let (first, second) = (try give("one.txt"), try give("two.txt"))
+        #expect(two.core.offered == [first, second] && two.core.pages.last == .share)
+        two.core.leave()
+        two.core.comeBack()
+        #expect(two.core.offered == [first, second], "the person has only looked away")
+        two.core.leave()
+        let third = try give("three.txt")
+        two.core.comeBack()
+        #expect(two.core.offered == [third] && !exists(first) && !exists(second) && exists(third))
+        // Behind the password nothing of it waits, but what has come meanwhile does.
+        two.core.settings.askAfter = 0
+        two.core.leave()
+        #expect(two.core.hidden && two.core.offered.isEmpty && !two.core.pages.contains(.share) && !exists(third))
+        let fourth = try give("four.txt")
+        two.core.comeBack()
+        #expect(two.core.offered == [fourth] && two.core.pages.last == .share)
+    }
+
     @Test func aFilmFromElsewhereGoesWithItsChat() async throws {
         let two = try await Two.met()
         // Each in a folder of its own, as `adopt` puts them.
@@ -1121,6 +1151,11 @@ struct RowTests {
     }
 
     @Test func looksAreGivenAndTaken() {
+        // What has been typed while the letter was on its way stays, with its look.
+        let typed = Words(text: "Не 🙂 сегодня, а завтра", marks: [Mark(0..<2, Look.bold.bit), Mark(17..<23, Look.italic.bit)])
+        #expect(typed.after(Words(text: "Не 🙂 сегодня", marks: [])) == Words(text: ", а завтра", marks: [Mark(4..<10, Look.italic.bit)]))
+        #expect(typed.after(typed) == Words(text: "", marks: []) && typed.after(Words(text: "Да", marks: [])) == typed)
+        #expect("«\u{A0}a\u{A0}» — “b”…".straight == "\"a\" -- \"b\"...")
         let plain = Words(text: "Не 🙂 сегодня", marks: [])
         let word = NSRange(location: 6, length: 7)
         let bold = plain.switched(.bold, in: word)

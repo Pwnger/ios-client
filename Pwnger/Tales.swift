@@ -647,6 +647,8 @@ struct RosterPage: View {
                 }
             }
         }
+        // What is changed now would not be saved with the rest.
+        .disabled(busy)
         .page(said(id == nil ? "new_list" : "change_list"))
         .task {
             guard !ready else { return }

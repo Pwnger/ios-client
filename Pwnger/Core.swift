@@ -225,6 +225,8 @@ final class Core {
     var arrived: String?
     /// Files of another program that wait for a chat, and what is on its way to one: the first is looked at first.
     var offered: [URL] = []
+    /// How many times the screen had been left when they came.
+    @ObservationIgnored private var offeredIn = 0
     /// When one of them could not be taken over.
     @ObservationIgnored private var broken: ContinuousClock.Instant?
     var handed: [Handed] = []
@@ -317,9 +319,9 @@ final class Core {
         } catch {
             return said("internal")
         }
+        let box = Opening()
         let wrong = await enter { [place] in
             if let words, let copy {
-                let box = Opening()
                 try copy.read { box.session = try Session.restore(path: place, password: password, words: words, from: $0.path(percentEncoded: false)) }
                 guard let new = box.session else { throw Unread() }
                 return (new, nil)
@@ -329,9 +331,9 @@ final class Core {
             do {
                 let fresh = try new.words(password: password)
                 // The identity is there by now, and the profile can be filled in later too.
-                try? new.setName(text: me.name)
-                try? new.setAbout(text: me.about)
-                if let photo = me.photo { try? new.setPhoto(file: photo) }
+                for write in [{ try new.setName(text: me.name) }, { try new.setAbout(text: me.about) }, { if let photo = me.photo { try new.setPhoto(file: photo) } }] {
+                    do { try write() } catch { box.trouble = error }
+                }
                 return (new, fresh)
             } catch {
                 new.lock()
@@ -342,12 +344,17 @@ final class Core {
         // Behind it lies the password of a database that is gone. Not before: a mistake in the words leaves the old one where it was.
         unfasten()
         // Whoever has gone away meanwhile hears of it inside.
-        if copy != nil { Task { [logins] in await sayOnReturn(said("restored"), since: logins, aloud: false) } }
+        let news = copy != nil ? said("restored") : box.trouble.map(text(of:))
+        if let news { Task { [logins] in await sayOnReturn(news, since: logins, aloud: false) } }
         return nil
     }
 
     /// Written once on another thread and read after that has ended.
-    private final class Opening: @unchecked Sendable { var session: Session? }
+    private final class Opening: @unchecked Sendable {
+        var session: Session?
+        /// What of the profile could not be written.
+        var trouble: (any Error)?
+    }
 
     private func enter(_ work: @escaping @Sendable () throws -> Session) async -> String? {
         await enter { (try work(), nil) }
@@ -369,7 +376,7 @@ final class Core {
             start(new, left: before != departures)
             if old { if before == departures { unlatchSoon() } else { latched = latch.has(name) } }
             // The screen was left while the database was being opened: for how long, nobody has counted.
-            if before != departures, settings.askAfter >= 0 { hidden = true }
+            if before != departures, settings.askAfter >= 0 { hide() }
             return nil
         case .failure(let error):
             return text(of: error)
@@ -786,7 +793,7 @@ final class Core {
         // It has been seen, or not opened yet.
         pages.removeAll(where: \.isOnce)
         flush()
-        if settings.askAfter == 0 { hidden = true }
+        if settings.askAfter == 0 { hide() }
         let over = Mutex(false)
         let stop: @MainActor () -> Void = { over.withLock { $0 = true } }
         let giveBack = grace(stop)
@@ -804,6 +811,14 @@ final class Core {
         }
     }
 
+    /// Nothing more is seen without the password. What another program gave before that was given by somebody who has gone.
+    private func hide() {
+        hidden = true
+        guard offeredIn != departures else { return }
+        refuse()
+        leave(.share)
+    }
+
     /// The app is on the screen again.
     func comeBack() {
         covered = false
@@ -812,7 +827,7 @@ final class Core {
         left = nil
         guard session != nil else { return }
         let away = gone.duration(to: .now)
-        if settings.askAfter >= 0, away >= Self.minute * max(settings.askAfter, 1) { hidden = true }
+        if settings.askAfter >= 0, away >= Self.minute * max(settings.askAfter, 1) { hide() }
         // Of the circuits that were there half a minute ago none is left, though nobody has told us.
         tell { [far = away > .seconds(30)] in
             if far { $0.reconnect() }
@@ -961,6 +976,9 @@ final class Core {
             }
             return
         }
+        // What was given before the screen was left is not for the same person: they would all go together.
+        if offeredIn != departures { refuse() }
+        offeredIn = departures
         offered.append(own)
         // One such page is enough: an earlier one would still offer what has been turned down on this one.
         if session != nil, pages.last != .share { pages = pages.filter { $0 != .share && !$0.isOnce } + [.share] }

@@ -2,12 +2,22 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension URL {
+    /// It calls itself a set of stickers.
+    nonisolated var isSet: Bool { pathExtension.lowercased() == "pwngerstick" }
+}
+
 /// A file of another program, by the way it goes: a photo or a film never goes as a file, with the place and the time that are written inside.
 enum Given: Sendable {
-    case photo(URL), film(Clip), file(URL)
+    case photo(URL), film(Clip), file(URL), set(URL, StickerPack)
 
-    /// `nil` — it calls itself a photo or a film and cannot be read as one.
+    /// `nil` — it calls itself a photo, a film or a set and cannot be read as one.
     init?(_ file: URL) async {
+        if file.isSet {
+            guard let pack = await Task.detached(operation: { PackPage.read(file).0.flatMap { pack in (try? pack.check()).map { pack } } }).value else { return nil }
+            self = .set(file, pack)
+            return
+        }
         let type = UTType(filenameExtension: file.pathExtension), image = CGImageSourceCreateWithURL(file as CFURL, nil)
         let seen = image.flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) }
         if let image, seen?.conforms(to: .image) == true {
@@ -21,7 +31,7 @@ enum Given: Sendable {
 
     var file: URL {
         switch self {
-        case .photo(let file), .file(let file): file
+        case .photo(let file), .file(let file), .set(let file, _): file
         case .film(let clip): clip.file
         }
     }
@@ -29,7 +39,7 @@ enum Given: Sendable {
     /// About how many bytes go. A photo is always small, and a film on its own is weighed on its page.
     fileprivate func weight(alone: Bool) -> Int64? {
         switch self {
-        case .photo: nil
+        case .photo, .set: nil
         case .film(let clip): alone ? nil : Quality.size(Quality.medium.rate(clip), clip.ms)
         case .file(let file): Gift(file).size ?? 0
         }
@@ -44,26 +54,33 @@ struct Handed: Identifiable {
 }
 
 extension Studio {
-    /// What another program has given goes without being looked at once more: there are several.
+    /// What another program has given goes without being looked at once more: there are several. In their order and one after
+    /// another: whatever breaks it off, those that have gone are the first ones.
     func send(_ all: [Given], _ chat: Int64) {
-        var photos: [URL] = []
-        for one in all {
-            switch one {
-            case .film(let clip): send(clip, .medium, once: false, chat, to: nil)
-            case .photo(let file): photos.append(file)
-            case .file(let file):
-                var gift = Gift(file)
-                gift.done = { Core.takeBack(file) }
-                send(gift, chat, to: nil)
-            }
-        }
-        // One after another: each is opened whole.
-        Task { [photos] in
-            for file in photos {
-                _ = await core.ask { s in
-                    defer { Core.takeBack(file) }
-                    guard let photo = plain(file) else { throw Unread() }
-                    try s.sendPhoto(chat: chat, to: nil, file: photo, once: false)
+        Task { [session = core.session] in
+            for one in all {
+                guard core.session === session else {
+                    Core.takeBack(one.file)
+                    continue
+                }
+                switch one {
+                case .film(let clip): await carry(clip, .medium, once: false, chat, to: nil)
+                case .photo(let file):
+                    // Each is opened whole.
+                    _ = await core.ask { s in
+                        defer { Core.takeBack(file) }
+                        guard let photo = plain(file) else { throw Unread() }
+                        try s.sendPhoto(chat: chat, to: nil, file: photo, once: false)
+                    }
+                case .set(let file, let pack):
+                    _ = await core.ask { s in
+                        defer { Core.takeBack(file) }
+                        try s.sendSet(chat: chat, to: nil, pack: pack)
+                    }
+                case .file(let file):
+                    var gift = Gift(file)
+                    gift.done = { Core.takeBack(file) }
+                    await send(gift, chat, to: nil)?.value
                 }
             }
         }
@@ -86,7 +103,7 @@ struct SharePage: View {
     }
 
     private var ready: [Talk] { core.talks?.filter(\.ready) ?? [] }
-    private var set: URL? { core.offered.first { $0.pathExtension == "pwngerStick" } }
+    private var set: URL? { core.offered.first(where: \.isSet) }
 
     var body: some View {
         Form {
@@ -156,8 +173,9 @@ struct SharePage: View {
             core.offered = []
             core.visit(chat)
             if given.count == 1 {
-                if case .file = given[0] {} else {
-                    return core.handed.append(Handed(chat: chat, what: given[0]))
+                switch given[0] {
+                case .photo, .film: return core.handed.append(Handed(chat: chat, what: given[0]))
+                case .file, .set: break
                 }
             }
             core.studio.send(given, chat)

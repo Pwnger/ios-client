@@ -290,6 +290,8 @@ struct ChatPage: View {
 
     /// What a tap on an attachment does.
     private func open(_ m: Letter) {
+        // Of the microphone and the loudspeaker one takes the sound away from the other: the recording is put aside first.
+        if core.studio.take != nil { return core.studio.rest() }
         if Sealed.open(m) {
             let what: Single = switch m.content {
             case .voice: .sound
@@ -665,7 +667,7 @@ private struct Bubble: View {
                 let people = m.ticked(i)
                 return people.isEmpty ? list.points[i] : "\(list.points[i]), \(said("ticked_by", people.map(\.called).joined(separator: ", ")))"
             }).joined(separator: ". ")
-        } else {
+        } else if let at = Point(m.content) { at.spoken } else {
             m.once ? "\(m.content.gist), \(said(Sealed.state(m)))" : m.content.gist
         }
         let lost = m.answers && m.quote == nil ? "\(said("reply")), \(said("no_original")). " : ""
@@ -1315,7 +1317,7 @@ private struct Writer: View {
             // The field is cleared only when the message is in the database.
             if await core.send(talk.id, to: to, now) {
                 if reply?.seq == to { reply = nil }
-                if words == now { words = Words(text: "", marks: []) }
+                words = words.after(now)
             }
             busy = false
         }

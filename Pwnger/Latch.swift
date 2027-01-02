@@ -127,9 +127,9 @@ struct Fastening: View {
         busy = true
         Task {
             // Taken once: the field may be edited while it is being checked.
-            let typed = password
+            let (typed, before) = (password, core.departures)
             let answer = await core.ask(typed) { try $0.checkPassword(password: $1) }
-            if case .wrong(let what) = answer { trouble = what }
+            if case .wrong(let what) = answer, before == core.departures { trouble = what }
             // Left meanwhile, our question would meet that of the curtain. The sheet is still here for another attempt.
             if answer == .done, !core.closed {
                 if await core.fasten(typed) {

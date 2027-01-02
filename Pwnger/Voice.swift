@@ -119,6 +119,8 @@ final class Player: NSObject {
 
     /// Fetches the sound itself: `stop` then also gives up the reading from the database.
     func play(_ blob: Int64, letter: Int64? = nil, at part: Double = 0, _ load: @escaping @MainActor () async -> Data?) {
+        // It would take the microphone away.
+        if core.studio.take != nil { return core.studio.rest() }
         others()
         stop()
         (playing, self.letter, ended) = (blob, letter, false)
@@ -144,8 +146,9 @@ final class Player: NSObject {
 
     func stop() {
         work?.cancel()
-        ended = false
+        // Whoever waits for the end must still see it: the headphones may go right after it.
         guard playing != nil else { return }
+        ended = false
         sound?.stop()
         (sound, playing, letter) = (nil, nil, nil)
         Self.quiet()

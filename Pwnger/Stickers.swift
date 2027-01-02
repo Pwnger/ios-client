@@ -366,6 +366,11 @@ struct PackPage: View {
             .modifier(Saving(file: $lent))
         }
         .task { await load() }
+        .task {
+            // With its letter goes what was in it. What has been kept is a copy of its own.
+            guard case .letter(let chat, let seq) = place else { return }
+            await core.watch(chat) { try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { dismiss() } }
+        }
         .onDisappear { lending?.cancel() }
         .task(id: Key(full: pack?.full(), sets: core.sets)) {
             guard let full = pack?.full(), let sets = await core.ask({ try $0.stickerSets() }) else { return }
@@ -458,7 +463,7 @@ struct PackPage: View {
         if bad.isEmpty { pack = found } else { wrong = bad == "!" ? said("damaged") : bad }
     }
 
-    nonisolated private static func read(_ file: URL) -> (StickerPack?, String) {
+    nonisolated static func read(_ file: URL) -> (StickerPack?, String) {
         var raw: Data?
         try? Gift(file).read { now in
             let from = try FileHandle(forReadingFrom: now)

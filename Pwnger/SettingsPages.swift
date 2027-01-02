@@ -536,7 +536,7 @@ struct WordsPage: View {
         .page(said("words_title"))
         .animation(.glide, value: words)
         // Left in sight of whoever takes the phone next, they would give away everything.
-        .onChange(of: core.covered) { if core.covered { (words, password) = (nil, "") } }
+        .onChange(of: core.covered) { if core.covered { (words, password, trouble) = (nil, "", "") } }
     }
 
     private func show() {
@@ -546,9 +546,10 @@ struct WordsPage: View {
             let (box, before) = (Box(), core.departures)
             let answer = await core.ask(password) { box.words = try $0.words(password: $1) }
             busy = false
-            if case .wrong(let what) = answer { trouble = what }
             // Left meanwhile: whoever comes back may be somebody else.
-            guard answer == .done, before == core.departures, !core.closed else { return }
+            guard before == core.departures, !core.closed else { return }
+            if case .wrong(let what) = answer { trouble = what }
+            guard answer == .done else { return }
             (words, password) = (box.words, "")
         }
     }

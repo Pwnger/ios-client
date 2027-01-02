@@ -300,6 +300,24 @@ extension Letter {
 extension String {
     var isBlank: Bool { allSatisfy(\.isWhitespace) }
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// As the keys were pressed: the keyboard of the phone puts curved quotes and long dashes instead, in some fields and not in others.
+    var straight: String {
+        var new = ""
+        for sign in unicodeScalars {
+            switch sign {
+            case "“", "”", "„", "«", "»": new += "\""
+            case "‘", "’", "‚", "‹", "›": new += "'"
+            case "—": new += "--"
+            case "–": new += "-"
+            case "…": new += "..."
+            // It stands beside the French quotes.
+            case "\u{A0}", "\u{202F}": break
+            default: new.unicodeScalars.append(sign)
+            }
+        }
+        return new
+    }
 }
 
 extension Listed {
@@ -401,8 +419,19 @@ extension Words {
         guard place.location >= 0, place.length > 0, place.upperBound <= all.count else { return self }
         let has = looks(typed: place) & look.bit != 0
         for i in place.location..<place.upperBound { all[i] = has ? all[i] & ~look.bit : all[i] | look.bit }
+        return Self.drawn(text, all)
+    }
+
+    private static func drawn(_ text: String, _ all: [Int]) -> Words {
         let edges = all.indices.filter { $0 == 0 || all[$0] != all[$0 - 1] } + [all.count]
         return Words(text: text, marks: zip(edges, edges.dropFirst()).filter { all[$0.0] != 0 }.map { Mark($0..<$1, all[$0]) })
+    }
+
+    /// What has been typed after `sent` while that was on its way.
+    func after(_ sent: Words) -> Words {
+        let (all, gone) = (Array(text.utf16), Array(sent.text.utf16))
+        guard all.starts(with: gone) else { return self }
+        return Self.drawn(String(decoding: all.dropFirst(gone.count), as: UTF16.self), Array(looks.dropFirst(gone.count)))
     }
 }
 

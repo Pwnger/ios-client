@@ -537,7 +537,7 @@ struct Choosing: ViewModifier {
                     core.handed.removeAll { $0.id == now.id }
                     Core.takeBack(file)
                     if let image { chosen = Chosen(image: image) } else { core.say(said("damaged")) }
-                case .file: break
+                case .file, .set: break
                 }
             }
             // While one page is leaving, the system shows no other.

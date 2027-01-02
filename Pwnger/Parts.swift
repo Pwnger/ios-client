@@ -48,6 +48,7 @@ struct Secret: View {
     let at: FocusState<Int?>.Binding
     let place: Int
     let done: (() -> Void)?
+    @Environment(Core.self) private var core
     @State private var shown = false
 
     init(_ label: String, _ text: Binding<String>, _ at: FocusState<Int?>.Binding, _ place: Int = 0, done: (() -> Void)? = nil) {
@@ -60,6 +61,10 @@ struct Secret: View {
                 if shown { TextField(label, text: $text) } else { SecureField(label, text: $text) }
             }
             .focused(at, equals: place)
+            // Shown, the field takes what the keyboard makes of quotes and dashes, and hidden it does not.
+            .onChange(of: text) { _, now in if now != now.straight { text = now.straight } }
+            // Whoever lifts the curtain finds nothing of what was typed before it.
+            .onChange(of: core.hidden) { if core.hidden { text = "" } }
             .textContentType(.oneTimeCode)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

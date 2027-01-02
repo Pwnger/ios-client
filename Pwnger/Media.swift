@@ -163,8 +163,8 @@ struct Seek: View {
             TextField(said("search"), text: $words).focused($here).autocorrectionDisabled().submitLabel(.search)
             if found != nil {
                 Text(all.isEmpty ? said("not_found") : "\(place + 1)/\(all.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.faint).fixedSize().contentTransition(.numericText())
-                Button(said("older"), systemImage: "chevron.up") { choose(all[place + 1]) }.disabled(place + 1 >= all.count)
-                Button(said("newer"), systemImage: "chevron.down") { choose(all[place - 1]) }.disabled(place == 0)
+                Button(said("older"), systemImage: "chevron.up") { choose(all[place + 1]) }.disabled(chosen == nil || place + 1 >= all.count)
+                Button(said("newer"), systemImage: "chevron.down") { choose(all[place - 1]) }.disabled(chosen == nil || place == 0)
             }
             Button(said("close"), systemImage: "xmark", action: close)
         }

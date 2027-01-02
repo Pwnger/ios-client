@@ -78,6 +78,8 @@ final class Cinema {
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
     @ObservationIgnored private var output: AVPlayerItemVideoOutput?
     @ObservationIgnored private var link: CADisplayLink?
+    /// How many times in a row it has found no new picture.
+    @ObservationIgnored private var idle = 0
     @ObservationIgnored private let center = NotificationCenter.default
     /// The letter that plays in its chat, if it is one.
     @ObservationIgnored private(set) var letter: Int64?
@@ -158,6 +160,7 @@ final class Cinema {
     func play() {
         guard let item = player.currentItem, !broken else { return }
         (playing, waits) = (true, true)
+        wake()
         Task {
             let ready = await Player.ready()
             guard player.currentItem === item else { return }
@@ -197,7 +200,10 @@ final class Cinema {
 
     func seek(part: Double) { seek(CMTime(value: Int64(part * Double(length)), timescale: 1000)) }
 
-    private func seek(_ at: CMTime) { player.currentItem?.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil) }
+    private func seek(_ at: CMTime) {
+        wake()
+        player.currentItem?.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
+    }
 
     var ms: Int64 {
         let now = player.currentTime()
@@ -226,8 +232,16 @@ final class Cinema {
         }
     }
 
+    /// A picture that stands still has nothing to be looked for.
+    private func wake() { (idle, link?.isPaused) = (0, false) }
+
     @objc private func draw() {
-        guard let output, let now = player.currentItem?.currentTime(), output.hasNewPixelBuffer(forItemTime: now), let picture = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) else { return }
+        guard let output, let now = player.currentItem?.currentTime(), output.hasNewPixelBuffer(forItemTime: now), let picture = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) else {
+            idle += 1
+            if drawn, !playing, idle > 120 { link?.isPaused = true }
+            return
+        }
+        idle = 0
         panes.main.show(picture, Pane.main)
         panes.second.show(picture, Pane.second)
         if second != picture.second { second.toggle() }
