@@ -660,8 +660,26 @@ final class Core {
     /// Films, one after another: it may take minutes.
     func slowly<T: Sendable>(_ work: @escaping @Sendable (Session) throws -> T) async -> T? { await ask(on: slow, work) }
 
+    /// A letter that is just being sent: `gone` says that it is in the database.
+    private final class Flight: Sendable {
+        let words: Words
+        let gone = Atomic(false)
+
+        init(_ words: Words) { self.words = words }
+
+        /// What is left of a draft by now.
+        func rest(_ all: Words) -> Words { gone.load(ordering: .acquiring) ? all.after(words) : all }
+    }
+
+    @ObservationIgnored private var flying: [Int64: Flight] = [:]
+
+    func isSending(_ chat: Int64) -> Bool { flying[chat] != nil }
+
+    private func land(_ chat: Int64, _ flight: Flight) { if flying[chat] === flight { flying[chat] = nil } }
+
     /// In line behind a letter that is just being sent: its text must not come back as a draft.
     func draft(_ chat: Int64) async -> Words? {
+        while isSending(chat) { let _: Void? = await inLine { _ in } }
         if let draft = pending[chat] { return draft.words }
         let kept = await inLine { try $0.draft(chat: chat).words }
         return pending[chat]?.words ?? kept
@@ -748,12 +766,14 @@ final class Core {
     /// Sends what has been typed, and with it goes its draft: the one in the database may be older, and it would stay.
     /// `false` — it has not gone, and the draft is still there.
     func send(_ chat: Int64, to: Int64?, _ words: Words) async -> Bool {
-        let now = session
-        pending[chat] = nil
+        let (now, flight) = (session, Flight(words))
+        (pending[chat], flying[chat]) = (nil, flight)
         let done: Void? = await inLine { s in
             try? s.keepDraft(chat: chat, words: words)
             try s.sendText(chat: chat, to: s.still(chat, to), words: words)
+            flight.gone.store(true, ordering: .releasing)
         }
+        land(chat, flight)
         let gone = done != nil
         guard let now, session === now else { return gone }
         // The storage may be full: then the text is nowhere but in the field.
@@ -771,10 +791,14 @@ final class Core {
     func send(_ chat: Int64, to: Int64?, _ place: StickerPlace, instead: String?) async -> Bool {
         let (now, old) = (session, pending[chat])
         if let instead, old?.words.text == instead { pending[chat] = nil }
+        let flight = Flight(Words(text: instead ?? "", marks: []))
+        flying[chat] = flight
         let done: Void? = await inLine { s in
             try s.sendSticker(chat: chat, to: s.still(chat, to), place: place)
             if instead != nil { try? s.keepDraft(chat: chat, words: Words(text: "", marks: [])) }
+            flight.gone.store(true, ordering: .releasing)
         }
+        land(chat, flight)
         guard let now, session === now else { return done != nil }
         if done != nil { instead.map { settle(chat, Words(text: $0, marks: [])) } } else if pending[chat] == nil, let old { keep(chat, old.words) }
         return done != nil
@@ -889,12 +913,23 @@ final class Core {
                 case .feed: try $0.removeChannel(channel: id)
                 }
             }
-            // With somebody from a common group the same chat may begin again.
-            guard done != nil else { return }
-            pending[id] = nil
-            pictures.removeAllObjects()
-            if listing?.chat == id { listing = nil }
+            if done != nil { forget([id]) }
         }
+    }
+
+    /// The same with those that are hidden.
+    func erase(hidden chats: [Int64]) async {
+        let done: Void? = await inLine { try $0.dropHidden(chats: chats) }
+        guard done != nil else { return }
+        forget(chats)
+        say(said("drop_hidden_done"))
+    }
+
+    /// With somebody from a common group the same chat may begin again.
+    private func forget(_ chats: [Int64]) {
+        for id in chats { pending[id] = nil }
+        if let of = listing?.chat, chats.contains(of) { listing = nil }
+        pictures.removeAllObjects()
     }
 
     /// Hides a chat behind a password of its own.
@@ -920,8 +955,8 @@ final class Core {
         takeBackCopied()
         (offered, handed) = ([], [])
         Self.setAside()
-        let (drafts, list) = (pending, listing)
-        (pending, listing) = ([:], nil)
+        let (drafts, list, sent) = (pending, listing, flying)
+        (pending, listing, flying) = ([:], nil, [:])
         saving?.cancel()
         watching?.cancel()
         session = nil
@@ -938,7 +973,8 @@ final class Core {
         let giveBack = grace {}
         // In the line at once: what is asked of the files next, like erasing them, has to wait until they are closed.
         lane.async {
-            for (chat, draft) in drafts { try? old.keepDraft(chat: chat, words: draft.words) }
+            // What was being sent when the lock came is written down as a draft only if it has not gone.
+            for (chat, draft) in drafts { try? old.keepDraft(chat: chat, words: sent[chat]?.rest(draft.words) ?? draft.words) }
             if let list { try? old.keepList(chat: list.chat, list: list.list.kept) }
             old.lock()
             // Nobody will fetch what was lent from a closed database.

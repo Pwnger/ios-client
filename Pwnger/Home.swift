@@ -162,7 +162,7 @@ struct HomePage: View {
         let words = words
         // As it was typed first: on another phone the chat may have been hidden with such quotes and dashes in the password.
         var found = await core.reveal(words, veils: veils)
-        if !found, words != words.straight { found = await core.reveal(words.straight, veils: veils) }
+        if !found, !Task.isCancelled, words != words.straight { found = await core.reveal(words.straight, veils: veils) }
         if found { opened = words }
         await core.watch(nil) { [words] in try $0.search(words: words, chat: nil) } then: {
             self.found = $0

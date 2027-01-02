@@ -84,7 +84,7 @@ struct NetworkPage: View {
                 Section {
                     field(now.mailbox, "mailbox_link")
                     Toggle(said("only_mailbox"), isOn: Binding { !now.direct.wrappedValue } set: { now.direct.wrappedValue = !$0 })
-                    Finder { code, _ in
+                    Finder(typed: now.mailbox.wrappedValue) { code, _ in
                         if code.hasPrefix("msgrbox:") { now.mailbox.wrappedValue = code } else { core.say(said("no_code_there")) }
                     }
                 } header: {
@@ -95,7 +95,7 @@ struct NetworkPage: View {
                 Section {
                     field(now.bridges, "bridges", lines: 3...8)
                     Toggle(said("only_bridges"), isOn: now.onlyBridges)
-                    Finder { code, _ in
+                    Finder(typed: now.bridges.wrappedValue) { code, _ in
                         let found = bridges(text: code)
                         guard !found.isEmpty else { return core.say(said("no_code_there")) }
                         // Line by line: a list in brackets is read only when nothing stands beside it. What is not read yet waits to
@@ -264,10 +264,7 @@ struct SettingsPage: View {
         .sheet(isPresented: $fastening) { Fastening(duress: duress) }
         .sure(said("drop_hidden"), said("drop_hidden_sure"), said("delete"), Binding { dropping != nil } set: { if !$0 { dropping = nil } }) {
             guard let chats = dropping else { return }
-            Task {
-                let done: Void? = await core.ask { try $0.dropHidden(chats: chats) }
-                if done != nil { core.say(said("drop_hidden_done")) }
-            }
+            Task { await core.erase(hidden: chats) }
         }
         // Again after every return to this page.
         .onAppear { Task { duress = await core.ask { try $0.hasDuress() } ?? false } }

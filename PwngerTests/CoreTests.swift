@@ -229,6 +229,24 @@ struct CoreTests {
         #expect(await two.core.draft(two.them)?.text == "")
     }
 
+    @Test func whatHasGoneIsNoDraft() async throws {
+        let two = try await Two.met()
+        // Typed after the press: a page that is opened anew before the letter has gone shows only that.
+        let first = Task { await two.core.send(two.them, to: nil, words("One")) }
+        while !two.core.isSending(two.them) { await Task.yield() }
+        two.core.keepDraft(two.them, words("One, two"))
+        #expect(await two.core.draft(two.them)?.text == ", two")
+        #expect(await first.value)
+        // The same if the database is locked before that.
+        let second = Task { await two.core.send(two.them, to: nil, words(", two")) }
+        while !two.core.isSending(two.them) { await Task.yield() }
+        two.core.keepDraft(two.them, words(", two, three"))
+        two.core.lock()
+        _ = await second.value
+        try await until("it opens") { await two.core.unlock(password) == nil ? true : nil }
+        #expect(await two.core.draft(two.them)?.text == ", three")
+    }
+
     @Test func leavingHidesWhatIsHidden() async throws {
         let two = try await Two.met()
         #expect(await two.core.hide(two.them, "swordfish"))

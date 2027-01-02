@@ -627,6 +627,8 @@ struct RosterPage: View {
     @State private var chosen: [Int64] = []
     @State private var ready = false
     @State private var busy = false
+    @State private var saved = false
+    @State private var here = false
     @State private var asked = false
 
     var body: some View {
@@ -661,16 +663,23 @@ struct RosterPage: View {
             }
             ready = true
         }
+        // Saved under another page, it has nothing more to do here: a second press would make a second list.
+        .onAppear {
+            here = true
+            if saved { core.leave(.roster(id)) }
+        }
+        .onDisappear { here = false }
     }
 
     /// Saved even if the person leaves at once: somebody may have been taken out of those who see the stories.
     private func save() {
         busy = true
-        Task { [name, chosen, visit = core.visits] in
+        Task { [name, chosen] in
             let done = await core.inLine { [id] in try $0.putRoster(roster: id, name: name, people: chosen) }
-            // Another one like this may have been opened meanwhile.
-            if done != nil, visit == core.visits { core.leave(.roster(id)) }
-            busy = false
+            saved = done != nil
+            // Another one like this may have been opened over it meanwhile.
+            if saved, here { core.leave(.roster(id)) }
+            busy = saved
         }
     }
 }
