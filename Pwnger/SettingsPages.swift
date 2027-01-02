@@ -404,9 +404,13 @@ struct PasswordPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Secret(said("old_password"), $old, $at, 0)
-                Secret(said("new_password"), $new, $at, 1)
-                Secret(said("new_password_again"), $again, $at, 2, done: change)
+                // What is typed after the press would go with the page.
+                SwiftUI.Group {
+                    Secret(said("old_password"), $old, $at, 0)
+                    Secret(said("new_password"), $new, $at, 1)
+                    Secret(said("new_password_again"), $again, $at, 2, done: change)
+                }
+                .disabled(busy)
                 if !trouble.isEmpty { Wrong(trouble) }
                 Main(said("change"), busy: busy, enabled: !old.isEmpty, action: change)
             }
@@ -421,16 +425,16 @@ struct PasswordPage: View {
         trouble = problem(new, again).map { said($0) } ?? ""
         guard !busy, trouble.isEmpty else { return }
         busy = true
-        // What is typed from here on is another one.
         Task { [old, new] in
             let answer = await core.ask(old) { try $0.changePassword(old: $1, new: new) }
             defer { busy = false }
             if case .wrong(let what) = answer { trouble = what }
-            guard answer == .done else { return }
+            guard answer == .done || answer == .late else { return }
             // The old one lies behind the face or the finger.
-            let off = if core.latched { await !core.fasten(new) } else { false }
+            var off = core.latched
+            if off, answer == .late { core.unfasten() } else if off { off = await !core.fasten(new) }
             // The page may be left before the answer comes, and the person still has to know which password is right now.
-            core.say(said("password_changed") + (off ? ". \(said("latch_off", knownBy ?? "Face ID"))" : ""))
+            await core.sayOnReturn(said("password_changed") + (off ? ". \(said("latch_off", knownBy ?? "Face ID"))" : ""))
             if core.pages.last == .password { core.pages.removeLast() }
         }
     }
@@ -453,9 +457,12 @@ struct DuressPage: View {
                 Text(said("duress_about")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading)
                 Warning(said("duress_warning"))
                 if core.latched { Text(said("duress_latch", knownBy ?? "Face ID")).foregroundStyle(Ink.faint).frame(maxWidth: .infinity, alignment: .leading) }
-                Secret(said("real_password"), $real, $at, 0)
-                Secret(said("duress"), $new, $at, 1)
-                Secret(said("duress_again"), $again, $at, 2, done: save)
+                SwiftUI.Group {
+                    Secret(said("real_password"), $real, $at, 0)
+                    Secret(said("duress"), $new, $at, 1)
+                    Secret(said("duress_again"), $again, $at, 2, done: save)
+                }
+                .disabled(busy)
                 if !trouble.isEmpty { Wrong(trouble) }
                 Main(said("save"), busy: busy, enabled: !real.isEmpty && !new.isEmpty, action: save)
                 if on { Quiet(said("duress_remove")) { if real.isEmpty { trouble = said("real_password_needed") } else { set(nil) } } }
@@ -480,10 +487,10 @@ struct DuressPage: View {
             let answer = await core.ask(real) { try $0.setDuress(password: $1, duress: password) }
             busy = false
             if case .wrong(let what) = answer { trouble = what }
-            guard answer == .done else { return }
+            guard answer == .done || answer == .late else { return }
             // A face or a finger would open the real messages, and forcing one is easier than forcing a password.
             if password != nil { core.unfasten() }
-            core.say(said(password == nil ? "duress_removed" : "duress_set"))
+            await core.sayOnReturn(said(password == nil ? "duress_removed" : "duress_set"))
             if core.pages.last == .duress { core.pages.removeLast() }
         }
     }

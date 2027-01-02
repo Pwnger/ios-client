@@ -530,14 +530,22 @@ final class Core {
     func tell(_ work: @escaping @Sendable (Session) throws -> Void) { Task { _ = await ask(work) } }
 
     /// What has become of a question with a password.
-    enum Answer: Equatable { case done, wrong(String), over }
+    enum Answer: Equatable {
+        case done, wrong(String), over
+        /// Done, but the database has been closed meanwhile.
+        case late
+    }
 
     /// The same with a password just typed. If it is that of duress, the app goes on with it as after a login, and whoever has
     /// asked has nothing more to do.
     func ask(_ password: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Answer {
         guard let s = session else { return .over }
         let done = await off(desk) { try work(s, password) }
-        guard session === s else { return .over }
+        guard session === s else {
+            // What lies behind the face opened the old database.
+            if case .failure(Trouble.Erased) = done { unfasten() }
+            return if case .success = done { .late } else { .over }
+        }
         guard case .failure(let error) = done else { return .done }
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
@@ -972,6 +980,12 @@ final class Core {
     private func hush() {
         saying?.cancel()
         notice = nil
+    }
+
+    /// What whoever comes back has to know too.
+    func sayOnReturn(_ text: String) async {
+        while covered, (try? await Task.sleep(for: .milliseconds(200))) != nil {}
+        say(text)
     }
 
     func say(_ text: String) {

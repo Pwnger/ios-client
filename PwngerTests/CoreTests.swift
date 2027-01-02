@@ -447,6 +447,20 @@ struct CoreTests {
         studio.mark(take, once: false)
         let review = try await until("it waits") { studio.take == nil ? studio.reviews[two.them] : nil }
         #expect(!review.once)
+        await studio.discard(two.them)
+        // The same when it cannot be read at first.
+        let still = studio.unsent
+        studio.unsent = { _, _ in throw Trouble.Said(message: "The disk does not answer") }
+        #expect(studio.record(two.them))
+        let other = try #require(studio.take)
+        studio.mark(other, once: true)
+        studio.mark(other, once: false)
+        try await until("this one has ended") { studio.take == nil ? true : nil }
+        #expect(studio.reviews[two.them] == nil)
+        studio.unsent = still
+        await studio.learn(two.them)
+        let last = try #require(studio.reviews[two.them])
+        #expect(!last.once)
 
         // Thrown away while an earlier reading still has it: it does not come back, and nobody can send it meanwhile.
         let old = try reads(try #require(two.core.session), two.them)
@@ -454,7 +468,7 @@ struct CoreTests {
         let held = Mutex(true)
         let writing = Task { await two.core.inLine { _ in while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) } } }
         let thrown = Task { await studio.discard(two.them) }
-        try await until("it is being thrown away") { review.busy ? true : nil }
+        try await until("it is being thrown away") { last.busy ? true : nil }
         #expect(await !studio.send(two.them, to: nil))
         held.withLock { $0 = false }
         _ = await writing.value
@@ -670,6 +684,31 @@ struct CoreTests {
         #expect(kept.withLock { $0.isEmpty })
         #expect(core.latched, "the page that is going away still shows it")
         try await until("it is seen") { core.latched ? nil : true }
+
+        // Logged out before the answer: what was done is known all the same, and what lies behind the face goes.
+        let held = Mutex(true)
+        func late(_ typed: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Core.Answer {
+            held.withLock { $0 = true }
+            let begun = Mutex(false)
+            async let answer = core.ask(typed) { s, now in
+                begun.withLock { $0 = true }
+                while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+                try work(s, now)
+            }
+            while !begun.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
+            core.lock()
+            held.withLock { $0 = false }
+            return await answer
+        }
+        let last = "the last long password"
+        #expect(await late("another long password") { try $0.changePassword(old: $1, new: last) } == .late)
+        #expect(await core.unlock(last) == nil)
+        #expect(await late("a wrong long password") { try $0.changePassword(old: $1, new: "one more password") } == .over)
+        #expect(await core.unlock(last) == nil)
+        #expect(await core.ask(last) { try $0.setDuress(password: $1, duress: "under duress again") } == .done)
+        #expect(await core.fasten(last))
+        #expect(await late("under duress again") { try $0.checkPassword(password: $1) } == .over)
+        #expect(!core.latched && kept.withLock { $0.isEmpty })
     }
 
     @Test func aBackupBringsEverythingBack() async throws {
