@@ -128,6 +128,93 @@ struct CoreTests {
         try await until("the badge is gone") { two.talk?.unread == 0 ? true : nil }
     }
 
+    @Test func nothingIsShownFromTheBlocked() async throws {
+        let two = try await Two.met()
+        two.core.tell { [them = two.them] in try $0.block(contact: them, on: true) }
+        try await until("the list shows it") { two.talk?.blocked == true ? true : nil }
+        #expect(two.talk?.ready == false && two.talk?.standing.contains(said("person_blocked")) == true)
+        try two.friend.sendText(chat: two.us, to: nil, words: words("Where are you?"))
+        try await until("it is taken from them") { try two.theirs().last { $0.outgoing && $0.fate == .delivered } }
+        two.core.tell { [them = two.them] in try $0.block(contact: them, on: false) }
+        try await until("one can write again") { two.talk?.ready == true ? true : nil }
+        try two.friend.sendText(chat: two.us, to: nil, words: words("Hello again"))
+        try await until("it has come") { await two.ours().first { $0.content.gist == "Hello again" } }
+        #expect(await two.ours().contains { $0.content.gist == "Where are you?" } == false)
+    }
+
+    @Test func aChannelCountsAndNamesNobody() async throws {
+        let two = try await Two.met()
+        let ours = try #require(await two.core.ask { try $0.createChannel(name: "News") })
+        #expect(await two.core.send(ours, to: nil, words("Water at six")))
+        let link = try #require(await two.core.ask { try $0.channels().first?.link } ?? nil)
+        let theirs = try two.friend.follow(link: link)
+        let post = try await until("the post has come") { try two.friend.messages(chat: theirs, limit: 1).last }
+        func mine() async -> Letter? { await two.core.ask { try $0.messages(chat: ours, limit: 1).last } ?? nil }
+        func feed() -> Talk? { two.core.talks?.first { $0.id == ours } }
+        let fresh = try await until("the channel is in the list") { feed() == nil ? nil : await mine() }
+        #expect(fresh.views == 0 && !post.open && feed()?.reacts(to: fresh) == false && feed()?.answers == false && feed()?.ready == true)
+        try two.friend.markRead(chat: theirs, seen: post.seq, newest: post.seq, shown: [post.seq])
+        try await until("somebody has seen it") { await mine()?.views == 1 ? true : nil }
+        #expect(await two.core.ask { try $0.setChannelReactions(channel: ours, on: true) } != nil)
+        try await until("the reader may react") { try two.friend.messages(chat: theirs, limit: 1).last?.open == true ? true : nil }
+        try two.friend.react(chat: theirs, seq: post.seq, emoji: "🔥")
+        let warm = try await until("the reaction is a number") { await mine().flatMap { $0.reactions.isEmpty ? nil : $0 } }
+        #expect(warm.reactions.map(\.emoji) == ["🔥"] && warm.reactions.allSatisfy { $0.count == 1 && !$0.mine } && feed()?.reacts(to: warm) == true)
+    }
+
+    /// What one person has shared and left does not go with what the next one shares.
+    @Test func whatWasSharedBeforeTheScreenWasLeftStaysBehind() async throws {
+        let two = try await Two.met()
+        func give(_ name: String) throws -> URL {
+            let inbox = two.folder.appending(path: "\(name)-Inbox", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+            let file = inbox.appending(path: name)
+            try Data([1]).write(to: file)
+            two.core.offer(file)
+            return try #require(two.core.offered.last)
+        }
+        func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) }
+        let (first, second) = (try give("one.txt"), try give("two.txt"))
+        #expect(two.core.offered == [first, second] && two.core.pages.last == .share)
+        two.core.leave()
+        two.core.comeBack()
+        #expect(two.core.offered == [first, second], "the person has only looked away")
+        two.core.leave()
+        let third = try give("three.txt")
+        two.core.comeBack()
+        #expect(two.core.offered == [third] && !exists(first) && !exists(second) && exists(third))
+        // Behind the password nothing of it waits, but what has come meanwhile does.
+        two.core.settings.askAfter = 0
+        two.core.leave()
+        #expect(two.core.hidden && two.core.offered.isEmpty && !two.core.pages.contains(.share) && !exists(third))
+        let fourth = try give("four.txt")
+        two.core.comeBack()
+        #expect(two.core.offered == [fourth] && two.core.pages.last == .share)
+    }
+
+    @Test func aFilmFromElsewhereGoesWithItsChat() async throws {
+        let two = try await Two.met()
+        // Each in a folder of its own, as `adopt` puts them.
+        let files = try ["one", "two"].map { name in
+            let folder = two.folder.appending(path: name, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "photo.jpg")
+            try Data([1]).write(to: file)
+            return file
+        }
+        func there() -> Int { files.count { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } }
+        two.core.visit(two.them)
+        two.core.handed = files.map { Handed(chat: two.them, what: .photo($0)) }
+        // Another page over the chat leaves them waiting, the way back to the list takes them away.
+        two.core.go(.settings)
+        #expect(two.core.handed.count == 2 && there() == 2)
+        two.core.pages = []
+        #expect(two.core.handed.isEmpty && there() == 0)
+        let chat = two.them
+        let still = await two.core.ask { try $0.messages(chat: chat, limit: 1).count }
+        #expect(still != nil)
+    }
+
     @Test func whatIsTypedOutlivesTheLock() async throws {
         let two = try await Two.met()
         two.core.keepDraft(two.them, words("Not finis"))
@@ -370,6 +457,69 @@ struct CoreTests {
         #expect(abs(Sound.ms(try two.friend.voice(blob: blob)) - 3000) < 100)
     }
 
+    @Test func whatWaitsIsNotLostWhenItCannotBeRead() async throws {
+        let two = try await Two.met()
+        let studio = two.core.studio
+        await studio.look(two.them)
+        let reads = studio.unsent
+        studio.unsent = { _, _ in throw Trouble.Said(message: "The disk does not answer") }
+        studio.listen = microphone(2000, call: true)
+        #expect(studio.record(two.them))
+        studio.mark(try #require(studio.take), once: true)
+        try await until("the recording has ended") { studio.take == nil ? true : nil }
+        #expect(!studio.knows(two.them) && studio.reviews[two.them] == nil)
+        #expect(!studio.record(two.them), "a new one would take the place of the one that waits")
+        // Nor has the disk taken the mark.
+        studio.unsent = {
+            var now = try reads($0, $1)
+            now.once = false
+            return now
+        }
+        await studio.learn(two.them)
+        #expect(studio.knows(two.them) && studio.reviews[two.them]?.once == true)
+
+        // The other way round: taken back in the last moment, and the disk still has it.
+        await studio.discard(two.them)
+        studio.unsent = {
+            var now = try reads($0, $1)
+            now.once = true
+            return now
+        }
+        #expect(studio.record(two.them))
+        let take = try #require(studio.take)
+        studio.mark(take, once: true)
+        studio.mark(take, once: false)
+        let review = try await until("it waits") { studio.take == nil ? studio.reviews[two.them] : nil }
+        #expect(!review.once)
+        await studio.discard(two.them)
+        // The same when it cannot be read at first.
+        let still = studio.unsent
+        studio.unsent = { _, _ in throw Trouble.Said(message: "The disk does not answer") }
+        #expect(studio.record(two.them))
+        let other = try #require(studio.take)
+        studio.mark(other, once: true)
+        studio.mark(other, once: false)
+        try await until("this one has ended") { studio.take == nil ? true : nil }
+        #expect(studio.reviews[two.them] == nil)
+        studio.unsent = still
+        await studio.learn(two.them)
+        let last = try #require(studio.reviews[two.them])
+        #expect(!last.once)
+
+        // Thrown away while an earlier reading still has it: it does not come back, and nobody can send it meanwhile.
+        let old = try reads(try #require(two.core.session), two.them)
+        studio.unsent = { _, _ in old }
+        let held = Mutex(true)
+        let writing = Task { await two.core.inLine { _ in while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) } } }
+        let thrown = Task { await studio.discard(two.them) }
+        try await until("it is being thrown away") { last.busy ? true : nil }
+        #expect(await !studio.send(two.them, to: nil))
+        held.withLock { $0 = false }
+        _ = await writing.value
+        await thrown.value
+        #expect(studio.reviews[two.them] == nil && studio.knows(two.them))
+    }
+
     @Test func aVoiceWaitsInTheChat() async throws {
         let two = try await Two.met()
         let studio = two.core.studio
@@ -424,6 +574,9 @@ struct CoreTests {
         try raw.write(to: file)
         studio.send(Gift(name: "Report.bin", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)
         studio.send(Gift(name: "Lost.bin", size: 1) { _ in throw Unread() }, two.them, to: nil)
+        // What calls itself a set of stickers and is none goes in no form.
+        await studio.send(Gift(name: "Cat.PwngerStick", size: Int64(raw.count)) { try $0(file) }, two.them, to: nil)?.value
+        #expect(two.core.notice != nil && two.core.notice != said("file_failed"))
         // What another program has given lies open in a folder of ours: given up before its turn, it goes too.
         let inbox = two.folder.appending(path: "Inbox-1")
         func given(_ name: String) throws -> URL {
@@ -540,10 +693,10 @@ struct CoreTests {
         // A keychain that knows its owner.
         let kept = Mutex<[String: String]>([:])
         core.latch = Latch(
-            has: { name in kept.withLock { $0[name] != nil } }, keep: { name, password in kept.withLock { $0[name] = password } ; return true },
+            has: { name in kept.withLock { $0[name] != nil } }, keep: { name, password in kept.withLock { $0[name] = password } ; return .kept },
             read: { name in kept.withLock { $0[name] }.map(Latch.Found.password) ?? .lost }, forget: { name in kept.withLock { $0[name] = nil } })
         #expect(!core.latched)
-        #expect(await core.fasten(password) && core.latched)
+        #expect(await core.fasten(password) == .kept && core.latched)
 
         // Over the open database it only lifts the curtain.
         core.settings.askAfter = 0
@@ -572,12 +725,107 @@ struct CoreTests {
         // The password of duress takes the real one away with the messages.
         #expect(await core.unlock(password) == nil)
         #expect(await core.ask(password) { try $0.setDuress(password: $1, duress: "another long password") } == .done)
-        #expect(await core.fasten(password))
+        #expect(await core.fasten(password) == .kept)
         core.lock()
         #expect(await core.unlock("another long password") == nil)
         #expect(kept.withLock { $0.isEmpty })
         #expect(core.latched, "the page that is going away still shows it")
         try await until("it is seen") { core.latched ? nil : true }
+
+        // Logged out before the answer: what was done is known all the same, and what lies behind the face goes.
+        func late(_ typed: String, leaves: Bool = false, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Core.Answer {
+            let held = Mutex(true)
+            let begun = Mutex(false)
+            async let answer = core.ask(typed) { s, now in
+                begun.withLock { $0 = true }
+                while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+                try work(s, now)
+            }
+            _ = try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
+            #expect(core.checking == 1)
+            if leaves {
+                core.leave()
+                core.comeBack()
+                #expect(await core.unlatch() == nil && core.hidden, "what lies behind the face may be going")
+                core.leave()
+            } else {
+                core.lock()
+            }
+            held.withLock { $0 = false }
+            return await answer
+        }
+        // Under the curtain nobody would see it: it waits until that is lifted.
+        core.settings.askAfter = 0
+        core.leave()
+        core.comeBack()
+        #expect(core.hidden && !core.covered)
+        let login = core.logins
+        let word = Task { await core.sayOnReturn("It is done", since: login, aloud: true) }
+        let secret = Task { await core.sayOnReturn("It is set", since: login, aloud: false) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(core.notice != "It is done")
+        core.lock()
+        await secret.value
+        #expect(core.notice != "It is set", "the entrance tells it to anybody")
+        await word.value
+        #expect(core.notice == "It is done")
+        #expect(await core.unlock("another long password") == nil)
+        let last = "the last long password"
+        #expect(await late("another long password") { try $0.changePassword(old: $1, new: last) } == .late)
+        #expect(await core.unlock(last) == nil)
+        #expect(await late("a wrong long password") { try $0.changePassword(old: $1, new: "one more password") } == .over)
+        #expect(await core.unlock(last) == nil)
+        #expect(await core.ask(last) { try $0.setDuress(password: $1, duress: "under duress again") } == .done)
+        #expect(await core.fasten(last) == .kept)
+        #expect(await late("under duress again") { try $0.checkPassword(password: $1) } == .over)
+        #expect(!core.latched && kept.withLock { $0.isEmpty })
+
+        // Left while the new database opens: the curtain that stays does not ask for the face.
+        #expect(await core.unlock("under duress again") == nil)
+        #expect(await core.ask("under duress again") { try $0.setDuress(password: $1, duress: "the third duress") } == .done)
+        #expect(await core.fasten("under duress again") == .kept)
+        // What waits for the return tells of the chats that go now.
+        core.leave()
+        core.comeBack()
+        #expect(core.hidden)
+        let waiting = Task { [login = core.logins] in await core.sayOnReturn("It is set", since: login, aloud: false) }
+        let coerced = Task { await core.uncover("the third duress") }
+        try await until("the new one opens") { core.entering ? true : nil }
+        core.leave()
+        #expect(await coerced.value == nil)
+        #expect(!core.latched && core.session != nil)
+        core.settings.askAfter = -1
+        core.comeBack()
+        _ = await core.uncover("the third duress")
+        #expect(!core.closed)
+        await waiting.value
+        #expect(core.notice != "It is set")
+
+        // Left while it is still being looked at, and not back yet when the new one opens.
+        #expect(await core.ask("the third duress") { try $0.setDuress(password: $1, duress: "the fourth duress") } == .done)
+        #expect(await core.fasten("the third duress") == .kept)
+        core.settings.askAfter = 0
+        #expect(await late("the fourth duress", leaves: true) { try $0.checkPassword(password: $1) } == .over)
+        core.comeBack()
+        #expect(core.hidden && core.session != nil && core.checking == 0)
+
+        // A mistake of whoever has left is not told to the next one.
+        let wrong = Task { await core.uncover("a wrong long password") }
+        // A moment shorter than the pauses of `until`.
+        for _ in 0..<10_000 where core.checking == 0 { await Task.yield() }
+        #expect(core.checking == 1)
+        core.leave()
+        core.comeBack()
+        #expect(await wrong.value == nil && core.hidden)
+
+        // Left while the page with the password is still going away: the curtain asks for no face that opens nothing.
+        #expect(await core.uncover("the fourth duress") == nil && !core.hidden)
+        #expect(await core.ask("the fourth duress") { try $0.setDuress(password: $1, duress: "the fifth duress") } == .done)
+        #expect(await core.fasten("the fourth duress") == .kept)
+        #expect(await core.ask("the fifth duress") { try $0.checkPassword(password: $1) } == .over)
+        #expect(core.latched)
+        core.leave()
+        #expect(!core.latched)
     }
 
     @Test func aBackupBringsEverythingBack() async throws {
@@ -588,12 +836,17 @@ struct CoreTests {
         let twentyFour = try #require(paper)
         // Gone from its page and back again before the copy is there: nobody waits for it any more.
         core.go(.backup)
-        // Of this very actor: it has begun and waits for the disk once it is our turn again.
-        let late = Task { await core.lendBackup() }
-        await Task.yield()
+        let begun = Mutex(false)
+        let held = Mutex(true)
+        async let late = core.lend(as: "late.bin") { _, _ in
+            begun.withLock { $0 = true }
+            while held.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+        }
+        _ = try? await until("it has begun") { begun.withLock { $0 } ? true : nil }
         core.leave(.backup)
         core.go(.backup)
-        #expect(await late.value == nil)
+        held.withLock { $0 = false }
+        #expect(await late == nil)
         let lent = try #require(await core.lendBackup())
         #expect(lent.lastPathComponent.hasPrefix("backup-20") && lent.pathExtension == "bin")
         let kept = two.folder.appending(path: "kept.bin")
@@ -607,7 +860,12 @@ struct CoreTests {
         #expect(await other.create(password, words: theirs, copy: gift) != nil)
         #expect(!other.exists)
         #expect(await other.create("another long password", words: twentyFour, copy: gift) == nil)
-        #expect(other.notice == said("restored"))
+        // Not while it is out of sight, but after that.
+        other.cover()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(other.notice == nil)
+        other.comeBack()
+        #expect(try await until("it is told") { other.notice } == said("restored"))
         let chat = try await until("the chats are there") { other.talks?.first { $0.name == "Alice" }?.id }
         let letters = await other.ask { try $0.messages(chat: chat, limit: 10) } ?? []
         #expect(letters.contains { if case .text(let text, _, _, _) = $0.content { text.text == "Worth keeping" } else { false } })
@@ -854,7 +1112,7 @@ struct RowTests {
     func letter(_ seq: Int64, at minutes: Int64, mine: Bool = false, lasts: Int32 = 0, _ content: Content = .joined) -> Letter {
         Letter(
             seq: seq, timeMs: minutes * 60_000, outgoing: mine, fate: mine ? .sent : .received, content: content, from: nil, people: 0, missed: 0,
-            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil, turned: .no)
+            lasts: lasts, dueMs: nil, reactions: [], ticks: [], answers: false, quote: nil, percent: nil, held: false, once: false, spent: false, tale: nil, turned: .no, views: nil, open: true)
     }
 
     private func said(_ text: String) -> Content { .text(words: Words(text: text, marks: []), links: [], veiled: text, short: nil) }
@@ -898,6 +1156,11 @@ struct RowTests {
     }
 
     @Test func looksAreGivenAndTaken() {
+        // What has been typed while the letter was on its way stays, with its look.
+        let typed = Words(text: "Не 🙂 сегодня, а завтра", marks: [Mark(0..<2, Look.bold.bit), Mark(17..<23, Look.italic.bit)])
+        #expect(typed.after(Words(text: "Не 🙂 сегодня", marks: [])) == Words(text: ", а завтра", marks: [Mark(4..<10, Look.italic.bit)]))
+        #expect(typed.after(typed) == Words(text: "", marks: []) && typed.after(Words(text: "Да", marks: [])) == typed)
+        #expect("«\u{A0}a\u{A0}» — “b”…".straight == "\"a\" -- \"b\"...")
         let plain = Words(text: "Не 🙂 сегодня", marks: [])
         let word = NSRange(location: 6, length: 7)
         let bold = plain.switched(.bold, in: word)

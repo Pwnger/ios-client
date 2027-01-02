@@ -70,4 +70,4 @@ Report a vulnerability in private: [SECURITY.md](https://github.com/Pwnger/core/
 
 ## Licence
 
-[GNU AGPL 3.0](LICENSE). The font [Unbounded](https://github.com/w3f/unbounded) is under SIL OFL 1.1, `lyrebird` of the Tor Project, which disguises bridges, under BSD and partly GPL 3; the texts are in [licenses](licenses).
+[GNU AGPL 3.0](LICENSE). The font [Unbounded](https://github.com/w3f/unbounded) is under SIL OFL 1.1, `lyrebird` of the Tor Project, which disguises bridges, under BSD; the texts are in [licenses](licenses).

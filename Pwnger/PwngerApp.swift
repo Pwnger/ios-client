@@ -164,10 +164,10 @@ struct Curtain: View {
                         } else if core.taken {
                             Text(said("screen_taken")).font(.headline).multilineTextAlignment(.center)
                         } else if core.hidden {
-                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, action: unlatch) }
+                            if core.latched { Main(said("latch_go", knownBy ?? "Face ID"), busy: busy && !typing, enabled: core.checking == 0 && !core.entering, action: unlatch) }
                             if core.latched, !typing { Quiet(said("by_password")) { typing = true } } else {
                                 Secret(said("password"), $password, $at, done: open)
-                                Main(said("unlock"), busy: busy, enabled: !password.isEmpty, action: open)
+                                Main(said("unlock"), busy: busy, enabled: !password.isEmpty && core.session != nil, action: open)
                             }
                             if !trouble.isEmpty { Wrong(trouble) }
                         }
@@ -188,8 +188,10 @@ struct Curtain: View {
         .animation(core.closed ? nil : .glide, value: core.closed)
         // The dialog of the system covers us too, and what came of it has to be seen.
         .onChange(of: core.covered) { if core.covered { (password, trouble) = ("", "") } }
+        // An answer may come after the cover and before the program is away.
+        .onChange(of: core.departures) { (password, trouble) = ("", "") }
         .onChange(of: core.hidden) { typing = false }
-        .background { if core.hidden { Color.clear.opensByItself(unlatch) } }
+        .background { if core.hidden { Color.clear.opensByItself(over: true, unlatch) } }
         .onChange(of: captured, initial: true) { core.captured = captured }
         // A field under the curtain would still take what is typed.
         .onChange(of: core.taken) { if core.taken { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
@@ -205,12 +207,17 @@ struct Curtain: View {
     }
 
     private func open() {
-        guard !busy, !password.isEmpty else { return }
+        // While other chats open in place of these there is nobody to ask.
+        guard !busy, !password.isEmpty, core.session != nil else { return }
         busy = true
         Task {
-            trouble = await core.uncover(password) ?? ""
-            if trouble.isEmpty { password = "" }
+            let before = core.departures
+            let wrong = await core.uncover(password)
             busy = false
+            // Left and back again meanwhile, they may be typing already.
+            guard before == core.departures else { return }
+            trouble = wrong ?? ""
+            if wrong == nil { password = "" }
         }
     }
 }
@@ -221,10 +228,11 @@ struct Root: View {
     var body: some View {
         ZStack {
             Ink.ground.ignoresSafeArea()
-            if core.session == nil {
-                StartPage().transition(.opacity.combined(with: .scale(scale: 1.04)))
-            } else {
+            if core.session != nil {
                 Inside().transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if !core.hidden {
+                // Under the curtain one database only takes the place of another: this page would tell it as the curtain lifts.
+                StartPage().transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
         }
         .animation(.glide, value: core.session == nil)

@@ -230,6 +230,7 @@ final class Screens: XCTestCase {
         try part("about", chat: false) { try about() }
         try part("stories", chat: false) { try stories(of: friendly) }
         try part("pages", chat: false) { try pages() }
+        try part("channels", chat: false) { try channels() }
         try part("file", chat: false) { try file(from: friendly) }
         try part("share", chat: false) { try share(with: friendly) }
     }
@@ -332,6 +333,51 @@ final class Screens: XCTestCase {
         try tap("invite")
         RunLoop.current.run(until: .now + 1)
         shot("20-invite")
+        back()
+    }
+
+    /// A channel of our own, and one that we read.
+    private func channels() throws {
+        try again()
+        let russian = tongue == "ru"
+        try see(app.buttons["add"]).tap()
+        try tap("new_channel")
+        try type(russian ? "Дачные вести" : "Village news", into: app.textFields[said("title")])
+        app.swipeDown()
+        try tap("create")
+        let react = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", said("channel_react"))).firstMatch
+        try scroll(to: react).switches.firstMatch.tap()
+        RunLoop.current.run(until: .now + 1)
+        shot("79-channel")
+        back()
+        try type(russian ? "Воду дадут в шесть" : "Water is back at six", into: named("entry"))
+        try see(app.buttons["send"]).tap()
+        try see(button(russian ? "Воду дадут" : "Water is back"))
+        RunLoop.current.run(until: .now + 1)
+        shot("80-own-channel")
+        back()
+
+        let feed = try friend.createChannel(name: russian ? "Погода" : "Weather")
+        try friend.sendText(chat: feed, to: nil, words: Words(text: russian ? "Завтра снег" : "Snow tomorrow", marks: []))
+        try friend.setChannelReactions(channel: feed, on: true)
+        let link = try XCTUnwrap(friend.channels().first { $0.id == feed }?.link)
+        XCUIDevice.shared.system.open(URL(string: link)!)
+        try tap("accept")
+        let post = try see(button(russian ? "Завтра снег" : "Snow tomorrow"))
+        _ = try until("we are counted") { try friend.messages(chat: feed, limit: 1).last?.views == 1 ? true : nil }
+        try friend.pinLetter(chat: feed, seq: XCTUnwrap(friend.messages(chat: feed, limit: 1).last).seq, on: true)
+        RunLoop.current.run(until: .now + 2)
+        post.press(forDuration: 1)
+        let fire = try see(app.buttons["🔥"].firstMatch)
+        XCTAssertFalse(app.buttons[said("reply")].exists, "nobody can answer in a channel")
+        RunLoop.current.run(until: .now + 1)
+        shot("81-react")
+        fire.tap()
+        _ = try until("the owner hears of the reaction") {
+            try friend.messages(chat: feed, limit: 5).contains { $0.reactions.contains { $0.emoji == "🔥" && $0.count == 1 && !$0.mine } } ? true : nil
+        }
+        RunLoop.current.run(until: .now + 2)
+        shot("82-read-channel")
         back()
     }
 
@@ -442,7 +488,7 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("39-list-in-chat")
 
-        app.buttons["attach"].tap()
+        try attach()
         try tap("checklist")
         let food = ru ? ["Хлеб", "Сыр", "Яблоки"] : ["Bread", "Cheese", "Apples"]
         for n in food.indices {
@@ -566,7 +612,7 @@ final class Screens: XCTestCase {
         self.back()
 
         // It is the last one in the gallery now.
-        try see(app.buttons["attach"]).tap()
+        try attach()
         try tap("video")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'video' OR label BEGINSWITH[c] 'видео'"))
         try see(all.firstMatch)
@@ -596,7 +642,7 @@ final class Screens: XCTestCase {
     private func places(with chat: Int64) throws {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(
             coordinate: CLLocationCoordinate2D(latitude: 41.8902, longitude: 12.4922), altitude: 20, horizontalAccuracy: 12, verticalAccuracy: 5, timestamp: .now))
-        try see(app.buttons["attach"]).tap()
+        try attach()
         try tap("spot")
         try allow()
         let send = try see(named("send-spot"))
@@ -718,10 +764,9 @@ final class Screens: XCTestCase {
         RunLoop.current.run(until: .now + 1)
         shot("26-once")
         back()
-        try see(app.buttons["attach"])
 
         // The one that was saved a moment ago is the last one in the gallery.
-        app.buttons["attach"].tap()
+        try attach()
         try tap("gallery")
         let all = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'photo' OR label BEGINSWITH[c] 'фото'"))
         try see(all.firstMatch)
@@ -759,6 +804,17 @@ final class Screens: XCTestCase {
     private func button(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
 
     private func named(_ name: String) -> XCUIElement { app.descendants(matching: .any)[name].firstMatch }
+
+    /// The keyboard may still be on its way, and the button with it: a tap meant for it would come down on a key.
+    private func attach() throws {
+        let clip = try see(app.buttons["attach"])
+        var last = CGRect.null
+        for _ in 0..<20 where clip.frame != last {
+            last = clip.frame
+            RunLoop.current.run(until: .now + 0.5)
+        }
+        clip.tap()
+    }
 
     private func back() {
         let bar = app.navigationBars.firstMatch

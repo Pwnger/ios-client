@@ -48,6 +48,7 @@ struct Secret: View {
     let at: FocusState<Int?>.Binding
     let place: Int
     let done: (() -> Void)?
+    @Environment(Core.self) private var core
     @State private var shown = false
 
     init(_ label: String, _ text: Binding<String>, _ at: FocusState<Int?>.Binding, _ place: Int = 0, done: (() -> Void)? = nil) {
@@ -60,6 +61,10 @@ struct Secret: View {
                 if shown { TextField(label, text: $text) } else { SecureField(label, text: $text) }
             }
             .focused(at, equals: place)
+            // Shown, the field takes what the keyboard makes of quotes and dashes, and hidden it does not.
+            .onChange(of: text) { _, now in if now != now.straight { text = now.straight } }
+            // Whoever lifts the curtain finds nothing of what was typed before it.
+            .onChange(of: core.hidden) { if core.hidden { text = "" } }
             .textContentType(.oneTimeCode)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -143,6 +148,31 @@ extension View {
             Text(text)
         }
     }
+}
+
+/// A complaint is a letter in the person's own mail app: this one sends nothing itself.
+private struct Complaining: ViewModifier {
+    @Binding var asked: Bool
+    @Environment(Core.self) private var core
+
+    func body(content: Self.Content) -> some View {
+        let address = complaints()
+        content.alert(said("report"), isPresented: $asked) {
+            Button(said("report_write")) {
+                guard let letter = URL(string: "mailto:\(address)?subject=Pwnger") else { return }
+                // Not by `openURL`: in a chat that one asks about every link.
+                UIApplication.shared.open(letter) { done in if !done { core.say(address) } }
+            }
+            Button(said("copy")) { core.copy(address) }
+            Button(said("cancel"), role: .cancel) {}
+        } message: {
+            Text(said("report_about") + "\n\n" + address)
+        }
+    }
+}
+
+extension View {
+    func complaining(_ asked: Binding<Bool>) -> some View { modifier(Complaining(asked: asked)) }
 }
 
 private struct Above: ViewModifier {

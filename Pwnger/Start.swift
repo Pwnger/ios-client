@@ -34,6 +34,7 @@ struct StartPage: View {
         VStack(spacing: 0) {
             // The last quarter is the password and then the words.
             if first { Steps(done: core.me.step < Me.passwordStep ? Double(core.me.step) + 1 : 3.5, back: (core.me.step > 0 || core.exists) && !core.entering ? { back() } : nil) }
+            if now == .restore, core.exists { Backward { change(nil) }.disabled(core.entering).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).padding(.horizontal, 20) }
             ZStack {
                 if first, core.me.step < Me.passwordStep {
                     Welcome(me: $core.me) { change(.restore) }
@@ -55,6 +56,10 @@ struct StartPage: View {
         } message: {
             Text(said("start_over_about"))
         }
+        // Whoever comes here next must not find it typed. The words of an identity that is being made or restored stay.
+        .onChange(of: core.covered) { if core.covered { forget() } }
+        // An answer may come after the cover and before the program is away.
+        .onChange(of: core.departures) { forget() }
         .sure(said("delete_all_title"), said("delete_all_about"), said("delete_for_good"), $erasing, then: erase)
     }
 
@@ -94,6 +99,7 @@ struct StartPage: View {
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
                     .boxed()
+                    .disabled(core.entering)
                 HStack {
                     Button(said(copy == nil ? "choose_copy" : "copy_chosen"), systemImage: copy == nil ? "square.and.arrow.down" : "checkmark") { choosing = true }
                         .contentTransition(.symbolEffect(.replace)).buttonStyle(.glass).controlSize(.large)
@@ -103,14 +109,15 @@ struct StartPage: View {
                 .animation(.leap, value: copy == nil)
                 .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { if let file = try? $0.get() { copy = Gift(file) } }
             }
-            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil)
-            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit) }
+            // What is being made has its password already: another one typed now would be lost.
+            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil).disabled(core.entering && now != .unlock)
+            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit).disabled(core.entering) }
             if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
             Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
             if now == .unlock, core.latched {
                 Button(said("latch_go", knownBy ?? "Face ID"), systemImage: knownBy == "Touch ID" ? "touchid" : "faceid", action: unlatch)
-                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking)
-                    .opensByItself(unlatch)
+                    .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking || core.checking > 0)
+                    .opensByItself(over: false, unlatch)
             }
             if now == .restore {
                 Text(said("agree_restoring")).font(.footnote).foregroundStyle(Ink.faint).multilineTextAlignment(.center)
@@ -156,16 +163,33 @@ struct StartPage: View {
         core.me.step -= 1
     }
 
+    private func forget() {
+        if now == .unlock { (password, trouble) = ("", "") }
+    }
+
     private func submit() {
         guard !core.entering else { return }
         trouble = now == .unlock ? "" : problem(password, again).map { said($0) } ?? ""
-        Task {
+        // At once: the keyboard and the button may both ask for it, and only the first one is to be heard.
+        Task.immediate {
             if trouble.isEmpty {
-                trouble = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy)) ?? ""
+                let before = core.departures
+                let wrong = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy))
+                // Left meanwhile: a mistake is not told to whoever is there now, and they may be typing already.
+                if now == .unlock, core.session == nil, core.departures != before { return }
+                trouble = wrong ?? ""
                 if trouble.isEmpty { return change(nil) }
             }
             shake += 1
         }
+    }
+}
+
+private struct Backward: View {
+    let go: () -> Void
+
+    var body: some View {
+        Button(said("back"), systemImage: "chevron.backward", action: go).labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
     }
 }
 
@@ -176,13 +200,7 @@ struct Steps: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let back {
-                Button(said("back"), systemImage: "chevron.backward", action: back)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .transition(.scale.combined(with: .opacity))
-            }
+            if let back { Backward(go: back).transition(.scale.combined(with: .opacity)) }
             Capsule().fill(Ink.primarySoft).frame(height: 8).overlay(alignment: .leading) {
                 GeometryReader { room in Capsule().fill(Ink.primary).frame(width: room.size.width * done / 4) }
             }

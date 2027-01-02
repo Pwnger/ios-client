@@ -119,6 +119,8 @@ final class Player: NSObject {
 
     /// Fetches the sound itself: `stop` then also gives up the reading from the database.
     func play(_ blob: Int64, letter: Int64? = nil, at part: Double = 0, _ load: @escaping @MainActor () async -> Data?) {
+        // It would take the microphone away.
+        if core.studio.take != nil { return core.studio.rest() }
         others()
         stop()
         (playing, self.letter, ended) = (blob, letter, false)
@@ -144,8 +146,9 @@ final class Player: NSObject {
 
     func stop() {
         work?.cancel()
-        ended = false
+        // Whoever waits for the end must still see it: the headphones may go right after it.
         guard playing != nil else { return }
+        ended = false
         sound?.stop()
         (sound, playing, letter) = (nil, nil, nil)
         Self.quiet()
@@ -341,7 +344,7 @@ struct Recording: View {
                 Text(take.locked ? "" : said("lift_to_lock")).font(.subheadline).foregroundStyle(Ink.faint).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
             }
             if take.locked {
-                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { core.studio.mark(take, once: $0) } }
+                if mayVanish { OnceMark(on: take.once, about: take.film == nil ? "once_voice_about" : "once_about") { core.studio.mark(take, once: $0) }.disabled(!take.on) }
                 Button(said("stop"), systemImage: "stop.fill", action: stop).labelStyle(.iconOnly).font(.title3).foregroundStyle(Ink.error).frame(width: 40, height: 48).transition(.scale.combined(with: .opacity))
             }
         }

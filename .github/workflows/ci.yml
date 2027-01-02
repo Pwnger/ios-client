@@ -32,7 +32,7 @@ jobs:
           workspaces: core
           cache-on-failure: true
       - run: python3 tools/words.py && tools/texts.sh --check
-      - run: cd disguise && go vet ./... && go test ./...
+      - run: cd disguise && go vet ./... && go test ./... && ./ours.sh && go test -modfile=../build/disguise.mod .
       - run: tools/core.sh iphonesimulator
       - name: Test
         run: xcodebuild test -quiet $SCHEME -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -resultBundlePath build/test.xcresult

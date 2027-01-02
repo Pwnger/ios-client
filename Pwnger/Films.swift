@@ -340,7 +340,7 @@ struct Premiere: View {
 extension Core {
     /// The film goes to the gallery of the phone, where it is encrypted no more.
     func save(film blob: Int64) async {
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: logins, aloud: false) }
         guard let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
         defer { Self.takeBack(file) }
         do {
@@ -523,25 +523,31 @@ struct Choosing: ViewModifier {
                 }
                 (busy, picked) = (false, nil)
             }
-            // Taken over at once, and only once: the page comes back from under others.
-            .onChange(of: core.handed?.id, initial: true) {
-                guard let now = core.handed, now.chat == chat else { return }
-                core.handed = nil
+            // Only once, and as soon as nothing else lies over the chat: while one page is flying in, the system shows no other.
+            .task(id: awaited) {
+                guard awaited.id != nil, awaited.free, case .chat(chat, _)? = core.pages.last else { return }
+                // Anything that begins meanwhile breaks it off.
+                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, awaited.free, let now = core.handed.first(where: { $0.chat == chat }) else { return }
                 switch now.what {
-                case .film(let film): clip = film
+                case .film(let film): (clip, core.handed) = (film, core.handed.filter { $0.id != now.id })
                 case .photo(let file):
-                    Task {
-                        await take { opened(file) }
-                        Core.takeBack(file)
-                    }
-                case .file: break
+                    let image = await Task.detached { Opened(image: opened(file)) }.value.image
+                    // It keeps its place until it is open: something else may have begun meanwhile.
+                    guard !Task.isCancelled, awaited.free, core.handed.contains(where: { $0.id == now.id }) else { return }
+                    core.handed.removeAll { $0.id == now.id }
+                    Core.takeBack(file)
+                    if let image { chosen = Chosen(image: image) } else { core.say(said("damaged")) }
+                case .file, .set: break
                 }
             }
             // While one page is leaving, the system shows no other.
             .fullScreenCover(isPresented: $looking, onDismiss: {
                 guard let raw = shot else { return }
-                shot = nil
-                Task { await take { opened(raw) } }
+                (shot, busy) = (nil, true)
+                Task {
+                    await take { opened(raw) }
+                    busy = false
+                }
             }) {
                 Camera { raw in (shot, looking) = (raw, false) }.ignoresSafeArea()
             }
@@ -551,9 +557,23 @@ struct Choosing: ViewModifier {
             .onChange(of: choosing || looking || chosen != nil || wrapped != nil || clip != nil) { _, now in over.wrappedValue = now }
     }
 
+    /// What a photo or a film from another program waits for.
+    private struct Awaited: Equatable {
+        let id: UUID?
+        let page: Page?
+        let free: Bool
+    }
+
+    private var awaited: Awaited {
+        // A circle that waits here or is being filmed is in the same player: first the person decides about it.
+        let circle = !core.studio.knows(chat) || core.studio.take != nil || core.studio.reviews[chat]?.circle == true
+        let mine = busy || choosing || looking || picked != nil || chosen != nil || wrapped != nil || clip != nil || over.wrappedValue
+        return Awaited(id: core.handed.first { $0.chat == chat }?.id, page: core.pages.last, free: !circle && !mine && !core.closed && core.above == 0 && core.lacks == nil)
+    }
+
     /// The first time the system asks whether we may.
     private func look() {
-        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
+        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { await core.sayOnReturn(said("no_camera"), since: core.logins, aloud: false) } }
     }
 
     private func show(_ item: PhotosPickerItem) async {

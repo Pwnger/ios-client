@@ -7,7 +7,6 @@ import "C"
 
 import (
 	"context"
-	"errors"
 	"io"
 	golog "log"
 	"net"
@@ -50,7 +49,6 @@ func open(names []string) (int64, []string) {
 	})
 	on, end := context.WithCancel(context.Background())
 	var at []string
-	var all []net.Listener
 	for _, name := range names {
 		t := transports.Get(name)
 		if t == nil {
@@ -66,19 +64,13 @@ func open(names []string) (int64, []string) {
 		if err != nil {
 			continue
 		}
-		all = append(all, door)
-		go accept(on, f, door)
+		go serve(on, f, door)
 		at = append(at, name+" "+door.Addr().String())
 	}
 	lock.Lock()
 	defer lock.Unlock()
 	last++
-	doors[last] = func() {
-		end()
-		for _, door := range all {
-			_ = door.Close()
-		}
-	}
+	doors[last] = end
 	return last, at
 }
 
@@ -91,19 +83,44 @@ func shut(number int64) {
 	delete(doors, number)
 }
 
+// serve keeps one door open until the end. The phone may take it away from a program that sleeps: then it is opened anew, at the
+// same place.
+func serve(on context.Context, f base.ClientFactory, door net.Listener) {
+	at := door.Addr().String()
+	for {
+		accept(on, f, door)
+		for next := net.Listener(nil); next == nil; door = next {
+			// Too many files may be open: not as fast as the processor can.
+			time.Sleep(time.Second)
+			if on.Err() != nil {
+				return
+			}
+			next, _ = net.Listen("tcp", at)
+		}
+	}
+}
+
 func accept(on context.Context, f base.ClientFactory, door net.Listener) {
+	defer context.AfterFunc(on, func() { _ = door.Close() })()
+	defer door.Close()
 	for {
 		conn, err := door.Accept()
-		if errors.Is(err, net.ErrClosed) {
-			return
-		}
 		if err != nil {
-			// Too many files are open, or the phone has slept and taken the door away: not as fast as the processor can.
-			time.Sleep(time.Second)
-			continue
+			return
 		}
 		go carry(on, f, conn)
 	}
+}
+
+// dialled stops waiting for the end once it is closed: one exchange may dial many times.
+type dialled struct {
+	net.Conn
+	forget func() bool
+}
+
+func (d dialled) Close() error {
+	d.forget()
+	return d.Conn.Close()
 }
 
 func carry(on context.Context, f base.ClientFactory, near net.Conn) {
@@ -114,10 +131,10 @@ func carry(on context.Context, f base.ClientFactory, near net.Conn) {
 	// A bridge may be silent for minutes, and a closed door must not go on asking it.
 	dial := func(network, address string) (net.Conn, error) {
 		conn, err := new(net.Dialer).DialContext(on, network, address)
-		if err == nil {
-			context.AfterFunc(on, func() { _ = conn.Close() })
+		if err != nil {
+			return nil, err
 		}
-		return conn, err
+		return dialled{conn, context.AfterFunc(on, func() { _ = conn.Close() })}, nil
 	}
 	asked, err := socks5.Handshake(near)
 	if err != nil {

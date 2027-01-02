@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net"
 	"strings"
@@ -92,5 +93,42 @@ func TestASilentBridgeIsLeftWithTheDoor(t *testing.T) {
 	}
 	if err := <-over; err == nil {
 		t.Fatal("a silent bridge has answered")
+	}
+}
+
+// The phone has taken the door away while the program slept: it is open again at the same place, until it is closed.
+func TestADoorThatIsTakenAwayOpensAgain(t *testing.T) {
+	door, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on, end := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() {
+		serve(on, nil, door)
+		close(over)
+	}()
+	_ = door.Close()
+	at := door.Addr().String()
+	for try := 0; ; try++ {
+		if conn, err := net.Dial("tcp", at); err == nil {
+			// Nothing is said through it: it is only there.
+			_ = conn.Close()
+			break
+		}
+		if try > 50 {
+			t.Fatal("it stays closed")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	end()
+	select {
+	case <-over:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it is still being kept")
+	}
+	if conn, err := net.Dial("tcp", at); err == nil {
+		_ = conn.Close()
+		t.Fatal("the door is still open")
 	}
 }

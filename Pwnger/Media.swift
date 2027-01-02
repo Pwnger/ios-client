@@ -154,24 +154,31 @@ struct Seek: View {
     @State private var found: [Int64]?
     @State private var chosen: Int64?
     @FocusState private var here: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let all = found ?? []
         let place = all.firstIndex { $0 == chosen } ?? 0
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Ink.faint).accessibilityHidden(true)
-            TextField(said("search"), text: $words).focused($here).autocorrectionDisabled().submitLabel(.search)
-            if found != nil {
-                Text(all.isEmpty ? said("not_found") : "\(place + 1)/\(all.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.faint).fixedSize().contentTransition(.numericText())
-                Button(said("older"), systemImage: "chevron.up") { choose(all[place + 1]) }.disabled(place + 1 >= all.count)
-                Button(said("newer"), systemImage: "chevron.down") { choose(all[place - 1]) }.disabled(place == 0)
+        let count = Text(all.isEmpty ? said("not_found") : "\(place + 1)/\(all.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.faint).contentTransition(.numericText())
+        // Large letters leave no room for it beside the field, and the words are long in some languages.
+        let below = all.isEmpty || type.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Ink.faint).accessibilityHidden(true)
+                TextField(said("search"), text: $words).focused($here).autocorrectionDisabled().submitLabel(.search)
+                if !all.isEmpty {
+                    if !below { count.fixedSize() }
+                    Button(said("older"), systemImage: "chevron.up") { choose(all[place + 1]) }.disabled(chosen == nil || place + 1 >= all.count)
+                    Button(said("newer"), systemImage: "chevron.down") { choose(all[place - 1]) }.disabled(chosen == nil || place == 0)
+                }
+                Button(said("close"), systemImage: "xmark", action: close)
             }
-            Button(said("close"), systemImage: "xmark", action: close)
+            .frame(minHeight: 48)
+            if found != nil, below { count.padding(.bottom, 12) }
         }
         .labelStyle(.iconOnly)
         .padding(.horizontal, 16)
-        .frame(minHeight: 48)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
         .padding(.horizontal, 12)
         .animation(.glide, value: found)
         .onAppear { here = true }
@@ -184,7 +191,7 @@ struct Seek: View {
             await core.watch(chat) { [words, chat] in try $0.search(words: words, chat: chat).map(\.letter.seq) } then: { now in
                 if let first = now.first, chosen.map({ !now.contains($0) }) ?? true { choose(first) }
                 found = now
-                try? await Task.sleep(for: .seconds(1))
+                await core.rest { if case .chat(chat, _) = core.pages.last { true } else { false } }
             }
         }
     }

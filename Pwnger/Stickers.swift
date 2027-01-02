@@ -259,7 +259,7 @@ struct Shelf: View {
         .scrollPosition($place, anchor: .top)
         .safeAreaBar(edge: .bottom) { below }
         .task(id: core.sets) { if let now = await core.ask({ try $0.stickerSets() }) { withAnimation(.glide) { sets = now } } }
-        .lies(above: opened != nil || adding)
+        .lies(above: opened != nil || adding || removing != nil)
         .sheet(item: $opened) { PackPage(place: $0.place) }
         .fileImporter(isPresented: $adding, allowedContentTypes: [.data]) { if let file = try? $0.get() { opened = Shown(place: .file(file)) } }
         .sure(said("sticker_remove_sure"), said("pack_remove_about"), said("remove"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {
@@ -351,6 +351,7 @@ struct PackPage: View {
     @State private var busy = false
     @State private var leaving = false
     @State private var passing = false
+    @State private var sending = false
     @State private var lent: URL?
     /// The copy that is being made for the system.
     @State private var lending: Task<Void, Never>?
@@ -366,6 +367,11 @@ struct PackPage: View {
             .modifier(Saving(file: $lent))
         }
         .task { await load() }
+        .task {
+            // With its letter goes what was in it. What has been kept is a copy of its own.
+            guard case .letter(let chat, let seq) = place else { return }
+            await core.watch(chat) { try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { dismiss() } }
+        }
         .onDisappear { lending?.cancel() }
         .task(id: Key(full: pack?.full(), sets: core.sets)) {
             guard let full = pack?.full(), let sets = await core.ask({ try $0.stickerSets() }) else { return }
@@ -400,7 +406,7 @@ struct PackPage: View {
             .bare()
         }
         Section {
-            Button(said("pack_send"), systemImage: "paperplane") { passing = true }
+            Button(said("pack_send"), systemImage: "paperplane") { passing = true }.disabled(sending)
             Button(said("to_phone"), systemImage: "square.and.arrow.down") {
                 // A second one would leave the copy of the first behind.
                 guard lending == nil else { return }
@@ -423,10 +429,14 @@ struct PackPage: View {
         }
         .sheet(isPresented: $passing) {
             Chooser { chat in
-                Task {
+                guard !sending else { return }
+                sending = true
+                Task { [before = core.concealed] in
+                    defer { sending = false }
                     guard await core.ask({ try $0.sendSet(chat: chat, to: nil, pack: pack) }) != nil else { return }
                     dismiss()
-                    core.visit(chat)
+                    // It may be hidden again by now.
+                    if core.concealed == before { core.visit(chat) }
                 }
             }
         }
@@ -443,31 +453,15 @@ struct PackPage: View {
         let (found, trouble): (StickerPack?, String) = switch place {
         case .kept(let id): (await core.ask { try $0.keptSet(id: id) }, "")
         case .letter(let chat, let seq): (await core.ask { try $0.setIn(chat: chat, seq: seq) }, "")
-        case .file(let file): await Task.detached { Self.read(file) }.value
+        case .file(let file): await Task.detached { StickerPack.read(Gift(file)) }.value
         }
         // Said already, and there is nothing to show.
         guard let found else {
             if trouble.isEmpty { dismiss() } else { wrong = trouble }
             return
         }
-        // A set is not shown in part: with one sticker damaged there is nothing to add or to give away.
-        let bad = await Task.detached { () -> String in
-            do { try found.check() } catch Trouble.Said(let message) { return message } catch { return "!" }
-            return ""
-        }.value
-        if bad.isEmpty { pack = found } else { wrong = bad == "!" ? said("damaged") : bad }
-    }
-
-    nonisolated private static func read(_ file: URL) -> (StickerPack?, String) {
-        var raw: Data?
-        try? Gift(file).read { now in
-            let from = try FileHandle(forReadingFrom: now)
-            defer { try? from.close() }
-            // One byte too many is enough to refuse it.
-            raw = try from.read(upToCount: Int(heaviestPack()) + 1)
-        }
-        guard let raw else { return (nil, said("file_failed")) }
-        do { return (try openPack(name: file.lastPathComponent, file: raw), "") } catch Trouble.Said(let message) { return (nil, message) } catch { return (nil, said("damaged")) }
+        let bad = await found.wrong()
+        if bad.isEmpty { pack = found } else { wrong = bad }
     }
 }
 
@@ -495,11 +489,15 @@ struct Chooser: View {
     let choose: (Int64) -> Void
     @Environment(Core.self) private var core
     @Environment(\.dismiss) private var dismiss
+    /// The second tap on a page that is leaving.
+    @State private var chosen = false
 
     var body: some View {
         NavigationStack {
             List((core.talks ?? []).filter(\.ready)) { talk in
                 Button {
+                    guard !chosen else { return }
+                    chosen = true
                     dismiss()
                     choose(talk.id)
                 } label: {

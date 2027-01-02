@@ -1,6 +1,6 @@
 # Privacy policy
 
-1 January 2027. Test build.
+2 January 2027. Test build.
 
 ## In short
 
@@ -28,7 +28,7 @@ In a group everything you write there goes to every member, even if you do not k
 
 Somebody you know only through a group is not sent the name and photo from your profile, your line about yourself or your stories until you write to them yourself or compare the code with them. They also get a story if you mark them among its viewers yourself.
 
-A channel is read by everyone who has the link, and they can pass it on. A reader sees when the owner of the channel is online. The owner sees that somebody came, when and how much they took, but not who it was. Whoever knows both the address of the channel and that of its owner may in time see whose channel it is.
+A channel is read by everyone who has the link, and they can pass it on. A reader sees when the owner of the channel is online. The owner sees that somebody came, when and how much they took, but not who it was. Your program also tells the channel, without a name, that one more person has seen a post, and which reaction you have put on it: the owner and the readers see the numbers, never who it was. In a channel with very few readers the owner may guess. Whoever knows both the address of the channel and that of its owner may in time see whose channel it is.
 
 What a person has already got cannot be taken back. They can save it, take a picture of the screen or pass it on. Disappearing messages and view once do not protect against that. A contact you have deleted may still see that you are online for about a week. If a group or an invitation into one connects you, they may see it all the time that lasts and for about 180 days after, in rare cases longer. The same is true of somebody known only through a group.
 
@@ -62,4 +62,6 @@ It describes how the app is built. Nobody can promise complete secrecy: data may
 
 ## Changes and questions
 
-The app is published by the Pwnger project: https://github.com/Pwnger. Every client carries the policy it was made with, and the current one is at https://github.com/Pwnger/core/blob/main/PRIVACY.md. Ask questions in the issues of the project, but write nothing private there: everyone can read them.
+The app is published by PWN-ALL AUDITING, REVIEWING &TESTING CYBER RISKS CO. L.L.C: https://pwn-all.com/company-details.html. That page also says how to reach its data protection officer. Every client carries the policy it was made with, and the current one is at https://github.com/Pwnger/core/blob/main/PRIVACY.md. Questions about the program can be asked in the issues of the project, https://github.com/Pwnger, but write nothing private there: everyone can read them.
+
+Complaints about a person, a group or a channel, reports of abuse and questions of security are taken at abuse-pwnger@pwn-all.com.

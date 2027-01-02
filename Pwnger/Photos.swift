@@ -331,7 +331,7 @@ extension Core {
     /// The photo goes to the gallery of the phone, where it is encrypted no more.
     func save(photo blob: Int64) async {
         guard let file = await ask({ try $0.file(blob: blob) }) else { return }
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return say(said("no_gallery")) }
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: logins, aloud: false) }
         do {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: nil) }
             say(said("saved_open"))

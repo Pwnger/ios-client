@@ -39,6 +39,60 @@
             "state" : "translated",
             "value" : "用于在没有互联网连接时与附近的人互发消息"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour échanger des messages avec des personnes à proximité quand vous n’avez pas de connexion Internet"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para trocar mensagens com pessoas por perto quando você estiver sem internet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб обмінюватися повідомленнями з людьми поблизу, коли немає інтернету"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abyste si mohli vyměňovat zprávy s lidmi v okolí, když nemáte připojení k internetu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit du Nachrichten mit Menschen in deiner Nähe austauschen kannst, wenn du kein Internet hast"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để trao đổi tin nhắn với những người ở gần khi không có kết nối Internet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネット接続がないときに、近くの人とメッセージをやり取りするために使用します。"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ili kubadilishana ujumbe na watu walio karibu wakati hakuna intaneti"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per scambiare messaggi con le persone nelle vicinanze quando non hai una connessione a Internet"
+          }
         }
       }
     },
@@ -79,6 +133,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于扫描联系人的二维码，以及为聊天和限时动态拍摄照片、录制圆形视频"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour scanner le code d’un contact, prendre des photos et enregistrer des messages vidéo pour vos discussions et vos stories"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para ler o código de um contato, tirar fotos e gravar mensagens de vídeo para suas conversas e seus stories"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб сканувати коди контактів, робити фото й записувати відеоповідомлення для ваших чатів та історій"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abyste mohli načíst kód kontaktu, pořizovat fotky a nahrávat videozprávy pro své chaty a příběhy"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit du den Code eines Kontakts scannen sowie Fotos und Videonachrichten für deine Chats und Storys aufnehmen kannst"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để quét mã của một liên hệ, chụp ảnh và quay tin nhắn video cho các cuộc trò chuyện và tin của bạn"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連絡先のコードを読み取ったり、チャットやストーリー用に写真を撮ったり、ビデオメッセージを録画したりするために使用します。"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ili kusoma msimbo wa mwasiliani, kupiga picha na kurekodi ujumbe wa video kwa ajili ya magumzo na stori zako"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per scansionare il codice di un contatto, scattare foto e registrare videomessaggi per le tue chat e le tue storie"
           }
         }
       }
@@ -121,6 +229,60 @@
             "state" : "translated",
             "value" : "让你无需输入密码即可查看消息"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour ouvrir vos messages sans saisir votre mot de passe"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para abrir suas mensagens sem digitar a senha"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб відкривати свої повідомлення, не вводячи пароль"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abyste mohli otevírat své zprávy bez zadávání hesla"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit du deine Nachrichten öffnen kannst, ohne dein Passwort einzugeben"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để mở tin nhắn của bạn mà không cần nhập mật khẩu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを入力せずにメッセージを開くために使用します。"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ili kufungua ujumbe wako bila kuandika nenosiri"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per aprire i tuoi messaggi senza digitare la password"
+          }
         }
       }
     },
@@ -161,6 +323,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于在你选择分享位置时，将你的位置发送到聊天中"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour envoyer votre localisation dans une discussion quand vous le demandez"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para enviar sua localização em uma conversa quando você pedir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб надіслати ваше місцеположення в чат, коли ви про це попросите"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aby aplikace mohla odeslat vaši polohu do chatu, když o to požádáte"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit die App deinen Standort in einen Chat senden kann, wenn du sie darum bittest"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để gửi vị trí của bạn vào một cuộc trò chuyện khi bạn yêu cầu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたの指示に応じて、位置情報をチャットに送信するために使用します。"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ili kutuma mahali ulipo kwenye gumzo unapoomba hivyo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per inviare la tua posizione in una chat quando lo chiedi"
           }
         }
       }
@@ -203,6 +419,60 @@
             "state" : "translated",
             "value" : "用于录制语音消息和圆形视频中的声音"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour enregistrer des messages vocaux et le son des messages vidéo"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para gravar mensagens de voz e o áudio das mensagens de vídeo"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб записувати голосові повідомлення та звук відеоповідомлень"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abyste mohli nahrávat hlasové zprávy a zvuk videozpráv"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit du Sprachnachrichten und den Ton von Videonachrichten aufnehmen kannst"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để ghi âm tin nhắn thoại và thu tiếng cho tin nhắn video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボイスメッセージとビデオメッセージの音声を録音するために使用します。"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ili kurekodi ujumbe wa sauti na sauti ya ujumbe wa video"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per registrare messaggi vocali e l’audio dei videomessaggi"
+          }
         }
       }
     },
@@ -243,6 +513,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于将聊天中的照片和视频保存到你的相册"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour enregistrer les photos et vidéos de vos discussions dans votre photothèque"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para salvar fotos e vídeos das suas conversas na sua galeria"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб зберігати фото й відео з ваших чатів у галереї"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abyste si mohli ukládat fotky a videa z chatů do své galerie"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit du Fotos und Videos aus deinen Chats in deiner Fotomediathek speichern kannst"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để lưu ảnh và video từ các cuộc trò chuyện vào thư viện ảnh của bạn"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットの写真や動画を写真ライブラリに保存するために使用します。"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ili kuhifadhi picha na video kutoka kwenye magumzo yako katika matunzio yako"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per salvare le foto e i video delle tue chat nella tua galleria"
           }
         }
       }

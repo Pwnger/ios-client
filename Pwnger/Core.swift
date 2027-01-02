@@ -157,9 +157,10 @@ private final class Sight: Watched {
 /// What keeps the password of a database behind the face or the finger of its owner. There is one for each profile, by its name.
 struct Latch: Sendable {
     enum Found: Equatable, Sendable { case password(String), refused, lost, barred }
+    enum Kept: Sendable { case kept, refused, barred }
 
     var has: @Sendable (String) -> Bool = { _ in false }
-    var keep: @Sendable (String, String) async -> Bool = { _, _ in false }
+    var keep: @Sendable (String, String) async -> Kept = { _, _ in .barred }
     var read: @Sendable (String) async -> Found = { _ in .refused }
     var forget: @Sendable (String) -> Void = { _ in }
 }
@@ -188,6 +189,11 @@ final class Core {
             if pages.last != oldValue.last { visits += 1 }
             // Under another page it waits. Left for good, nothing of it stays open on the disk.
             if oldValue.contains(.share), !pages.contains(.share) { refuse() }
+            // The same with a photo or a film for a chat that has been left before it could be shown.
+            let stays = { (one: Handed) in self.pages.contains { if case .chat(one.chat, _) = $0 { true } else { false } } }
+            guard !handed.allSatisfy(stays) else { return }
+            handed.filter { !stays($0) }.forEach { Self.takeBack($0.what.file) }
+            handed = handed.filter(stays)
         }
     }
     /// A language that somebody has written in and that is not here, or the general package: the person is asked about it.
@@ -196,8 +202,13 @@ final class Core {
     var above = 0
     /// How many times another page has come to the top.
     @ObservationIgnored private(set) var visits = 0
+    /// How many databases have been opened. Whoever held the session itself would keep a closed one from being opened again.
+    @ObservationIgnored private(set) var logins = 0
     /// The database is being opened.
     private(set) var entering = false
+    @ObservationIgnored private var fading: Task<Void, Never>?
+    /// How many passwords are being looked at. What lies behind the face may go with one of them.
+    private(set) var checking = 0
     /// The messages are hidden until opened with the password.
     private(set) var hidden = false
     /// The program is not the one in front: nothing of it may get into the pictures of the system.
@@ -213,11 +224,13 @@ final class Core {
     var fresh: String?
     /// A link opened in another app.
     var arrived: String?
-    /// Files of another program that wait for a chat, and what is on its way to one.
+    /// Files of another program that wait for a chat, and what is on its way to one: the first is looked at first.
     var offered: [URL] = []
+    /// How many times the screen had been left when they came.
+    @ObservationIgnored private var offeredIn = 0
     /// When one of them could not be taken over.
     @ObservationIgnored private var broken: ContinuousClock.Instant?
-    var handed: Handed?
+    var handed: [Handed] = []
     /// Our own link that was copied last: we do not offer people their own invitation.
     @ObservationIgnored var copied: String?
     /// The state of the clipboard after we have put something there.
@@ -307,9 +320,9 @@ final class Core {
         } catch {
             return said("internal")
         }
+        let box = Opening()
         let wrong = await enter { [place] in
             if let words, let copy {
-                let box = Opening()
                 try copy.read { box.session = try Session.restore(path: place, password: password, words: words, from: $0.path(percentEncoded: false)) }
                 guard let new = box.session else { throw Unread() }
                 return (new, nil)
@@ -319,9 +332,9 @@ final class Core {
             do {
                 let fresh = try new.words(password: password)
                 // The identity is there by now, and the profile can be filled in later too.
-                try? new.setName(text: me.name)
-                try? new.setAbout(text: me.about)
-                if let photo = me.photo { try? new.setPhoto(file: photo) }
+                for write in [{ try new.setName(text: me.name) }, { try new.setAbout(text: me.about) }, { if let photo = me.photo { try new.setPhoto(file: photo) } }] {
+                    do { try write() } catch { box.trouble = error }
+                }
                 return (new, fresh)
             } catch {
                 new.lock()
@@ -331,12 +344,18 @@ final class Core {
         guard wrong == nil else { return wrong }
         // Behind it lies the password of a database that is gone. Not before: a mistake in the words leaves the old one where it was.
         unfasten()
-        if copy != nil { say(said("restored")) }
+        // Whoever has gone away meanwhile hears of it inside.
+        let news = copy != nil ? said("restored") : box.trouble.map(text(of:))
+        if let news { Task { [logins] in await sayOnReturn(news, since: logins, aloud: false) } }
         return nil
     }
 
     /// Written once on another thread and read after that has ended.
-    private final class Opening: @unchecked Sendable { var session: Session? }
+    private final class Opening: @unchecked Sendable {
+        var session: Session?
+        /// What of the profile could not be written.
+        var trouble: (any Error)?
+    }
 
     private func enter(_ work: @escaping @Sendable () throws -> Session) async -> String? {
         await enter { (try work(), nil) }
@@ -358,7 +377,7 @@ final class Core {
             start(new, left: before != departures)
             if old { if before == departures { unlatchSoon() } else { latched = latch.has(name) } }
             // The screen was left while the database was being opened: for how long, nobody has counted.
-            if before != departures, settings.askAfter >= 0 { hidden = true }
+            if before != departures, settings.askAfter >= 0 { hide() }
             return nil
         case .failure(let error):
             return text(of: error)
@@ -367,10 +386,18 @@ final class Core {
 
     /// The page with the password is still going away, and it must not show that the face opens nothing any more.
     private func unlatchSoon() {
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            latched = latch.has(name)
+        fading = Task {
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            unlatchNow()
         }
+    }
+
+    /// That page is out of sight: the next one must not ask for a face that opens nothing.
+    private func unlatchNow() {
+        guard let old = fading else { return }
+        old.cancel()
+        fading = nil
+        latched = latch.has(name)
     }
 
     /// Nothing of the account stays on this phone.
@@ -386,18 +413,20 @@ final class Core {
         if case .failure(let error) = done { say(text(of: error)) }
     }
 
-    /// Keeps the password behind the face or the finger. It has been checked. `false` — the phone does not give that.
-    func fasten(_ password: String) async -> Bool {
+    /// Keeps the password behind the face or the finger. It has been checked.
+    func fasten(_ password: String) async -> Latch.Kept {
         let (whose, now, before) = (name, session, departures)
+        // The former one goes first, and the curtain must not ask for it meanwhile.
+        latched = false
         let done = await latch.keep(whose, password)
         // Its dialog still covers us for a moment, and what is said then nobody hears.
         while covered, before == departures, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         // It takes a while, and the database may have been closed or erased meanwhile.
         guard let now, session === now else {
             latch.forget(whose)
-            return false
+            return .refused
         }
-        latched = done
+        latched = done == .kept
         return done
     }
 
@@ -406,9 +435,16 @@ final class Core {
         latched = false
     }
 
+    /// The system is asking for the face or the finger.
+    private(set) var asking = false
+
     /// Opens with the face or the finger. Returns what is wrong; nothing is if the person has refused.
     func unlatch() async -> String? {
+        // What lies behind the face may be going with one of them, and the chats with it. Or has gone: the next ones are opening.
+        guard checking == 0, !entering else { return nil }
         let before = departures
+        asking = true
+        defer { asking = false }
         switch await latch.read(name) {
         case .password(let password):
             // The screen was left meanwhile: whoever is there now has not been looked at.
@@ -434,6 +470,7 @@ final class Core {
     private func start(_ new: Session, left: Bool) {
         let ear = Ear()
         session = new
+        logins += 1
         exists = true
         missed = false
         settings.profile = profile
@@ -511,8 +548,9 @@ final class Core {
         case .success(let answer): return answer
         case .failure(let error):
             if case Trouble.Erased = error {
-                // What lies behind the face opened the old database.
+                // What lies behind the face opened the old database, and what was still to be told is of the old one.
                 unfasten()
+                logins += 1
                 lock()
             } else {
                 say(text(of: error))
@@ -525,23 +563,36 @@ final class Core {
     func tell(_ work: @escaping @Sendable (Session) throws -> Void) { Task { _ = await ask(work) } }
 
     /// What has become of a question with a password.
-    enum Answer: Equatable { case done, wrong(String), over }
+    enum Answer: Equatable {
+        case done, wrong(String), over
+        /// Done, but the database has been closed meanwhile.
+        case late
+    }
 
     /// The same with a password just typed. If it is that of duress, the app goes on with it as after a login, and whoever has
     /// asked has nothing more to do.
     func ask(_ password: String, _ work: @escaping @Sendable (Session, String) throws -> Void) async -> Answer {
         guard let s = session else { return .over }
+        let before = departures
+        checking += 1
         let done = await off(desk) { try work(s, password) }
-        guard session === s else { return .over }
+        checking -= 1
+        guard session === s else {
+            // What lies behind the face opened the old database.
+            if case .failure(Trouble.Erased) = done { unfasten(); logins += 1 }
+            return if case .success = done { .late } else { .over }
+        }
         guard case .failure(let error) = done else { return .done }
         guard case Trouble.Erased = error else { return .wrong(text(of: error)) }
         // The old database is gone. The cover stays until the new one opens: the page of the entrance would tell the difference.
-        let before = departures
         latch.forget(name)
+        logins += 1
         lock(keepsCover: hidden)
         if let trouble = await unlock(password) { say(trouble) }
-        if before == departures || session == nil { hidden = false }
-        unlatchSoon()
+        // As with the ordinary password: whoever has left meanwhile is asked anew.
+        if before == departures || session == nil { hidden = false } else if covered, left == nil { leave() }
+        // The entrance or the curtain is there to stay, and would ask for a face that opens nothing.
+        if before == departures, session != nil { unlatchSoon() } else { latched = latch.has(name) }
         look()
         return .over
     }
@@ -734,6 +785,7 @@ final class Core {
         lacks = nil
         byHand = false
         departures += 1
+        unlatchNow()
         hush()
         studio.rest()
         guard session != nil, left == nil else { return }
@@ -742,7 +794,7 @@ final class Core {
         // It has been seen, or not opened yet.
         pages.removeAll(where: \.isOnce)
         flush()
-        if settings.askAfter == 0 { hidden = true }
+        if settings.askAfter == 0 { hide() }
         let over = Mutex(false)
         let stop: @MainActor () -> Void = { over.withLock { $0 = true } }
         let giveBack = grace(stop)
@@ -752,12 +804,20 @@ final class Core {
             _ = await off(lane) {}
             while !over.withLock({ $0 }), left != nil, .now < end {
                 try? await Task.sleep(for: .milliseconds(500))
-                // A circle that was being filmed is still written to its end.
-                if studio.take != nil { continue }
+                // A circle that was being filmed is still written to its end, and what was chosen gets into the database.
+                if studio.take != nil || !studio.makings.isEmpty || studio.passing > 0 { continue }
                 guard await ask({ $0.isBusy() }) == true else { break }
             }
             giveBack()
         }
+    }
+
+    /// Nothing more is seen without the password. What another program gave before that was given by somebody who has gone.
+    private func hide() {
+        hidden = true
+        guard offeredIn != departures else { return }
+        refuse()
+        leave(.share)
     }
 
     /// The app is on the screen again.
@@ -768,7 +828,7 @@ final class Core {
         left = nil
         guard session != nil else { return }
         let away = gone.duration(to: .now)
-        if settings.askAfter >= 0, away >= Self.minute * max(settings.askAfter, 1) { hidden = true }
+        if settings.askAfter >= 0, away >= Self.minute * max(settings.askAfter, 1) { hide() }
         // Of the circuits that were there half a minute ago none is left, though nobody has told us.
         tell { [far = away > .seconds(30)] in
             if far { $0.reconnect() }
@@ -793,7 +853,8 @@ final class Core {
     func uncover(_ password: String) async -> String? {
         let before = departures
         let answer = await ask(password) { try $0.checkPassword(password: $1) }
-        if case .wrong(let trouble) = answer { return trouble }
+        // Nor is a mistake told to whoever is there now.
+        if case .wrong(let trouble) = answer { return before == departures ? trouble : nil }
         // Left again while the password was being checked: it is asked for once more.
         if answer == .done, before == departures { hidden = false }
         look()
@@ -821,6 +882,7 @@ final class Core {
             // With somebody from a common group the same chat may begin again.
             guard done != nil else { return }
             pending[id] = nil
+            pictures.removeAllObjects()
             if listing?.chat == id { listing = nil }
         }
     }
@@ -830,12 +892,14 @@ final class Core {
         guard await ask({ try $0.hide(chat: chat, password: password) }) != nil else { return false }
         concealed += 1
         missed = true
+        pictures.removeAllObjects()
         talks = talks?.filter { $0.id != chat }.map(\.unnamed)
         return true
     }
 
     func lock() {
         byHand = true
+        unlatchNow()
         lock(keepsCover: false)
     }
 
@@ -844,7 +908,7 @@ final class Core {
         guard let old = session else { return }
         studio.close()
         takeBackCopied()
-        (offered, handed) = ([], nil)
+        (offered, handed) = ([], [])
         Self.setAside()
         let (drafts, list) = (pending, listing)
         (pending, listing) = ([:], nil)
@@ -915,6 +979,9 @@ final class Core {
             }
             return
         }
+        // What was given before the screen was left is not for the same person: they would all go together.
+        if offeredIn != departures { refuse() }
+        offeredIn = departures
         offered.append(own)
         // One such page is enough: an earlier one would still offer what has been turned down on this one.
         if session != nil, pages.last != .share { pages = pages.filter { $0 != .share && !$0.isOnce } + [.share] }
@@ -967,6 +1034,18 @@ final class Core {
     private func hush() {
         saying?.cancel()
         notice = nil
+    }
+
+    /// The whole database is read for each answer of a search: not more often than this, and not under another page or the curtain.
+    func rest(until shown: () -> Bool) async {
+        repeat { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } } while closed || !shown()
+    }
+
+    /// What whoever comes back has to know too. Not in the chats that the duress password has opened meanwhile, and at the
+    /// entrance, where anybody reads it, only if it is `aloud`.
+    func sayOnReturn(_ text: String, since login: Int, aloud: Bool) async {
+        while closed, (try? await Task.sleep(for: .milliseconds(200))) != nil {}
+        if logins == login, aloud || session != nil { say(text) }
     }
 
     func say(_ text: String) {

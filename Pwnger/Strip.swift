@@ -411,7 +411,7 @@ nonisolated enum Press {
     private static func shrink(_ s: Session, _ file: URL, _ order: Order, _ blob: Int64, _ step: (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)? {
         let whole = AVURLAsset.closed(file)
         let (picture, sounds, size, way, length) = try hold {
-            guard let picture = try await whole.loadTracks(withMediaType: .video).first else { throw Unread() }
+            guard let picture = try await whole.shown() else { throw Unread() }
             let (size, way) = try await picture.load(.naturalSize, .preferredTransform)
             var (on, spare): ([AVAssetTrack], [AVAssetTrack]) = ([], [])
             for track in try await whole.loadTracks(withMediaType: .audio) where try await track.load(.isEnabled) {
@@ -431,13 +431,15 @@ nonisolated enum Press {
         let (spool, first) = try open(whole, CMTimeRange(start: start, end: end), picture, sounds)
         func ticks(_ at: CMTime, _ side: Reel.Side) -> Int64 { CMTimeConvertScale(at - start, timescale: CMTimeScale(side.scale), method: .default).value }
 
+        func goesOn(_ at: Int64) -> Bool { step(Double(at) / Double(max(ticks(end, .picture), 1))) }
+
         let turn = CGImagePropertyOrientation(way)
         var (before, heard) = (Int64?.none, first)
         while let (image, time) = try spool.picture() {
             let at = max(ticks(time, .picture), 0)
             // Thirty a second are enough.
             if let before, at - before < Reel.Side.picture.scale / 33 { continue }
-            guard step(Double(at) / Double(max(ticks(end, .picture), 1))) else { return nil }
+            guard goesOn(at) else { return nil }
             try autoreleasepool {
                 let raw = image.withUnsafeBuffer { CIImage(cvPixelBuffer: $0, options: [.toneMapHDRtoSDR: true]) }.oriented(turn)
                 let place = CGAffineTransform(translationX: -raw.extent.minX, y: -raw.extent.minY).concatenating(CGAffineTransform(scaleX: Double(width) / raw.extent.width, y: Double(height) / raw.extent.height))
@@ -446,11 +448,13 @@ nonisolated enum Press {
             }
             before = before == nil ? 0 : at
             while let (data, time) = heard, ticks(time, .sound) * Reel.Side.picture.scale <= at * Reel.Side.sound.scale {
+                guard goesOn(at) else { return nil }
                 try film.add(sound: data, late: max(ticks(time, .sound), 0))
                 heard = try spool.sound()
             }
         }
         while let (data, time) = heard {
+            guard goesOn(max(ticks(time, .picture), 0)) else { return nil }
             try film.add(sound: data, late: max(ticks(time, .sound), 0))
             heard = try spool.sound()
         }
@@ -471,11 +475,19 @@ nonisolated private extension CGImagePropertyOrientation {
     }
 }
 
+private extension AVAsset {
+    /// The picture that a player shows. A film may hold another one that is switched off, and nobody has seen it.
+    nonisolated func shown() async throws -> AVAssetTrack? {
+        for track in try await loadTracks(withMediaType: .video) where try await track.load(.isEnabled) { return track }
+        return nil
+    }
+}
+
 extension Clip {
     /// What is known about a chosen film. `nil` — there is nothing to see in it.
     init?(_ file: URL) async {
         let film = AVURLAsset.closed(file)
-        guard let picture = try? await film.loadTracks(withMediaType: .video).first, let (size, way, rate) = try? await picture.load(.naturalSize, .preferredTransform, .estimatedDataRate),
+        guard let picture = try? await film.shown(), let (size, way, rate) = try? await picture.load(.naturalSize, .preferredTransform, .estimatedDataRate),
             let length = try? await film.load(.duration), length.isNumeric
         else { return nil }
         let turned = CGRect(origin: .zero, size: size).applying(way).size

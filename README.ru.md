@@ -70,4 +70,4 @@ xcodebuild test -project Pwnger.xcodeproj -scheme Pwnger -destination 'platform=
 
 ## Лицензия
 
-[GNU AGPL 3.0](LICENSE). Шрифт [Unbounded](https://github.com/w3f/unbounded) — по SIL OFL 1.1, `lyrebird` проекта Tor, который маскирует мосты, — по BSD и частью по GPL 3; тексты в [licenses](licenses).
+[GNU AGPL 3.0](LICENSE). Шрифт [Unbounded](https://github.com/w3f/unbounded) — по SIL OFL 1.1, `lyrebird` проекта Tor, который маскирует мосты, — по BSD; тексты в [licenses](licenses).

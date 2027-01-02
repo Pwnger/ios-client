@@ -163,7 +163,7 @@ struct OpenPage: View {
                     guard code.hasPrefix("msgr:") || isChannel(link: code) else { return core.say(said("no_code_there")) }
                     (link, seen) = (code, live ? code : nil)
                 }
-                PasteButton(payloadType: String.self) { texts in
+                PasteButton(payloadType: String.self) { @Sendable texts in
                     let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     Task { @MainActor in
                         if text != core.copied, text.hasPrefix("msgr:") || isChannel(link: text) { link = text } else { core.say(said("nothing_to_paste")) }
@@ -224,7 +224,7 @@ struct Finder: View {
     /// The first time the system asks whether we may.
     private func look() {
         chosen = nil
-        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { core.say(said("no_camera")) } }
+        Task { if await AVCaptureDevice.requestAccess(for: .video) { looking = true } else { await core.sayOnReturn(said("no_camera"), since: core.logins, aloud: false) } }
     }
 
     var body: some View {

@@ -5,6 +5,8 @@ struct AboutPage: View {
     let id: Int64
     @Environment(Core.self) private var core
     @State private var deleting: Talk?
+    @State private var blocking = false
+    @State private var complaining = false
 
     var body: some View {
         if let talk = core.talks?.first(where: { $0.id == id }) {
@@ -12,11 +14,20 @@ struct AboutPage: View {
                 Section { Heading(talk: talk).bare() }
                 Section { Shelves(chat: id).bare() }
                 switch talk.kind {
-                case .person(let c): if c.confirmed { Fading(id: id, ours: true) }
+                case .person(let c): if c.confirmed { Fading(id: id, ours: !c.blocked) }
                 case .crowd(let g): Crowd(group: g, trouble: talk.trouble)
                 case .feed(let c): Feed(channel: c)
                 }
                 if talk.hears { Translated(chat: id) }
+                Section {
+                    if let c = talk.contact, c.confirmed || c.blocked {
+                        Button(said(c.blocked ? "unblock" : "block"), systemImage: "hand.raised") {
+                            if c.blocked { core.tell { [id] in try $0.block(contact: id, on: false) } } else { blocking = true }
+                        }
+                        .blocks($blocking) { core.tell { [id] in try $0.block(contact: id, on: true) } }
+                    }
+                    if talk.hears || talk.contact != nil { Button(said("report"), systemImage: "exclamationmark.bubble") { complaining = true }.complaining($complaining) }
+                }
                 Section {
                     Button(said(Self.deletion(talk)), systemImage: "trash", role: .destructive) { deleting = talk }.tint(Ink.error)
                 }
@@ -33,6 +44,12 @@ struct AboutPage: View {
         case .crowd: "delete_group"
         case .feed: "delete_channel"
         }
+    }
+}
+
+private extension View {
+    func blocks(_ asked: Binding<Bool>, then: @escaping () -> Void) -> some View {
+        sure(said("block_title"), said("block_about"), said("block"), asked, then: then)
     }
 }
 
@@ -214,6 +231,7 @@ private struct Crowd: View {
     let trouble: String?
     @Environment(Core.self) private var core
     @State private var removing: Member?
+    @State private var blocking: Member?
     @State private var leaving = false
 
     private var leads: Bool { group.leads && group.standing == .member }
@@ -229,6 +247,9 @@ private struct Crowd: View {
         Section(said("members_title")) { ForEach(group.members, id: \.peer) { line($0) } }
             .sure(said("remove_who", removing?.name ?? ""), said("remove_about"), said("remove"), Binding { removing != nil } set: { if !$0 { removing = nil } }) {
                 if let m = removing { core.tell { [id = group.id] in try $0.removeMember(group: id, peer: m.peer) } }
+            }
+            .blocks(Binding { blocking != nil } set: { if !$0 { blocking = nil } }) {
+                if let m = blocking { core.tell { [peer = m.peer] in try $0.blockMember(peer: peer, on: true) } }
             }
         if leads {
             if !group.invited.isEmpty { Section(said("not_answered")) { ForEach(group.invited, id: \.peer) { line($0) } } }
@@ -274,12 +295,17 @@ private struct Crowd: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(m.name)
-                Text(said(m.me ? "you" : m.contact == nil ? "not_met" : m.verified ? "verified" : "unverified") + (m.leader ? " · \(said("leader"))" : ""))
+                Text(said(m.me ? "you" : m.blocked ? "person_blocked" : m.contact == nil ? "not_met" : m.verified ? "verified" : "unverified") + (m.leader ? " · \(said("leader"))" : ""))
                     .font(.caption).foregroundStyle(Ink.faint)
             }
             Spacer()
             if let contact = m.contact, !m.me {
                 Button(said("write_who", m.name), systemImage: "paperplane") { write(contact) }
+            }
+            if !m.me {
+                Button(said(m.blocked ? "unblock" : "block"), systemImage: m.blocked ? "arrow.uturn.backward" : "hand.raised") {
+                    if m.blocked { core.tell { [peer = m.peer] in try $0.blockMember(peer: peer, on: false) } } else { blocking = m }
+                }
             }
             if leads, !m.me { Button(said("remove_who", m.name), systemImage: "xmark") { removing = m } }
         }
@@ -299,9 +325,26 @@ private struct Crowd: View {
 
 private struct Feed: View {
     let channel: Channel
+    @Environment(Core.self) private var core
 
     var body: some View {
         if channel.broken { Warning(said("broken_about")).bare() }
         Section { Shared(link: channel.link).bare() } footer: { Text(said("channel_link_about")) }
+        if channel.mine {
+            Section {
+                Toggle(isOn: Binding { channel.reactions } set: { on in core.tell { [id = channel.id] in try $0.setChannelReactions(channel: id, on: on) } }) {
+                    Label {
+                        VStack(alignment: .leading) {
+                            Text(said("channel_react"))
+                            Text(said("channel_react_about")).font(.caption).foregroundStyle(Ink.faint)
+                        }
+                    } icon: {
+                        Image(systemName: "face.smiling")
+                    }
+                }
+            } footer: {
+                Text(said("channel_counts_about"))
+            }
+        }
     }
 }

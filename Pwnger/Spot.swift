@@ -17,6 +17,7 @@ struct Point: Equatable {
 
     private func part(_ x: Double) -> String { String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), x) }
     var text: String { "\(part(lat)), \(part(lon))" }
+    var spoken: String { "\(said("spot")), \(text), \(said("accuracy", Int(accuracy)))" }
 
     /// Where it can be opened. The system gives these addresses to the program of the same name, and without it to the browser.
     var maps: [(name: String, address: String)] {
@@ -47,7 +48,7 @@ struct Pinned: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(said("spot")), \(said("accuracy", Int(at.accuracy)))")
+        .accessibilityLabel(at.spoken)
         .accessibilityHint(said("open_map"))
         .accessibilityAddTraits(.isButton)
     }

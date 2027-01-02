@@ -251,7 +251,8 @@ final class Review {
     func finish(at part: Double) { to = max(min(part, 1), min(from + least, 1)) }
 
     func load(_ core: Core) async {
-        guard ms == 0, !damaged else { return }
+        // Once more for a damaged one too: perhaps it only could not be read then.
+        guard ms == 0 else { return }
         if circle {
             let read = await core.ask { [blob] in try $0.footage(blob) } ?? nil
             guard !Task.isCancelled else { return }
@@ -282,6 +283,34 @@ struct Gift: Sendable {
 
 /// A file could not be read or written.
 struct Unread: Error {}
+
+extension URL {
+    /// It calls itself a set of stickers.
+    nonisolated var isSet: Bool { pathExtension.lowercased() == "pwngerstick" }
+}
+
+extension StickerPack {
+    /// The set in a file, or what is wrong with it.
+    nonisolated static func read(_ file: Gift) -> (StickerPack?, String) {
+        var raw: Data?
+        try? file.read { now in
+            let from = try FileHandle(forReadingFrom: now)
+            defer { try? from.close() }
+            // One byte too many is enough to refuse it.
+            raw = try from.read(upToCount: Int(heaviestPack()) + 1)
+        }
+        guard let raw else { return (nil, said("file_failed")) }
+        do { return (try openPack(name: file.name, file: raw), "") } catch Trouble.Said(let message) { return (nil, message) } catch { return (nil, said("damaged")) }
+    }
+
+    /// A set is not shown in part: with one sticker damaged there is nothing to add or to give away.
+    nonisolated func wrong() async -> String {
+        await Task.detached {
+            do { try self.check() } catch Trouble.Said(let message) { return message } catch { return said("damaged") }
+            return ""
+        }.value
+    }
+}
 
 /// A file or a film on its way into the database, to go to a chat or to the stories.
 @MainActor @Observable
@@ -341,13 +370,22 @@ final class Studio {
     /// Makes a film in the new file it is given: how wide and how high it is and how long. It is told how far that is and whether to go
     /// on; `nil` — given up.
     @ObservationIgnored var press: @Sendable (Session, Order, Int64, (Double) -> Bool) throws -> (width: Int, height: Int, ms: Int64)? = { _, _, _, _ in throw Unread() }
+    /// What waits in a chat, as the database has it.
+    @ObservationIgnored var unsent: @Sendable (Session, Int64) throws -> Unsent = { try $0.unsent(chat: $1) }
     /// There is one microphone, so there is one recording.
     private(set) var take: Take?
     /// What waits in the chats that have been opened.
     private(set) var reviews: [Int64: Review] = [:]
     private(set) var makings: [Making] = []
+    /// What other programs have given and what is not in the database yet.
+    @ObservationIgnored var passing = 0
     /// The chats about which we know whether something waits there.
-    @ObservationIgnored private var known: Set<Int64> = []
+    private var known: Set<Int64> = []
+    /// Whether a recording that could not be read yet is for one hearing: the disk may not know the person's last word.
+    private var chosen: [Int64: Bool] = [:]
+    /// The recording that has left each chat last: a reading begun before that may still bring it.
+    private var left: [Int64: Int64] = [:]
+    func knows(_ chat: Int64) -> Bool { known.contains(chat) }
     /// The file before: they go one after another, in the order they were chosen.
     @ObservationIgnored private var cart: Task<Void, Never>?
 
@@ -374,7 +412,7 @@ final class Studio {
     }
 
     private func run(_ take: Take) async -> Bool {
-        let (chat, film) = (take.chat, take.film)
+        let (chat, film, session) = (take.chat, take.film, core.session)
         let recorded = if let film { await shoot(take, film) } else { await hear(take) }
         guard let whole = recorded else { return false }
 
@@ -386,12 +424,12 @@ final class Studio {
         } else {
             // Not everything has been written: the person has to hear it before it goes.
             if take.then == .send, whole, film == nil { gone = await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: 0, toMs: .max, once: once) } != nil }
-            if !gone, once { _ = await core.inLine { try $0.markOnce(chat: chat, once: true) } }
+            if gone { forget(chat) } else { _ = await core.inLine { try $0.markOnce(chat: chat, once: once) } }
         }
         // In this order, or the empty field would flash between the recording and its review.
         await look(chat)
         // Whatever the disk has kept of it, it does not go for good against the person's word.
-        if once { reviews[chat]?.once = true }
+        if let review = reviews[chat] { review.once = once } else if core.session === session, !short, take.then != .drop, !gone { chosen[chat] = once }
         // With two cameras the person first decides where the second one goes.
         if film != nil, take.then == .send, whole, let review = reviews[chat] {
             await review.load(core)
@@ -466,13 +504,23 @@ final class Studio {
     /// The page or the screen is left: the recording waits in its chat.
     func rest() { take?.end(.keep) }
 
-    /// Reads what waits in the chat.
+    /// Reads what waits in the chat. Until that succeeds nobody knows it: a new recording would take the place of the one that
+    /// waits.
     func look(_ chat: Int64) async {
-        guard let now = await core.inLine({ try $0.unsent(chat: chat) }) else { return }
+        guard let now = await core.inLine({ [unsent] in try unsent($0, chat) }) else { known.remove(chat); return }
         known.insert(chat)
+        guard now.blob == nil || now.blob != left[chat] else { return }
+        let once = chosen.removeValue(forKey: chat) ?? now.once
         guard let blob = now.blob, let shape = now.shape else { return reviews[chat] = nil }
         let circle = if case .circle = shape { true } else { false }
-        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: now.once) }
+        if reviews[chat]?.blob != blob { reviews[chat] = Review(blob, circle: circle, once: once) }
+    }
+
+    /// The page of the chat asks again each second until it knows.
+    func learn(_ chat: Int64) async {
+        while !knows(chat), (try? await Task.sleep(for: .seconds(1))) != nil {
+            if !knows(chat) { await look(chat) }
+        }
     }
 
     func mark(_ chat: Int64, once: Bool) {
@@ -482,16 +530,29 @@ final class Studio {
 
     /// The same while it is being recorded. Kept at once: the program may end before the recording does.
     func mark(_ take: Take, once: Bool) {
+        // Over already: from now on its review has the say.
+        guard take.on else { return }
         take.once = once
         Task { _ = await core.inLine { [chat = take.chat] in try $0.markOnce(chat: chat, once: once) } }
     }
 
     func discard(_ chat: Int64) async {
+        // Nor can it be sent any more while it is being thrown away.
+        guard let now = reviews[chat], !now.busy else { return }
+        now.busy = true
+        defer { now.busy = false }
         await drop(chat)
         await look(chat)
     }
 
-    private func drop(_ chat: Int64) async { _ = await core.inLine { try $0.attach(chat: chat, blob: nil, shape: nil) } }
+    private func drop(_ chat: Int64) async {
+        if await core.inLine({ try $0.attach(chat: chat, blob: nil, shape: nil) }) != nil { forget(chat) }
+    }
+
+    /// Here already, before the chat is read again: should that fail, the recording would stay on the screen.
+    private func forget(_ chat: Int64) {
+        left[chat] = reviews.removeValue(forKey: chat)?.blob
+    }
 
     /// Sends the chosen part of what waits in the chat.
     func send(_ chat: Int64, to reply: Int64?) async -> Bool {
@@ -509,6 +570,7 @@ final class Studio {
         }
         let (from, to, once) = (now.span.lowerBound, now.to == 1 ? .max : now.span.upperBound, now.once)
         let gone = if now.circle { await send(now, chat, to: reply, readers) } else { await core.inLine { try $0.sendVoice(chat: chat, to: $0.still(chat, reply), fromMs: from, toMs: to, once: once) } != nil }
+        if gone { forget(chat) }
         await look(chat)
         return gone
     }
@@ -547,6 +609,12 @@ final class Studio {
         guard core.session != nil else { return false }
         let new = Making(chat, anew: true, stop: stop)
         makings.append(new)
+        // Given up, it is over at once, though its turn may still be far.
+        let (ends, end) = AsyncStream.makeStream(of: Bool.self)
+        new.waits = { [weak self, weak new] in
+            self?.makings.removeAll { $0 === new }
+            end.yield(false)
+        }
         defer { makings.removeAll { $0 === new } }
         var readers = known
         if chat == ours(), readers == nil {
@@ -555,42 +623,53 @@ final class Studio {
             readers = now
         }
         let (over, press) = (new.flag, press)
-        return await core.slowly { [readers] s in
-            guard !over.isSet else { return false }
-            do {
-                return try work(s, readers) { order in
-                    try s.make(order, press) { done in
-                        Task { @MainActor in new.part = done }
-                        return !over.isSet
+        Task { [readers] in
+            let gone = await core.slowly { s in
+                guard !over.isSet else { return false }
+                do {
+                    return try work(s, readers) { order in
+                        try s.make(order, press) { done in
+                            Task { @MainActor in new.part = done }
+                            return !over.isSet
+                        }
+                    } _: {
+                        try over.seal()
+                        Task { @MainActor in new.sealed = true }
                     }
-                } _: {
-                    try over.seal()
-                    Task { @MainActor in new.sealed = true }
+                } catch {
+                    // Given up, it may fail just because of that.
+                    if over.isSet { return false }
+                    throw error
                 }
-            } catch {
-                // Given up, it may fail just because of that.
-                if over.isSet { return false }
-                throw error
             }
-        } ?? false
+            end.yield(gone ?? false)
+        }
+        // Whoever asks may leave the page meanwhile, and the work goes on.
+        return await Task {
+            for await gone in ends { return gone }
+            return false
+        }.value
     }
 
     func send(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) {
+        Task { await carry(clip, quality, once: once, chat, to: reply) }
+    }
+
+    /// The same for somebody who waits until it has gone or has been given up.
+    func carry(_ clip: Clip, _ quality: Quality, once: Bool, _ chat: Int64, to reply: Int64?) async {
         let order = Order(from: .file(clip.file), short: quality.rawValue, rate: quality.rate(clip))
-        Task {
-            _ = await make(chat, stop: stop(clip)) { s, _, press, seal in
-                guard let new = try press(order) else { return false }
-                do {
-                    try seal()
-                    try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: .video(width: Int32(new.width), height: Int32(new.height), ms: new.ms), once: once)
-                } catch {
-                    try? s.dropFile(blob: new.blob)
-                    throw error
-                }
-                return true
+        _ = await make(chat, stop: stop(clip)) { s, _, press, seal in
+            guard let new = try press(order) else { return false }
+            do {
+                try seal()
+                try s.sendFile(chat: chat, to: s.still(chat, reply), blob: new.blob, shape: .video(width: Int32(new.width), height: Int32(new.height), ms: new.ms), once: once)
+            } catch {
+                try? s.dropFile(blob: new.blob)
+                throw error
             }
-            try? FileManager.default.removeItem(at: clip.file)
+            return true
         }
+        try? FileManager.default.removeItem(at: clip.file)
     }
 
     /// Given up, the open copy does not wait for its turn.
@@ -629,9 +708,12 @@ final class Studio {
 
     // MARK: Files
 
-    /// The file goes as it is, with everything that is written inside.
-    func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) {
-        guard core.session != nil else { return gift.done() }
+    /// The file goes as it is, with everything that is written inside. Only a set of stickers is known by its name and goes as a set.
+    @discardableResult func send(_ gift: Gift, _ chat: Int64, to reply: Int64?) -> Task<Void, Never>? {
+        guard core.session != nil else {
+            gift.done()
+            return nil
+        }
         let new = Making(chat, stop: gift.stop)
         makings.append(new)
         new.waits = { [weak self, weak new] in
@@ -642,7 +724,17 @@ final class Studio {
             defer { gift.done() }
             await before?.value
             new.waits = nil
-            if !over.isSet {
+            if over.isSet {
+            } else if URL(filePath: gift.name).isSet {
+                let (pack, trouble) = await Task.detached { StickerPack.read(gift) }.value
+                let bad = if let pack { await pack.wrong() } else { trouble }
+                if let pack, bad.isEmpty {
+                    _ = await core.ask { s in
+                        guard (try? over.seal()) != nil else { return }
+                        try s.sendSet(chat: chat, to: s.still(chat, reply), pack: pack)
+                    }
+                } else if !over.isSet { core.say(bad) }
+            } else {
                 _ = await core.ask { s in
                     guard let blob = try s.copy(gift, step: { done in
                         if let size = gift.size, size > 0 { Task { @MainActor in new.part = min(Double(done) / Double(size), 1) } }
@@ -660,6 +752,7 @@ final class Studio {
             }
             makings.removeAll { $0 === new }
         }
+        return cart
     }
 
     /// The database is about to close: a recording stays in its chat, the rest is given up.
@@ -669,7 +762,7 @@ final class Studio {
         makings = []
         cart = nil
         reviews = [:]
-        known = []
+        (known, chosen, left) = ([], [:], [:])
     }
 }
 
@@ -744,7 +837,7 @@ extension Core {
 
     /// Puts something where the system can move it to the place that the person names.
     /// `anywhere`: the person is not asked about it, so they need not wait on the page.
-    private func lend(as name: String, anywhere: Bool = false, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
+    func lend(as name: String, anywhere: Bool = false, _ write: @escaping @Sendable (Session, URL) throws -> Void) async -> URL? {
         let (before, visit) = (departures, visits)
         let place = Self.lent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let file = await ask { s -> URL in

@@ -5,7 +5,7 @@ import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOGUE = ROOT / "Pwnger" / "Localizable.xcstrings"
-LANGUAGES = {"en", "ru", "es", "hi", "ar", "zh-Hans"}
+LANGUAGES = {"en", "ru", "es", "hi", "ar", "zh-Hans", "fr", "pt", "uk", "cs", "de", "vi", "ja", "sw", "it"}
 
 
 def values(unit):

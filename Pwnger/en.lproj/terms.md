@@ -1,6 +1,6 @@
 # Terms of use
 
-31 December 2026. Test build.
+2 January 2027. Test build.
 
 ## In short
 
@@ -64,8 +64,12 @@ Only you know the password and the words, and keeping them safe is up to you. We
 
 The app is free of charge. Unless the law demands otherwise, the developers have no duty to update it, correct errors, answer questions or go on with the development. It may stop working any day. You pay for the connection, and exchange nearby and staying connected use up the battery.
 
+## Complaints
+
+You can block a person: nothing from them is shown to you any more, in common groups either. Write to abuse-pwnger@pwn-all.com about illegal or offensive content, abuse and security. We look into complaints and, where needed, answer by mail. We do not have the messages and cannot erase them from the devices of others or cut somebody off from the network: each person decides themselves whom they receive.
+
 ## Changes
 
 Every client carries the terms it was made with, and the current ones are at https://github.com/Pwnger/core/blob/main/TERMS.md. A new version may bring new terms; the date at the top shows when they changed. If you do not agree with them, do not use the new build.
 
-The app is published by the Pwnger project: https://github.com/Pwnger. Its source code is there too. These terms do not take from a consumer the mandatory protection given by the law of the country where they live.
+The app is published by PWN-ALL AUDITING, REVIEWING &TESTING CYBER RISKS CO. L.L.C: https://pwn-all.com/company-details.html. Its source code is at https://github.com/Pwnger. These terms do not take from a consumer the mandatory protection given by the law of the country where they live.

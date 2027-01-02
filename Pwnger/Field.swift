@@ -8,6 +8,7 @@ struct Field: UIViewRepresentable {
     @Binding var here: Bool
     let enabled: Bool
     let pen: Pen
+    @Environment(Core.self) private var core
 
     static let inset = EdgeInsets(top: 13, leading: 18, bottom: 13, trailing: 18)
     private static let lines = 6.0
@@ -15,7 +16,8 @@ struct Field: UIViewRepresentable {
     func makeCoordinator() -> Hand { Hand(self) }
 
     func makeUIView(context: Context) -> UITextView {
-        let field = UITextView()
+        let field = Typing()
+        field.take = { [core] in core.copy($0) }
         field.delegate = context.coordinator
         field.backgroundColor = .clear
         field.textContainerInset = UIEdgeInsets(top: Self.inset.top, left: Self.inset.leading, bottom: Self.inset.bottom, right: Self.inset.trailing)
@@ -129,6 +131,21 @@ struct Field: UIViewRepresentable {
             }
             return UIMenu(children: [UIMenu(title: said("format"), image: UIImage(systemName: "bold.italic.underline"), children: looks)] + suggestedActions)
         }
+    }
+}
+
+/// What is copied by the menu of the system or by the keys goes the same way as a letter: it stays on this phone, and not for long.
+private final class Typing: UITextView {
+    var take: (String) -> Void = { _ in }
+
+    private var chosen: String? { selectedTextRange.flatMap(text(in:)).flatMap { $0.isEmpty ? nil : $0 } }
+
+    override func copy(_ sender: Any?) { if let chosen { take(chosen) } }
+
+    override func cut(_ sender: Any?) {
+        guard isEditable, let chosen else { return }
+        take(chosen)
+        deleteBackward()
     }
 }
 

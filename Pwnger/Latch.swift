@@ -26,12 +26,15 @@ extension Latch {
         keep: { name, password in
             SecItemDelete(item(name))
             // Seen once by the one who turns it on: that it works, and that the program may.
-            guard case .success(let context) = await confirmed(),
-                let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
-            else { return false }
+            let context: LAContext
+            switch await confirmed() {
+            case .success(let now): context = now
+            case .failure(let error): return [.biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet].contains(error.code) ? .barred : .refused
+            }
+            guard let guarded = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return .barred }
             var secret = Data(password.utf8)
             defer { secret.resetBytes(in: 0..<secret.count) }
-            return SecItemAdd(item(name, [kSecValueData: secret, kSecAttrAccessControl: guarded, kSecUseAuthenticationContext: context]), nil) == errSecSuccess
+            return SecItemAdd(item(name, [kSecValueData: secret, kSecAttrAccessControl: guarded, kSecUseAuthenticationContext: context]), nil) == errSecSuccess ? .kept : .barred
         },
         read: { name in
             let context: LAContext
@@ -71,13 +74,14 @@ extension Latch {
 
 /// Opens by itself, once after each time the program was away.
 private struct Opens: ViewModifier {
+    let over: Bool
     let work: () -> Void
     @Environment(Core.self) private var core
     @State private var asked: Int?
 
     func body(content: Self.Content) -> some View {
         // Either the page of the entrance or the lock over an open database: the other one may lie under it or be leaving.
-        content.onChange(of: core.latched && (core.session == nil) != core.hidden && !core.covered && !core.taken && !core.byHand && !core.entering, initial: true) { _, may in
+        content.onChange(of: core.latched && (core.session != nil) == over && core.hidden == over && !core.covered && !core.taken && !core.byHand && !core.entering && !core.asking && core.checking == 0, initial: true) { _, may in
             guard may, asked != core.departures else { return }
             asked = core.departures
             work()
@@ -86,7 +90,8 @@ private struct Opens: ViewModifier {
 }
 
 extension View {
-    func opensByItself(_ work: @escaping () -> Void) -> some View { modifier(Opens(work: work)) }
+    /// `over`: the lock over an open database, otherwise the page of the entrance.
+    func opensByItself(over: Bool, _ work: @escaping () -> Void) -> some View { modifier(Opens(over: over, work: work)) }
 }
 
 /// Opening with the face or the finger. To keep the password, it has to be entered once more.
@@ -125,17 +130,22 @@ struct Fastening: View {
         busy = true
         Task {
             // Taken once: the field may be edited while it is being checked.
-            let typed = password
+            let (typed, before) = (password, core.departures)
             let answer = await core.ask(typed) { try $0.checkPassword(password: $1) }
-            if case .wrong(let what) = answer { trouble = what }
-            if answer == .done {
-                if await core.fasten(typed) {
+            if case .wrong(let what) = answer, before == core.departures { trouble = what }
+            // Left meanwhile, our question would meet that of the curtain. The sheet is still here for another attempt.
+            if answer == .done, !core.closed {
+                switch await core.fasten(typed) {
+                case .kept:
                     // It is turned on for the sake of the question at the entrance.
                     if core.settings.askAfter < 0 { core.settings.askAfter = 0 }
-                } else {
+                    dismiss()
+                case .barred:
                     core.say(said("latch_none", knownBy ?? "Face ID"))
+                    dismiss()
+                // Turned down by the person, who may press once more.
+                case .refused: break
                 }
-                dismiss()
             }
             busy = false
         }

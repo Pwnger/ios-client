@@ -139,6 +139,7 @@ private struct Truth: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityVoiceOverEnabled) private var aloud
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.verticalSizeClass) private var height
 
     private var heading: some View { Text(said("expect")).font(.loud(26)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).arrives(0) }
     private var consent: some View { Text(said("agree")).font(.caption).foregroundStyle(Ink.faint).multilineTextAlignment(.center) }
@@ -146,8 +147,8 @@ private struct Truth: View {
     private var papers: some View { Papers { alone = false } }
 
     var body: some View {
-        // With the largest letters only the button stands still: there is no room for anything else.
-        let huge = type.isAccessibilitySize
+        // With the largest letters, or on its side, only the button stands still: there is no room for anything else.
+        let huge = type.isAccessibilitySize || height == .compact
         ScrollViewReader { list in
             VStack(spacing: 12) {
                 if !huge {
