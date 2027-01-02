@@ -126,7 +126,7 @@ final class Cinema {
             let (fine, length) = (item.status != .failed, item.duration)
             Task { @MainActor in
                 guard let self, self.now == place else { return }
-                if !fine { (self.broken, self.playing) = (true, false) } else if length.isNumeric { self.length = Int64(length.seconds * 1000) }
+                if !fine { (self.broken, self.playing) = (true, false) } else if length.isNumeric { self.length = length.ms }
             }
         })
         if tall {
@@ -205,10 +205,7 @@ final class Cinema {
         player.currentItem?.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
     }
 
-    var ms: Int64 {
-        let now = player.currentTime()
-        return now.isNumeric ? max(Int64(now.seconds * 1000), 0) : 0
-    }
+    var ms: Int64 { player.currentTime().ms }
 
     /// How much of it has been seen, from 0 to 1.
     var part: Double { length > 0 ? min(Double(ms) / Double(length), 1) : 0 }

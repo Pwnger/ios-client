@@ -355,6 +355,8 @@ struct PackPage: View {
     @State private var lent: URL?
     /// The copy that is being made for the system.
     @State private var lending: Task<Void, Never>?
+    /// It has been closed.
+    @State private var left = false
 
     var body: some View {
         NavigationStack {
@@ -372,7 +374,10 @@ struct PackPage: View {
             guard case .letter(let chat, let seq) = place else { return }
             await core.watch(chat) { try $0.isHere(chat: chat, seq: seq) } then: { here in if !here { dismiss() } }
         }
-        .onDisappear { lending?.cancel() }
+        .onDisappear {
+            lending?.cancel()
+            left = true
+        }
         .task(id: Key(full: pack?.full(), sets: core.sets)) {
             guard let full = pack?.full(), let sets = await core.ask({ try $0.stickerSets() }) else { return }
             kept = sets.lazy.filter { $0.full == full }.compactMap { if case .kept(let id) = $0.source { id } else { nil } }.first ?? -1
@@ -431,9 +436,10 @@ struct PackPage: View {
             Chooser { chat in
                 guard !sending else { return }
                 sending = true
-                Task { [before = core.concealed] in
+                Task { [before = core.concealed, visit = core.visits] in
                     defer { sending = false }
-                    guard await core.ask({ try $0.sendSet(chat: chat, to: nil, pack: pack) }) != nil else { return }
+                    // The person may have gone on meanwhile, and another program may have given something.
+                    guard await core.ask({ try $0.sendSet(chat: chat, to: nil, pack: pack) }) != nil, !left, visit == core.visits else { return }
                     dismiss()
                     // It may be hidden again by now.
                     if core.concealed == before { core.visit(chat) }

@@ -24774,6 +24774,101 @@
         }
       }
     },
+    "latch_tired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many attempts: %@ will work again after the phone has been unlocked with its passcode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком много попыток: %@ снова заработает, когда телефон разблокируют код-паролем"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiados intentos. Podrás volver a usar %@ cuando desbloquees el teléfono con su código"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बहुत बार कोशिश की गई है। फ़ोन को उसके पासकोड से अनलॉक करने के बाद %@ फिर से काम करेगा"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تجاوزت الحد المسموح به من المحاولات. ستتمكن من استخدام %@ مجددا بعد فتح قفل الهاتف برمز الدخول"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尝试次数过多。使用密码解锁手机后，即可重新使用 %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de tentatives. Vous pourrez à nouveau utiliser %@ une fois le téléphone déverrouillé avec son code d’accès"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muitas tentativas. Você poderá usar %@ novamente depois de desbloquear o celular com o código de acesso"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забагато спроб. %@ знову запрацює після розблокування телефона за допомогою коду допуску"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Příliš mnoho pokusů. Po odemknutí telefonu kódem bude %@ znovu fungovat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele Versuche. Sobald du dein Telefon mit dem Code entsperrt hast, funktioniert %@ wieder"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bạn đã thử quá nhiều lần. Bạn có thể dùng lại %@ sau khi mở khóa điện thoại bằng mật mã"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試行回数が上限に達しました。パスコードでiPhoneのロックを解除すると、%@を再び使えるようになります"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umejaribu mara nyingi sana. Utaweza kutumia %@ tena baada ya kufungua simu kwa nambari yake ya siri"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Troppi tentativi. Potrai usare di nuovo %@ dopo aver sbloccato il telefono con il suo codice"
+          }
+        }
+      }
+    },
     "leader" : {
       "extractionState" : "manual",
       "localizations" : {

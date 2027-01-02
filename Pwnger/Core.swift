@@ -156,8 +156,8 @@ private final class Sight: Watched {
 
 /// What keeps the password of a database behind the face or the finger of its owner. There is one for each profile, by its name.
 struct Latch: Sendable {
-    enum Found: Equatable, Sendable { case password(String), refused, lost, barred }
-    enum Kept: Sendable { case kept, refused, barred }
+    enum Found: Equatable, Sendable { case password(String), refused, lost, barred, tired }
+    enum Kept: Sendable { case kept, refused, barred, tired }
 
     var has: @Sendable (String) -> Bool = { _ in false }
     var keep: @Sendable (String, String) async -> Kept = { _, _ in .barred }
@@ -306,8 +306,14 @@ final class Core {
         await enter { [place] in try Session.unlock(path: place, password: password) }
     }
 
-    /// A new identity, or an old one by its words.
-    func create(_ password: String, words: String?, copy: Gift? = nil) async -> String? {
+    /// A backup in a file of ours. Before the door is shut behind the person: a cloud may be silent for ever, and whoever gives it up
+    /// is free to go.
+    func near(_ copy: Gift) async -> URL? { try? await off(desk) { try Self.fetch(copy) }.get() }
+
+    /// A new identity, or an old one by its words. The copy is a file of ours and goes in any case. There were `before` departures
+    /// when it was asked for.
+    func create(_ password: String, words: String?, copy: URL? = nil, before: Int? = nil) async -> String? {
+        defer { copy.map(Self.takeBack) }
         let me = me
         do {
             // What lies in it takes over the protection: while the phone is locked, a file that was open goes on, a closed one stays closed.
@@ -321,12 +327,8 @@ final class Core {
             return said("internal")
         }
         let box = Opening()
-        let wrong = await enter { [place] in
-            if let words, let copy {
-                try copy.read { box.session = try Session.restore(path: place, password: password, words: words, from: $0.path(percentEncoded: false)) }
-                guard let new = box.session else { throw Unread() }
-                return (new, nil)
-            }
+        let wrong = await enter(before) { [place] in
+            if let words, let copy { return (try Session.restore(path: place, password: password, words: words, from: copy.path(percentEncoded: false)), nil) }
             let new = try Session.create(path: place, password: password, words: words)
             guard words == nil else { return (new, nil) }
             do {
@@ -352,7 +354,6 @@ final class Core {
 
     /// Written once on another thread and read after that has ended.
     private final class Opening: @unchecked Sendable {
-        var session: Session?
         /// What of the profile could not be written.
         var trouble: (any Error)?
     }
@@ -362,12 +363,12 @@ final class Core {
     }
 
     /// Opens a database. Returns what is wrong.
-    private func enter(_ work: @escaping @Sendable () throws -> (Session, String?)) async -> String? {
+    private func enter(_ since: Int? = nil, _ work: @escaping @Sendable () throws -> (Session, String?)) async -> String? {
         guard !entering, session == nil else { return nil }
         entering = true
         defer { entering = false }
         speak(language: said("language_tag"))
-        let before = departures
+        let before = since ?? departures
         switch await off(desk, work) {
         case .success(let (new, words)):
             me = Me(step: me.step)
@@ -461,6 +462,7 @@ final class Core {
             return await unlock(password)
         case .refused: return nil
         case .barred: return said("latch_none", knownBy ?? "Face ID")
+        case .tired: return said("latch_tired", knownBy ?? "Face ID")
         case .lost:
             unfasten()
             return said("latch_lost")
@@ -753,9 +755,16 @@ final class Core {
             try s.sendText(chat: chat, to: s.still(chat, to), words: words)
         }
         let gone = done != nil
+        guard let now, session === now else { return gone }
         // The storage may be full: then the text is nowhere but in the field.
-        if !gone, let now, session === now, pending[chat] == nil { keep(chat, words) }
+        if gone { settle(chat, words) } else if pending[chat] == nil { keep(chat, words) }
         return gone
+    }
+
+    /// It has gone. The page of the chat may be closed by now, and then nobody else takes it out of what was typed meanwhile.
+    private func settle(_ chat: Int64, _ sent: Words) {
+        guard let now = pending[chat]?.words, now.after(sent) != now else { return }
+        keepDraft(chat, now.after(sent))
     }
 
     /// Sends a sticker. `instead` — of the text that has brought it up: its draft goes too.
@@ -766,7 +775,8 @@ final class Core {
             try s.sendSticker(chat: chat, to: s.still(chat, to), place: place)
             if instead != nil { try? s.keepDraft(chat: chat, words: Words(text: "", marks: [])) }
         }
-        if done == nil, let now, session === now, pending[chat] == nil, let old { keep(chat, old.words) }
+        guard let now, session === now else { return done != nil }
+        if done != nil { instead.map { settle(chat, Words(text: $0, marks: [])) } } else if pending[chat] == nil, let old { keep(chat, old.words) }
         return done != nil
     }
 
@@ -972,11 +982,8 @@ final class Core {
             broken = .now
             refuse()
             leave(.share)
-            Task { [before = session] in
-                // Behind the curtain nobody would see it.
-                while closed, session === before { try? await Task.sleep(for: .milliseconds(300)) }
-                say(said("file_failed"))
-            }
+            // Behind the curtain nobody would see it.
+            Task { [logins] in await sayOnReturn(said("file_failed"), since: logins, aloud: true) }
             return
         }
         // What was given before the screen was left is not for the same person: they would all go together.

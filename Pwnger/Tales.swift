@@ -344,7 +344,7 @@ private struct Replies: View {
         busy = true
         Task {
             if await core.ask({ [contact, tale] in try $0.answerStory(contact: contact, story: tale, words: Words(text: words, marks: []), reaction: smile) }) != nil {
-                if !smile, text == words { text = "" }
+                if !smile, text.hasPrefix(words) { text.removeFirst(words.count) }
                 typing.wrappedValue = false
                 core.say(said("story_sent"))
             }
@@ -666,8 +666,10 @@ struct RosterPage: View {
     /// Saved even if the person leaves at once: somebody may have been taken out of those who see the stories.
     private func save() {
         busy = true
-        Task { [name, chosen] in
-            if await core.inLine({ [id] in try $0.putRoster(roster: id, name: name, people: chosen) }) != nil { core.leave(.roster(id)) }
+        Task { [name, chosen, visit = core.visits] in
+            let done = await core.inLine { [id] in try $0.putRoster(roster: id, name: name, people: chosen) }
+            // Another one like this may have been opened meanwhile.
+            if done != nil, visit == core.visits { core.leave(.roster(id)) }
             busy = false
         }
     }

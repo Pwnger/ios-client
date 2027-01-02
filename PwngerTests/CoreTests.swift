@@ -712,6 +712,8 @@ struct CoreTests {
         // Forbidden in the settings of the phone: it is said, and it may be allowed again.
         core.lock()
         let keychain = core.latch
+        core.latch.read = { _ in .tired }
+        #expect(await core.unlatch() == said("latch_tired", knownBy ?? "Face ID") && core.latched && core.session == nil)
         core.latch.read = { _ in .barred }
         #expect(await core.unlatch() == said("latch_none", knownBy ?? "Face ID") && core.latched && core.session == nil)
         core.latch = keychain
@@ -857,9 +859,19 @@ struct CoreTests {
         let other = Core(folder: two.folder.appending(path: "other", directoryHint: .isDirectory))
         // The words of somebody else open nothing and leave nothing behind.
         let theirs = try two.friend.words(password: password)
-        #expect(await other.create(password, words: theirs, copy: gift) != nil)
+        #expect(await other.create(password, words: theirs, copy: core.near(gift)) != nil)
         #expect(!other.exists)
-        #expect(await other.create("another long password", words: twentyFour, copy: gift) == nil)
+        // A cloud that gives nothing, and one that the person has left in the middle of it.
+        #expect(await other.near(Gift(name: "none", size: nil) { _ in throw Unread() }) == nil)
+        let before = other.departures
+        let near = try #require(await other.near(gift))
+        other.leave()
+        other.comeBack()
+        other.settings.askAfter = 0
+        defer { other.settings.askAfter = -1 }
+        #expect(await other.create("another long password", words: twentyFour, copy: near, before: before) == nil)
+        #expect(other.hidden && !FileManager.default.fileExists(atPath: near.path(percentEncoded: false)))
+        #expect(await other.uncover("another long password") == nil)
         // Not while it is out of sight, but after that.
         other.cover()
         try await Task.sleep(for: .milliseconds(500))

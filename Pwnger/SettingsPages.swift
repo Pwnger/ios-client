@@ -304,7 +304,8 @@ private struct Farewell: View {
                 VStack(spacing: 12) {
                     Text(said("farewell_about")).frame(maxWidth: .infinity, alignment: .leading)
                     Warning(said("farewell_warning"))
-                    Secret(said("password"), $password, $at, done: erase)
+                    // Not by the key of the keyboard: whoever has only typed the password has not decided yet.
+                    Secret(said("password"), $password, $at)
                     if !trouble.isEmpty { Wrong(trouble) }
                     Main(said("delete_for_good"), busy: busy, enabled: !password.isEmpty, action: erase).tint(Ink.error)
                 }
@@ -315,15 +316,17 @@ private struct Farewell: View {
         }
         // Once the password is being checked there is no way back, and it must not look as if there were.
         .interactiveDismissDisabled(busy)
+        // Whoever comes back is not told of a mistake that was made before.
+        .onChange(of: core.covered) { if core.covered { trouble = "" } }
     }
 
     private func erase() {
         guard !busy, !password.isEmpty else { return }
         busy = true
-        Task {
+        Task { [before = core.departures] in
             let answer = await core.ask(password) { try $0.checkPassword(password: $1) }
             busy = false
-            if case .wrong(let what) = answer { trouble = what }
+            if case .wrong(let what) = answer, before == core.departures { trouble = what }
             guard answer == .done else { return }
             dismiss()
             await core.destroy()

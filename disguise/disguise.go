@@ -48,6 +48,7 @@ func open(names []string) (int64, []string) {
 		_ = transports.Init()
 	})
 	on, end := context.WithCancel(context.Background())
+	var serving sync.WaitGroup
 	var at []string
 	for _, name := range names {
 		t := transports.Get(name)
@@ -64,23 +65,28 @@ func open(names []string) (int64, []string) {
 		if err != nil {
 			continue
 		}
-		go serve(on, f, door)
+		serving.Go(func() { serve(on, f, door) })
 		at = append(at, name+" "+door.Addr().String())
 	}
 	lock.Lock()
 	defer lock.Unlock()
 	last++
-	doors[last] = end
+	doors[last] = func() {
+		end()
+		serving.Wait()
+	}
 	return last, at
 }
 
+// shut returns when nobody is let in any more.
 func shut(number int64) {
 	lock.Lock()
-	defer lock.Unlock()
-	if end := doors[number]; end != nil {
+	end := doors[number]
+	delete(doors, number)
+	lock.Unlock()
+	if end != nil {
 		end()
 	}
-	delete(doors, number)
 }
 
 // serve keeps one door open until the end. The phone may take it away from a program that sleeps: then it is opened anew, at the
@@ -91,9 +97,10 @@ func serve(on context.Context, f base.ClientFactory, door net.Listener) {
 		accept(on, f, door)
 		for next := net.Listener(nil); next == nil; door = next {
 			// Too many files may be open: not as fast as the processor can.
-			time.Sleep(time.Second)
-			if on.Err() != nil {
+			select {
+			case <-on.Done():
 				return
+			case <-time.After(time.Second):
 			}
 			next, _ = net.Listen("tcp", at)
 		}

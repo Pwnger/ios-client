@@ -330,13 +330,15 @@ private struct Zoomed: UIViewRepresentable {
 extension Core {
     /// The photo goes to the gallery of the phone, where it is encrypted no more.
     func save(photo blob: Int64) async {
+        let login = logins
         guard let file = await ask({ try $0.file(blob: blob) }) else { return }
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: logins, aloud: false) }
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: login, aloud: false) }
+        guard login == logins else { return }
         do {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: nil) }
-            say(said("saved_open"))
+            await sayOnReturn(said("saved_open"), since: login, aloud: false)
         } catch {
-            say(said("file_failed"))
+            await sayOnReturn(said("file_failed"), since: login, aloud: false)
         }
     }
 }

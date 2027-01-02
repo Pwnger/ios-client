@@ -86,7 +86,7 @@ final class Player: NSObject {
     /// The letter that sounds, if it is one.
     private(set) var letter: Int64?
     /// The last sound was heard to its end, not broken off.
-    private(set) var ended = false
+    fileprivate(set) var ended = false
     @ObservationIgnored private var sound: AVAudioPlayer?
     @ObservationIgnored private var work: Task<Void, Never>?
     /// Stops the films.
@@ -629,6 +629,8 @@ struct Listening: View {
         .animation(.leap, value: on)
         .task {
             player.stop()
+            // That of the voice before says nothing of this one.
+            player.ended = false
             let breaks = player.breaks
             // There is no second time: it stays closed while there is a call and nothing would be heard.
             guard await Player.ready() else {

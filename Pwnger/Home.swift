@@ -160,9 +160,12 @@ struct HomePage: View {
         }
         // Neither the answer nor its time shows whether there are hidden chats.
         let words = words
-        if await core.reveal(words.straight, veils: veils) { opened = words }
+        // As it was typed first: on another phone the chat may have been hidden with such quotes and dashes in the password.
+        var found = await core.reveal(words, veils: veils)
+        if !found, words != words.straight { found = await core.reveal(words.straight, veils: veils) }
+        if found { opened = words }
         await core.watch(nil) { [words] in try $0.search(words: words, chat: nil) } then: {
-            found = $0
+            self.found = $0
             // A file on its way is news many times a second.
             await core.rest { core.pages.isEmpty }
         }

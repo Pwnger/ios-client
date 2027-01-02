@@ -340,14 +340,15 @@ struct Premiere: View {
 extension Core {
     /// The film goes to the gallery of the phone, where it is encrypted no more.
     func save(film blob: Int64) async {
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: logins, aloud: false) }
-        guard let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
+        let login = logins
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return await sayOnReturn(said("no_gallery"), since: login, aloud: false) }
+        guard login == logins, let file = await lend(blob, as: "\(UUID().uuidString).mp4", anywhere: true) else { return }
         defer { Self.takeBack(file) }
         do {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil) }
-            say(said("saved_open"))
+            await sayOnReturn(said("saved_open"), since: login, aloud: false)
         } catch {
-            say(said("file_failed"))
+            await sayOnReturn(said("file_failed"), since: login, aloud: false)
         }
     }
 }

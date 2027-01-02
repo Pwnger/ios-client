@@ -483,6 +483,11 @@ private extension AVAsset {
     }
 }
 
+extension CMTime {
+    /// In a damaged film any number may stand here. None lasts longer than four months.
+    nonisolated var ms: Int64 { isNumeric ? Int64(min(max(seconds * 1000, 0), 1e10)) : 0 }
+}
+
 extension Clip {
     /// What is known about a chosen film. `nil` — there is nothing to see in it.
     init?(_ file: URL) async {
@@ -491,7 +496,8 @@ extension Clip {
             let length = try? await film.load(.duration), length.isNumeric
         else { return nil }
         let turned = CGRect(origin: .zero, size: size).applying(way).size
-        guard turned.width >= 1, turned.height >= 1 else { return nil }
-        self.init(file: file, width: Int(turned.width), height: Int(turned.height), ms: Int64(length.seconds * 1000), rate: Int(rate))
+        let sides = 1...CGFloat(Int16.max)
+        guard sides.contains(turned.width), sides.contains(turned.height) else { return nil }
+        self.init(file: file, width: Int(turned.width), height: Int(turned.height), ms: length.ms, rate: rate.isFinite ? Int(min(max(rate, 0), 1e9)) : 0)
     }
 }

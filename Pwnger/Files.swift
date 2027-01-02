@@ -128,15 +128,16 @@ struct Saving: ViewModifier {
     @Environment(Core.self) private var core
     /// The one the system has been given: the binding forgets it first.
     @State private var given: URL?
+    @State private var login = 0
 
     func body(content: Self.Content) -> some View {
         content.fileMover(isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, files: file.map { [$0] } ?? []) { end in
-            core.say(said((try? end.get()) == nil ? "file_failed" : done))
+            if login == core.logins { core.say(said((try? end.get()) == nil ? "file_failed" : done)) }
             giveBack()
         } onCancellation: {
             giveBack()
         }
-        .onChange(of: file) { if let file { given = file } }
+        .onChange(of: file) { if let file { (given, login) = (file, core.logins) } }
         // The page may go from under the question, and then nobody answers it.
         .onDisappear(perform: giveBack)
     }

@@ -18,6 +18,8 @@ struct StartPage: View {
     /// A backup to take the chats from, and whether it is being chosen.
     @State private var copy: Gift?
     @State private var choosing = false
+    /// The backup that is being fetched.
+    @State private var copying: UUID?
     @State private var trouble = ""
     @State private var shake = 0
     @State private var asked = false
@@ -27,6 +29,7 @@ struct StartPage: View {
     @FocusState private var at: Int?
 
     private var now: Way { way ?? (core.exists ? .unlock : .create) }
+    private var busy: Bool { core.entering || copying != nil }
 
     var body: some View {
         @Bindable var core = core
@@ -99,21 +102,21 @@ struct StartPage: View {
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
                     .boxed()
-                    .disabled(core.entering)
+                    .disabled(busy)
                 HStack {
                     Button(said(copy == nil ? "choose_copy" : "copy_chosen"), systemImage: copy == nil ? "square.and.arrow.down" : "checkmark") { choosing = true }
                         .contentTransition(.symbolEffect(.replace)).buttonStyle(.glass).controlSize(.large)
                     if copy != nil { Button(said("remove"), systemImage: "xmark") { copy = nil }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).transition(.scale.combined(with: .opacity)) }
                 }
-                .disabled(core.entering)
+                .disabled(busy)
                 .animation(.leap, value: copy == nil)
                 .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { if let file = try? $0.get() { copy = Gift(file) } }
             }
             // What is being made has its password already: another one typed now would be lost.
-            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil).disabled(core.entering && now != .unlock)
-            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit).disabled(core.entering) }
+            Secret(said("password"), $password, $at, 0, done: now == .unlock ? { submit() } : nil).disabled(busy && now != .unlock)
+            if now != .unlock { Secret(said("password_again"), $again, $at, 1, done: submit).disabled(busy) }
             if !trouble.isEmpty { Wrong(trouble).transition(.opacity) }
-            Main(said(now.go), busy: core.entering, action: submit).padding(.top, 8)
+            Main(said(now.go), busy: busy, action: submit).padding(.top, 8)
             if now == .unlock, core.latched {
                 Button(said("latch_go", knownBy ?? "Face ID"), systemImage: knownBy == "Touch ID" ? "touchid" : "faceid", action: unlatch)
                     .buttonStyle(.glass).controlSize(.large).disabled(core.entering || asking || core.checking > 0)
@@ -126,7 +129,7 @@ struct StartPage: View {
             if now != .create { Quiet(said(now.other)) { if now == .unlock { asked = true } else { begin() } }.disabled(core.entering || asking) }
         }
         // A large copy takes minutes.
-        .awake(core.entering)
+        .awake(busy)
     }
 
     private func unlatch() {
@@ -147,6 +150,9 @@ struct StartPage: View {
 
     /// What was typed for one way is not carried over into another.
     private func change(_ to: Way?) {
+        // It may not even let itself be broken off: the door is free at once.
+        if copying != nil { copy?.stop() }
+        copying = nil
         (password, again, words, trouble, copy) = ("", "", "", "", nil)
         way = to
     }
@@ -168,13 +174,27 @@ struct StartPage: View {
     }
 
     private func submit() {
-        guard !core.entering else { return }
+        guard !busy else { return }
         trouble = now == .unlock ? "" : problem(password, again).map { said($0) } ?? ""
         // At once: the keyboard and the button may both ask for it, and only the first one is to be heard.
         Task.immediate {
             if trouble.isEmpty {
                 let before = core.departures
-                let wrong = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: copy))
+                var near: URL?
+                if now == .restore, let copy {
+                    let own = UUID()
+                    copying = own
+                    near = await core.near(copy)
+                    // Given up meanwhile.
+                    guard copying == own else { return near.map(Core.takeBack) ?? () }
+                    copying = nil
+                    guard near != nil else {
+                        trouble = said("file_failed")
+                        shake += 1
+                        return
+                    }
+                }
+                let wrong = await (now == .unlock ? core.unlock(password) : core.create(password, words: now == .restore ? words : nil, copy: near, before: before))
                 // Left meanwhile: a mistake is not told to whoever is there now, and they may be typing already.
                 if now == .unlock, core.session == nil, core.departures != before { return }
                 trouble = wrong ?? ""

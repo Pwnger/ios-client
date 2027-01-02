@@ -151,6 +151,8 @@ struct OpenPage: View {
     /// A code our camera took right from a screen: it verifies both at once.
     @State private var seen: String?
     @State private var busy = false
+    /// How many times a link has come from elsewhere than a picture.
+    @State private var typed = 0
 
     private var channel: Bool { isChannel(link: link) }
     private var known: Bool { link.hasPrefix("msgr:") || channel }
@@ -159,14 +161,14 @@ struct OpenPage: View {
         Form {
             Section { Text(said("open_about")).foregroundStyle(Ink.faint).bare() }
             Section {
-                Finder { code, live in
+                Finder(typed: typed) { code, live in
                     guard code.hasPrefix("msgr:") || isChannel(link: code) else { return core.say(said("no_code_there")) }
                     (link, seen) = (code, live ? code : nil)
                 }
                 PasteButton(payloadType: String.self) { @Sendable texts in
                     let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     Task { @MainActor in
-                        if text != core.copied, text.hasPrefix("msgr:") || isChannel(link: text) { link = text } else { core.say(said("nothing_to_paste")) }
+                        if text != core.copied, text.hasPrefix("msgr:") || isChannel(link: text) { put(text) } else { core.say(said("nothing_to_paste")) }
                     }
                 }
                 .labelStyle(.titleAndIcon)
@@ -174,7 +176,7 @@ struct OpenPage: View {
             }
             Section {
                 // No need to read a correct link: it folds into one line.
-                TextField(said("link"), text: $link, axis: known ? .horizontal : .vertical)
+                TextField(said("link"), text: Binding { link } set: { if $0 != link { put($0) } }, axis: known ? .horizontal : .vertical)
                     .lineLimit(known ? 1...1 : 3...5)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -190,8 +192,14 @@ struct OpenPage: View {
         .animation(.glide, value: link)
         .onChange(of: core.arrived, initial: true) {
             guard let arrived = core.arrived else { return }
-            (link, core.arrived) = (arrived, nil)
+            core.arrived = nil
+            put(arrived)
         }
+    }
+
+    private func put(_ text: String) {
+        link = text
+        typed += 1
     }
 
     private func accept() {
@@ -214,6 +222,8 @@ struct OpenPage: View {
 
 /// Where a code comes from: the camera or a picture.
 struct Finder: View {
+    /// Another one is what the person has put there by hand meanwhile.
+    var typed = 0
     /// The code, and whether our camera took it right from a screen.
     let found: (String, Bool) -> Void
     @State private var looking = false
@@ -235,6 +245,7 @@ struct Finder: View {
             Label(said("camera_or_gallery"), systemImage: "qrcode.viewfinder")
         }
         .photosPicker(isPresented: $choosing, selection: $chosen, matching: .images)
+        .onChange(of: typed) { chosen = nil }
         // Together with the page: a cloud that answers late must not undo what was decided after it.
         .task(id: chosen) {
             guard let now = chosen else { return }
